@@ -58,6 +58,10 @@ tests/ scripts/qa  可重复的 QA 门禁
 
 本仓库由 Gas City `gascity` 城里的三名 agent 协作产出：`blogteam.remix-dev`（admin/API）、`blogteam.astro-dev`（blog）、`blogteam.qa`（验收）。
 
+### 致谢
+
+视觉与主题配置项参考 [halo-theme-dream2.0-plus](https://github.com/hcjike/halo-theme-dream2.0-plus)（MIT © Nineya / 宏尘极客），拆解说明见 [docs/theme-reference.md](docs/theme-reference.md)。
+
 ---
 
 ## English
@@ -111,3 +115,7 @@ tests/ scripts/qa  Repeatable QA gate
 ### Built by
 
 Three agents in the Gas City `gascity` city: `blogteam.remix-dev` (admin/API), `blogteam.astro-dev` (blog), `blogteam.qa` (acceptance).
+
+### Acknowledgements
+
+The visual language and the theme-setting model are based on [halo-theme-dream2.0-plus](https://github.com/hcjike/halo-theme-dream2.0-plus) (MIT © Nineya / 宏尘极客). See [docs/theme-reference.md](docs/theme-reference.md) for what was adopted and what was deliberately left out.
