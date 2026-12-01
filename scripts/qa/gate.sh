@@ -1,0 +1,258 @@
+#!/usr/bin/env bash
+# QA gate — docs/SPEC.md §8. Run from anywhere in the repo:
+#   bash scripts/qa/gate.sh
+#
+# What it does, in order:
+#   1. npm install (skip with QA_SKIP_INSTALL=1)
+#   2. build admin + seed a fresh database
+#   3. boot the admin (README's `npm run dev` command) and run tests/api.test.mjs
+#   4. build the blog against that API and run tests/blog.test.mjs on the dist
+#   5. repository hygiene checks
+#   6. print a per-item pass/fail summary; exit non-zero on any failure
+#
+# Environment overrides:
+#   QA_ADMIN_PORT (default 3000), QA_BLOG_PORT (default 4321),
+#   QA_SKIP_INSTALL=1, QA_KEEP_ARTIFACTS=1
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT"
+
+ADMIN_PORT="${QA_ADMIN_PORT:-3000}"
+BLOG_PORT="${QA_BLOG_PORT:-4321}"
+ADMIN_BASE="http://127.0.0.1:${ADMIN_PORT}"
+SITE_BASE="http://127.0.0.1:${BLOG_PORT}"
+ARTIFACTS="${QA_ARTIFACTS_DIR:-${TMPDIR:-/tmp}/gascity-qa-artifacts}"
+RESULT_FILE="$ARTIFACTS/gate-results.txt"
+FAIL=0
+ADMIN_PID=""
+BLOG_PID=""
+ADMIN_STARTED=0
+BLOG_STARTED=0
+
+kill_port() {
+  local port="$1" pids
+  pids="$(lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null || true)"
+  if [ -n "$pids" ]; then
+    # shellcheck disable=SC2086
+    kill $pids 2>/dev/null || true
+  fi
+}
+
+require_free_port() {
+  local port="$1" label="$2"
+  if lsof -tiTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+    say "GATE ABORTED: $label port $port is already in use (pid $(lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | head -1))."
+    say "Stop it, or run with QA_ADMIN_PORT/QA_BLOG_PORT set to free ports."
+    exit 1
+  fi
+}
+
+mkdir -p "$ARTIFACTS"
+: >"$RESULT_FILE"
+
+say() { printf '%s\n' "$*"; }
+record() { printf '%s\n' "$*" >>"$RESULT_FILE"; }
+step_pass() { say "PASS  $1"; record "PASS  $1"; }
+step_fail() { say "FAIL  $1"; record "FAIL  $1"; FAIL=1; }
+
+cleanup() {
+  local pid
+  for pid in "$ADMIN_PID" "$BLOG_PID"; do
+    [ -n "$pid" ] || continue
+    kill "$pid" 2>/dev/null || true
+    pkill -P "$pid" 2>/dev/null || true
+  done
+  # npm run dev spawns npm -> sh -> node; killing the pid is not enough.
+  # The port owner is ours once we passed require_free_port().
+  if [ "$ADMIN_STARTED" = "1" ]; then kill_port "$ADMIN_PORT"; fi
+  if [ "$BLOG_STARTED" = "1" ]; then kill_port "$BLOG_PORT"; fi
+  # Astro 7 preview daemonizes: stop it so it does not hold port 4321.
+  if [ -x "$ROOT/node_modules/.bin/astro" ] && [ -d "$ROOT/apps/blog" ]; then
+    (cd "$ROOT/apps/blog" && "$ROOT/node_modules/.bin/astro" preview stop >/dev/null 2>&1 || true)
+  fi
+  # Give the children a moment to release their ports.
+  sleep 1
+}
+trap cleanup EXIT
+
+wait_http() {
+  local url="$1" tries="${2:-120}" i
+  for ((i = 0; i < tries; i += 1)); do
+    if curl -fsS --max-time 2 "$url" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
+say "== QA gate (docs/SPEC.md §8) =="
+say "repo:   $ROOT"
+say "commit: $(git rev-parse HEAD 2>/dev/null || echo 'not-a-git-repo')"
+say "node:   $(node --version)"
+say "date:   $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+say ""
+
+# ---------------------------------------------------------------------------
+# 1. Install + builds
+# ---------------------------------------------------------------------------
+if [ "${QA_SKIP_INSTALL:-0}" = "1" ]; then
+  say "SKIP  npm install (QA_SKIP_INSTALL=1)"
+else
+  if npm install --no-audit --no-fund >"$ARTIFACTS/npm-install.log" 2>&1; then
+    step_pass "1a. npm install (exit 0)"
+  else
+    step_fail "1a. npm install"
+    tail -30 "$ARTIFACTS/npm-install.log"
+    say ""
+    say "GATE ABORTED: install failed."
+    exit 1
+  fi
+fi
+
+if npm run build -w apps/admin >"$ARTIFACTS/admin-build.log" 2>&1; then
+  step_pass "1b. npm run build -w apps/admin (exit 0)"
+else
+  step_fail "1b. npm run build -w apps/admin"
+  tail -30 "$ARTIFACTS/admin-build.log"
+fi
+
+# ---------------------------------------------------------------------------
+# 2. Fresh database + seed
+# ---------------------------------------------------------------------------
+rm -f apps/admin/data/blog.db apps/admin/data/blog.db-wal apps/admin/data/blog.db-shm
+if npm run seed -w apps/admin >"$ARTIFACTS/seed.log" 2>&1; then
+  step_pass "1c. npm run seed -w apps/admin (fresh DB migrated + seeded)"
+else
+  step_fail "1c. npm run seed -w apps/admin"
+  tail -30 "$ARTIFACTS/seed.log"
+fi
+
+# ---------------------------------------------------------------------------
+# 3. Boot admin + API conformance
+# ---------------------------------------------------------------------------
+say ""
+require_free_port "$ADMIN_PORT" "admin"
+say "starting admin on $ADMIN_BASE ..."
+ADMIN_PASSWORD=admin ADMIN_PORT="$ADMIN_PORT" \
+  npm run dev -w apps/admin >"$ARTIFACTS/admin-dev.log" 2>&1 &
+ADMIN_PID=$!
+ADMIN_STARTED=1
+
+if wait_http "$ADMIN_BASE/api/auth/me"; then
+  step_pass "2a. admin boots with the README command and answers /api/auth/me"
+  if ADMIN_BASE_URL="$ADMIN_BASE" ADMIN_PASSWORD=admin \
+      QA_DB_PATH="$ROOT/apps/admin/data/blog.db" \
+      node --test tests/api.test.mjs >"$ARTIFACTS/api-tests.log" 2>&1; then
+    step_pass "2b. API contract suite (tests/api.test.mjs)"
+  else
+    step_fail "2b. API contract suite (tests/api.test.mjs)"
+  fi
+else
+  step_fail "2a. admin failed to start"
+  tail -40 "$ARTIFACTS/admin-dev.log"
+  step_fail "2b. API contract suite (admin unavailable)"
+fi
+
+# ---------------------------------------------------------------------------
+# 4. Blog build + static output (the admin must stay up: the build fetches it)
+# ---------------------------------------------------------------------------
+if BLOG_API_URL="http://127.0.0.1:${ADMIN_PORT}" npm run build -w apps/blog >"$ARTIFACTS/blog-build.log" 2>&1; then
+  step_pass "3a. BLOG_API_URL=... npm run build -w apps/blog (exit 0)"
+else
+  step_fail "3a. npm run build -w apps/blog"
+  tail -40 "$ARTIFACTS/blog-build.log"
+fi
+
+if [ -n "$ADMIN_PID" ]; then
+  kill "$ADMIN_PID" 2>/dev/null || true
+  pkill -P "$ADMIN_PID" 2>/dev/null || true
+  kill_port "$ADMIN_PORT"
+  ADMIN_PID=""
+  sleep 1
+fi
+
+if [ -d apps/blog/dist ]; then
+  say ""
+  require_free_port "$BLOG_PORT" "blog"
+  say "starting static server for apps/blog/dist on $SITE_BASE ..."
+  QA_BLOG_PORT="$BLOG_PORT" node scripts/qa/serve-dist.mjs apps/blog/dist "$BLOG_PORT" \
+    >"$ARTIFACTS/blog-serve.log" 2>&1 &
+  BLOG_PID=$!
+  BLOG_STARTED=1
+
+  if wait_http "$SITE_BASE/"; then
+    step_pass "3b. built site serves (scripts/qa/serve-dist.mjs)"
+    if SITE_BASE_URL="$SITE_BASE" DIST_DIR="$ROOT/apps/blog/dist" \
+        node --test tests/blog.test.mjs >"$ARTIFACTS/blog-tests.log" 2>&1; then
+      step_pass "3c. blog output suite (tests/blog.test.mjs)"
+    else
+      step_fail "3c. blog output suite (tests/blog.test.mjs)"
+    fi
+  else
+    step_fail "3b. built site failed to serve"
+    tail -20 "$ARTIFACTS/blog-serve.log"
+    step_fail "3c. blog output suite (site unavailable)"
+  fi
+
+  if [ -n "$BLOG_PID" ]; then
+    kill "$BLOG_PID" 2>/dev/null || true
+    pkill -P "$BLOG_PID" 2>/dev/null || true
+    kill_port "$BLOG_PORT"
+    BLOG_PID=""
+    sleep 1
+  fi
+
+  say ""
+  say "dist size: $(du -sh apps/blog/dist | cut -f1) ($(find apps/blog/dist -type f | wc -l | tr -d ' ') files)"
+  record "INFO  dist size: $(du -sh apps/blog/dist | cut -f1)"
+else
+  step_fail "3b. apps/blog/dist missing"
+fi
+
+# ---------------------------------------------------------------------------
+# 5. README preview command smoke test (only when using the default port)
+# ---------------------------------------------------------------------------
+if [ "$BLOG_PORT" = "4321" ] && [ -d apps/blog/dist ]; then
+  # Astro 7 preview runs as a background daemon bound to ::1 (localhost).
+  PREVIEW_URL="http://localhost:${BLOG_PORT}"
+  npm run preview -w apps/blog >"$ARTIFACTS/blog-preview.log" 2>&1 &
+  BLOG_PID=$!
+  if wait_http "$PREVIEW_URL/" 60; then
+    step_pass "4a. npm run preview -w apps/blog serves the site"
+  else
+    step_fail "4a. npm run preview -w apps/blog failed to serve"
+  fi
+  (cd apps/blog && "$ROOT/node_modules/.bin/astro" preview stop >/dev/null 2>&1 || true)
+  kill "$BLOG_PID" 2>/dev/null || true
+  pkill -P "$BLOG_PID" 2>/dev/null || true
+  BLOG_PID=""
+fi
+
+# ---------------------------------------------------------------------------
+# 6. Hygiene
+# ---------------------------------------------------------------------------
+say ""
+if bash scripts/qa/hygiene.sh >"$ARTIFACTS/hygiene.log" 2>&1; then
+  step_pass "5. repository hygiene (no db/env/dist/secrets tracked)"
+else
+  step_fail "5. repository hygiene"
+fi
+cat "$ARTIFACTS/hygiene.log"
+
+# ---------------------------------------------------------------------------
+# Summary
+# ---------------------------------------------------------------------------
+say ""
+say "== summary (full logs in $ARTIFACTS/) =="
+cat "$RESULT_FILE"
+
+if [ "$FAIL" -eq 0 ]; then
+  say ""
+  say "GATE: PASS"
+else
+  say ""
+  say "GATE: FAIL — see $ARTIFACTS/*.log"
+fi
+exit "$FAIL"
