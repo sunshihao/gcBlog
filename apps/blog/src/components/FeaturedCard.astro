@@ -16,9 +16,9 @@ const href = `/posts/${post.slug}`;
   <a class="featured-card__link" href={href}>
     <div class="featured-card__media">
       {cover && <img src={cover} alt="" loading="lazy" decoding="async" />}
+      <span class="featured-card__badge">精选</span>
     </div>
     <div class="featured-card__body">
-      <span class="featured-card__badge">精选</span>
       <h3 class="featured-card__title">{post.title}</h3>
       {post.excerpt && <p class="featured-card__excerpt">{post.excerpt}</p>}
       <p class="post-meta">

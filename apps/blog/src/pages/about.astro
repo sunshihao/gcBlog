@@ -4,40 +4,43 @@ import { site } from '../lib/site';
 ---
 
 <BaseLayout title="关于" description={`关于 ${site.title}`} canonicalPath="/about">
-  <div class="page-narrow">
-    <header class="about-hero">
-      <h1>关于这个博客</h1>
-      <p class="page-lede">{site.description}</p>
-    </header>
+  <div class="container container--reading">
+    <div class="card article-card">
+      <header class="article-header">
+        <p class="article-eyebrow">About</p>
+        <h1 class="article-title">关于这个博客</h1>
+        <p class="article-lede">{site.description}</p>
+      </header>
 
-    <div class="prose">
-      <p>
-        这里是 <strong>{site.title}</strong>。文章通过 Remix 3 管理端撰写和发布，站点则由 Astro 7
-        在构建期从 JSON API 拉取内容后生成纯静态页面。
-      </p>
-      <p>
-        没有客户端框架，只有一点必要的原生 JavaScript：评论、点赞、浏览量上报，以及基于构建期索引的站内搜索。
-        其余内容在禁用 JavaScript 时照常阅读，RSS 与站点地图也一应俱全。
-      </p>
+      <div class="prose">
+        <p>
+          这里是 <strong>{site.title}</strong>。文章通过 Remix 3 管理端撰写和发布，站点则由 Astro 7
+          在构建期从 JSON API 拉取内容后生成纯静态页面。
+        </p>
+        <p>
+          没有客户端框架，只有一点必要的原生 JavaScript：评论、点赞、浏览量上报，以及基于构建期索引的站内搜索。
+          其余内容在禁用 JavaScript 时照常阅读，RSS 与站点地图也一应俱全。
+        </p>
 
-      <h2>你可以这样阅读</h2>
-      <ul>
-        <li><a href="/">在首页</a>浏览最新与精选文章，或按标签归档翻阅。</li>
-        <li><a href="/search">搜索</a>标题、摘要与正文中的关键词。</li>
-        <li><a href="/rss.xml">订阅 RSS</a>，把更新交给你的阅读器。</li>
-      </ul>
+        <h2>你可以这样阅读</h2>
+        <ul>
+          <li><a href="/">在首页</a>浏览最新与精选文章，或按标签归档翻阅。</li>
+          <li><a href="/search">搜索</a>标题、摘要与正文中的关键词。</li>
+          <li><a href="/rss.xml">订阅 RSS</a>，把更新交给你的阅读器。</li>
+        </ul>
 
-      <h2>技术栈</h2>
-      <ul>
-        <li>API 与管理端：Remix 3 + React 19，SQLite（better-sqlite3），markdown 由 marked 渲染。</li>
-        <li>博客站：Astro 7 静态输出，构建期通过 HTTP 取数，零 UI 框架。</li>
-        <li>评论、点赞与浏览量由 API 处理，页面本身是预先渲染的 HTML。</li>
-      </ul>
+        <h2>技术栈</h2>
+        <ul>
+          <li>API 与管理端：Remix 3 + React 19，SQLite（better-sqlite3），markdown 由 marked 渲染。</li>
+          <li>博客站：Astro 7 静态输出，构建期通过 HTTP 取数，零 UI 框架。</li>
+          <li>评论、点赞与浏览量由 API 处理，页面本身是预先渲染的 HTML。</li>
+        </ul>
 
-      <p>
-        站点内容由 <a href="/rss.xml">RSS</a> 与
-        <a href="/sitemap-index.xml">sitemap</a> 公开索引。
-      </p>
+        <p>
+          站点内容由 <a href="/rss.xml">RSS</a> 与
+          <a href="/sitemap-index.xml">sitemap</a> 公开索引。
+        </p>
+      </div>
     </div>
   </div>
 </BaseLayout>

@@ -1,40 +1,69 @@
 ---
 import type { PostSummary } from '../lib/types';
-import { formatDate, readingLabel } from '../lib/format';
+import { formatDate, isoDay, readingLabel } from '../lib/format';
 import { mediaUrl } from '../lib/site';
 
 interface Props {
   post: PostSummary;
   tagNames?: Record<string, string>;
+  /** `card` for the home grid, `row` for dense tag/archive listings. */
+  variant?: 'card' | 'row';
 }
 
-const { post, tagNames = {} } = Astro.props;
+const { post, tagNames = {}, variant = 'card' } = Astro.props;
 const cover = mediaUrl(post.cover_url);
 const href = `/posts/${post.slug}`;
+const day = isoDay(post.published_at);
 ---
 
 <li class="post-list__item">
-  <article class="post-item" class:list={{ 'has-cover': Boolean(cover) }}>
-    <div>
-      <h3 class="post-item__title"><a href={href}>{post.title}</a></h3>
-      {post.excerpt && <p class="post-item__excerpt">{post.excerpt}</p>}
-      <p class="post-meta">
-        <time datetime={post.published_at ?? undefined}>{formatDate(post.published_at)}</time>
-        <span class="post-meta__dot" aria-hidden="true">·</span>
-        <span>{readingLabel(post.reading_minutes)}</span>
-      </p>
-      {post.tags.length > 0 && (
-        <div class="tag-row">
-          {post.tags.map((tag) => (
-            <a class="tag-pill" href={`/tags/${tag}`}>{tagNames[tag] ?? tag}</a>
-          ))}
+  {variant === 'row' ? (
+    <article class="post-item post-item--row">
+      <time class="post-item__date" datetime={post.published_at ?? undefined}>
+        {day ?? formatDate(post.published_at)}
+      </time>
+      <div class="post-item__body">
+        <h3 class="post-item__title"><a href={href}>{post.title}</a></h3>
+        <div class="post-item__meta">
+          <span>{readingLabel(post.reading_minutes)}</span>
+          {post.tags.length > 0 && (
+            <span class="tag-row">
+              {post.tags.map((tag) => (
+                <a class="tag-pill" href={`/tags/${tag}`}>{tagNames[tag] ?? tag}</a>
+              ))}
+            </span>
+          )}
         </div>
+      </div>
+      {cover && (
+        <a class="post-item__thumb" href={href} tabindex="-1" aria-hidden="true">
+          <img src={cover} alt="" loading="lazy" decoding="async" />
+        </a>
       )}
-    </div>
-    {cover && (
-      <a class="post-item__thumb" href={href} tabindex="-1" aria-hidden="true">
-        <img src={cover} alt="" loading="lazy" decoding="async" />
-      </a>
-    )}
-  </article>
+    </article>
+  ) : (
+    <article class="post-item post-item--card">
+      {cover && (
+        <a class="post-item__thumb" href={href} tabindex="-1" aria-hidden="true">
+          <img src={cover} alt="" loading="lazy" decoding="async" />
+        </a>
+      )}
+      <div class="post-item__body">
+        <p class="post-meta">
+          <time datetime={post.published_at ?? undefined}>{formatDate(post.published_at)}</time>
+          <span class="post-meta__dot" aria-hidden="true">·</span>
+          <span>{readingLabel(post.reading_minutes)}</span>
+        </p>
+        <h3 class="post-item__title"><a href={href}>{post.title}</a></h3>
+        {post.excerpt && <p class="post-item__excerpt">{post.excerpt}</p>}
+        {post.tags.length > 0 && (
+          <div class="tag-row">
+            {post.tags.map((tag) => (
+              <a class="tag-pill" href={`/tags/${tag}`}>{tagNames[tag] ?? tag}</a>
+            ))}
+          </div>
+        )}
+      </div>
+    </article>
+  )}
 </li>

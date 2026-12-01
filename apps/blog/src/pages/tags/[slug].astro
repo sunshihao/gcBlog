@@ -34,20 +34,26 @@ const { tag, posts, tagNames } = Astro.props;
   description={`${tag.name} 标签下的全部文章（${tag.count} 篇）`}
   canonicalPath={`/tags/${tag.slug}`}
 >
-  <header class="tag-header">
-    <h1 class="page-title">#{tag.name}</h1>
-    <span class="tag-header__count">{tag.count} 篇文章</span>
-  </header>
+  <div class="container">
+    <header class="tag-header">
+      <h1 class="page-title">#{tag.name}</h1>
+      <span class="tag-header__count">{tag.count} 篇文章</span>
+    </header>
 
-  {posts.length > 0 ? (
-    <ul class="post-list">
-      {posts.map((post) => <PostItem post={post} tagNames={tagNames} />)}
-    </ul>
-  ) : (
-    <p class="empty-state">这个标签下还没有文章。</p>
-  )}
+    {posts.length > 0 ? (
+      <div class="card archive-card">
+        <ul class="post-list post-list--rows">
+          {posts.map((post) => (
+            <PostItem post={post} tagNames={tagNames} variant="row" />
+          ))}
+        </ul>
+      </div>
+    ) : (
+      <p class="empty-state">这个标签下还没有文章。</p>
+    )}
 
-  <p class="back-link">
-    <a href="/">← 返回首页</a>
-  </p>
+    <p class="back-link">
+      <a href="/">← 返回首页</a>
+    </p>
+  </div>
 </BaseLayout>

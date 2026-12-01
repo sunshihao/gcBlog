@@ -4,7 +4,7 @@ import FeaturedCard from '../components/FeaturedCard.astro';
 import PostItem from '../components/PostItem.astro';
 import Pagination from '../components/Pagination.astro';
 import { PAGE_SIZE, fetchAllSummaries, fetchPostPage, fetchTags } from '../lib/api';
-import { site, siteUrl } from '../lib/site';
+import { mediaUrl, site, siteUrl } from '../lib/site';
 
 const [firstPage, allPosts, tags] = await Promise.all([
   fetchPostPage(1, PAGE_SIZE),
@@ -16,6 +16,49 @@ const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
 const featured = allPosts.filter((post) => Boolean(post.featured)).slice(0, 3);
 const totalPages = Math.max(1, Math.ceil(firstPage.total / firstPage.limit));
 
+// Prefer a real cover photo for the hero; otherwise the hand-built night-sky
+// artwork below carries the page (seed data ships without uploads).
+const heroPost = [...featured, ...allPosts].find((post) => Boolean(post.cover_url));
+const heroCover = mediaUrl(heroPost?.cover_url);
+
+// Deterministic decorative skyline — generated once at build time.
+let seed = 20261201;
+const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+const stars = Array.from({ length: 64 }, () => ({
+  x: Number((random() * 1440).toFixed(1)),
+  y: Number((random() * 560).toFixed(1)),
+  r: Number((0.5 + random() * 1.2).toFixed(2)),
+  o: Number((0.18 + random() * 0.55).toFixed(2)),
+}));
+
+const backSkyline = [
+  { x: -40, w: 180, h: 120 },
+  { x: 150, w: 120, h: 92 },
+  { x: 285, w: 205, h: 148 },
+  { x: 505, w: 145, h: 84 },
+  { x: 665, w: 185, h: 132 },
+  { x: 860, w: 160, h: 102 },
+  { x: 1035, w: 195, h: 142 },
+  { x: 1245, w: 165, h: 92 },
+  { x: 1415, w: 90, h: 120 },
+];
+
+const frontSkyline = [
+  { x: -25, w: 135, h: 232 },
+  { x: 118, w: 98, h: 152 },
+  { x: 224, w: 142, h: 272 },
+  { x: 374, w: 82, h: 192 },
+  { x: 464, w: 122, h: 322 },
+  { x: 594, w: 102, h: 182 },
+  { x: 704, w: 152, h: 252 },
+  { x: 864, w: 92, h: 162 },
+  { x: 964, w: 132, h: 302 },
+  { x: 1104, w: 82, h: 202 },
+  { x: 1194, w: 146, h: 262 },
+  { x: 1348, w: 120, h: 182 },
+];
+
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'Blog',
@@ -25,50 +68,129 @@ const jsonLd = {
 };
 ---
 
-<BaseLayout jsonLd={jsonLd}>
-  <section class="hero">
-    <p class="hero__eyebrow">Blog</p>
-    <h1 class="hero__title">{site.title}</h1>
-    <p class="hero__description">{site.description}</p>
-  </section>
+<BaseLayout jsonLd={jsonLd} overHero>
+  <section class="home-hero" aria-labelledby="hero-title">
+    <div class="home-hero__media" aria-hidden="true">
+      {heroCover ? (
+        <img src={heroCover} alt="" decoding="async" />
+      ) : (
+        <svg class="home-hero__art" viewBox="0 0 1440 810" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="hero-sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#0a1236" />
+              <stop offset="0.55" stop-color="#0a0f2c" />
+              <stop offset="1" stop-color="#070b22" />
+            </linearGradient>
+            <radialGradient id="hero-glow" cx="50%" cy="84%" r="62%">
+              <stop offset="0" stop-color="#89a876" stop-opacity="0.3" />
+              <stop offset="0.45" stop-color="#3c5f8f" stop-opacity="0.17" />
+              <stop offset="1" stop-color="#0a0f2c" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="hero-moon" cx="50%" cy="50%" r="50%">
+              <stop offset="0" stop-color="#dfe8d2" stop-opacity="0.65" />
+              <stop offset="0.35" stop-color="#9fb894" stop-opacity="0.18" />
+              <stop offset="1" stop-color="#0a1236" stop-opacity="0" />
+            </radialGradient>
+            <pattern id="hero-windows" width="16" height="20" patternUnits="userSpaceOnUse">
+              <rect x="3" y="5" width="4" height="6" fill="#d9c789" opacity="0.3" />
+              <rect x="10" y="13" width="3" height="4" fill="#89a876" opacity="0.24" />
+            </pattern>
+          </defs>
 
-  {featured.length > 0 && (
-    <section class="featured-section" aria-labelledby="featured-heading">
-      <div class="section-heading">
-        <h2 id="featured-heading">精选</h2>
-      </div>
-      <div class="featured-grid">
-        {featured.map((post) => <FeaturedCard post={post} />)}
-      </div>
-    </section>
-  )}
+          <rect width="1440" height="810" fill="url(#hero-sky)" />
+          <circle cx="1108" cy="176" r="150" fill="url(#hero-moon)" />
+          <circle cx="1108" cy="176" r="20" fill="#e6eddc" opacity="0.38" />
 
-  <section aria-labelledby="latest-heading">
-    <div class="section-heading">
-      <h2 id="latest-heading">最新文章</h2>
-      {totalPages > 1 && <a class="section-link" href="/page/2">浏览全部 →</a>}
+          {stars.map((star) => (
+            <circle cx={star.x} cy={star.y} r={star.r} fill="#dfe6ff" opacity={star.o} />
+          ))}
+
+          <ellipse cx="720" cy="700" rx="820" ry="320" fill="url(#hero-glow)" />
+          <rect y="676" width="1440" height="2" fill="#89a876" opacity="0.18" />
+
+          {backSkyline.map((building) => (
+            <rect
+              x={building.x}
+              y={810 - building.h}
+              width={building.w}
+              height={building.h}
+              fill="#0b1130"
+            />
+          ))}
+          {frontSkyline.map((building) => (
+            <g>
+              <rect x={building.x} y={810 - building.h} width={building.w} height={building.h} fill="#0a102d" />
+              <rect
+                x={building.x}
+                y={810 - building.h}
+                width={building.w}
+                height={building.h}
+                fill="url(#hero-windows)"
+                opacity="0.9"
+              />
+            </g>
+          ))}
+
+          <rect y="806" width="1440" height="4" fill="#050818" />
+        </svg>
+      )}
+    </div>
+    <div class="home-hero__scrim" aria-hidden="true"></div>
+
+    <div class="home-hero__content">
+      <p class="home-hero__eyebrow">Writings · Notes</p>
+      <h1 class="home-hero__title" id="hero-title">{site.title}</h1>
+      <p class="home-hero__desc">{site.description}</p>
     </div>
 
-    {firstPage.items.length > 0 ? (
-      <ul class="post-list">
-        {firstPage.items.map((post) => <PostItem post={post} tagNames={tagNames} />)}
-      </ul>
-    ) : (
-      <p class="empty-state">还没有文章，去管理端发布第一篇吧。</p>
-    )}
-
-    <Pagination current={1} total={totalPages} />
+    <a class="home-hero__scroll" href="#latest" aria-label="向下滚动到最新文章">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m6 9 6 6 6-6"></path>
+      </svg>
+    </a>
   </section>
 
-  {tags.length > 0 && (
-    <section class="tag-cloud" aria-labelledby="tags-heading">
-      <h2 class="tag-cloud__label" id="tags-heading">标签</h2>
-      {tags.map((tag) => (
-        <a class="tag-pill" href={`/tags/${tag.slug}`}>
-          {tag.name}
-          <span class="tag-pill__count">{tag.count}</span>
-        </a>
-      ))}
+  <div class="container home-body">
+    {featured.length > 0 && (
+      <section class="home-section" aria-labelledby="featured-heading">
+        <div class="section-heading">
+          <h2 id="featured-heading">精选</h2>
+        </div>
+        <div class="featured-grid">
+          {featured.map((post) => <FeaturedCard post={post} />)}
+        </div>
+      </section>
+    )}
+
+    <section class="home-section" id="latest" aria-labelledby="latest-heading">
+      <div class="section-heading">
+        <h2 id="latest-heading">最新文章</h2>
+        {totalPages > 1 && <a class="section-link" href="/page/2">浏览全部 →</a>}
+      </div>
+
+      {firstPage.items.length > 0 ? (
+        <ul class="post-list post-list--cards">
+          {firstPage.items.map((post) => (
+            <PostItem post={post} tagNames={tagNames} variant="card" />
+          ))}
+        </ul>
+      ) : (
+        <p class="empty-state">还没有文章，去管理端发布第一篇吧。</p>
+      )}
+
+      <Pagination current={1} total={totalPages} />
     </section>
-  )}
+
+    {tags.length > 0 && (
+      <section class="tag-cloud" aria-labelledby="tags-heading">
+        <h2 class="tag-cloud__label" id="tags-heading">Tags</h2>
+        {tags.map((tag) => (
+          <a class="tag-pill" href={`/tags/${tag.slug}`}>
+            {tag.name}
+            <span class="tag-pill__count">{tag.count}</span>
+          </a>
+        ))}
+      </section>
+    )}
+  </div>
 </BaseLayout>

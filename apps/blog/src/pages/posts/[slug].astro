@@ -4,8 +4,8 @@ import Comments from '../../components/Comments.astro';
 import PostInteractions from '../../components/PostInteractions.astro';
 import PostItem from '../../components/PostItem.astro';
 import { fetchAllSummaries, fetchPost, fetchTags, relatedPosts } from '../../lib/api';
-import { estimateReadingMinutes, renderMarkdown } from '../../lib/markdown';
-import { formatDate, readingLabel } from '../../lib/format';
+import { estimateReadingMinutes, renderMarkdown, stripMarkdown } from '../../lib/markdown';
+import { formatDate } from '../../lib/format';
 import { mediaUrl, site, siteUrl } from '../../lib/site';
 import type { Post, PostSummary } from '../../lib/types';
 
@@ -46,6 +46,16 @@ const tags = await fetchTags();
 const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
 const canonicalPath = `/posts/${post.slug}`;
 const authorName = post.author || site.author;
+const category = post.tags[0] ?? null;
+
+// Meta row word count: CJK characters + Latin word tokens.
+const plainText = stripMarkdown(post.content_md ?? '');
+const cjkCount = (plainText.match(/[㐀-鿿豈-﫿]/g) ?? []).length;
+const latinCount = (
+  plainText.replace(/[㐀-鿿豈-﫿]/g, ' ').match(/[A-Za-z0-9]+/g) ?? []
+).length;
+const wordCount = cjkCount + latinCount;
+const views = post.views ?? 0;
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -74,89 +84,118 @@ const jsonLd = {
   canonicalPath={canonicalPath}
   jsonLd={jsonLd}
 >
-  <article class="post">
-    <header class="post-header">
-      <h1 class="post-header__title">{post.title}</h1>
-      {post.excerpt && <p class="post-header__excerpt">{post.excerpt}</p>}
-      <p class="post-meta">
-        <span>{authorName}</span>
-        {post.published_at && (
-          <>
-            <span class="post-meta__dot" aria-hidden="true">·</span>
-            <time datetime={post.published_at}>{formatDate(post.published_at)}</time>
-          </>
+  <div class="container post-page">
+    <article>
+      <div class:list={['post-layout', { 'has-toc': showToc }]}>
+        {showToc && (
+          <details class="toc-card">
+            <summary class="toc-card__summary">
+              <span>目录</span>
+              <svg class="toc-card__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6"></path>
+              </svg>
+            </summary>
+            <nav aria-label="文章目录">
+              <ol class="toc__list">
+                {headings.map((heading) => (
+                  <li class:list={['toc__item', { 'toc__item--3': heading.level === 3 }]}>
+                    <a href={`#${heading.id}`}>{heading.text}</a>
+                  </li>
+                ))}
+              </ol>
+            </nav>
+          </details>
         )}
-        <span class="post-meta__dot" aria-hidden="true">·</span>
-        <span>{readingLabel(readingMinutes)}</span>
-      </p>
-      {post.tags.length > 0 && (
-        <div class="tag-row">
-          {post.tags.map((tag) => (
-            <a class="tag-pill" href={`/tags/${tag}`}>{tagNames[tag] ?? tag}</a>
-          ))}
+
+        <div class="post-layout__main">
+          <div class="card article-card">
+            <header class="article-header">
+              <h1 class="article-title">{post.title}</h1>
+              <div class="article-meta">
+                {post.published_at && (
+                  <span class="article-meta__item">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3.5" y="5" width="17" height="15.5" rx="2"></rect>
+                      <path d="M3.5 9.5h17M8 3v4M16 3v4"></path>
+                    </svg>
+                    <time datetime={post.published_at}>{formatDate(post.published_at)}</time>
+                  </span>
+                )}
+                <span class="article-meta__item">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 3.5h14v17H5z"></path>
+                    <path d="M8.5 8h7M8.5 12h7M8.5 16h4.5"></path>
+                  </svg>
+                  <span>{wordCount.toLocaleString('zh-CN')} 字</span>
+                </span>
+                <span class="article-meta__item">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"></path>
+                    <circle cx="12" cy="12" r="2.8"></circle>
+                  </svg>
+                  <span>{views.toLocaleString('zh-CN')} 次浏览</span>
+                </span>
+                <span class="article-meta__item">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.5"></circle>
+                    <path d="M12 7.5V12l3 1.8"></path>
+                  </svg>
+                  <span>{readingMinutes} 分钟</span>
+                </span>
+                {category && (
+                  <a class="article-meta__category" href={`/tags/${category}`}>
+                    {tagNames[category] ?? category}
+                  </a>
+                )}
+              </div>
+            </header>
+
+            {cover && (
+              <figure class="article-cover">
+                <img src={cover} alt="" decoding="async" />
+              </figure>
+            )}
+
+            <div class="prose" set:html={html} />
+
+            <PostInteractions slug={post.slug} likes={post.likes ?? 0} views={views} />
+          </div>
+
+          {(prev || next) && (
+            <nav class="post-nav" aria-label="上一篇和下一篇">
+              {prev ? (
+                <a class="post-nav__link" href={`/posts/${prev.slug}`} rel="prev">
+                  <span class="post-nav__label">上一篇</span>
+                  <span class="post-nav__title">{prev.title}</span>
+                </a>
+              ) : (
+                <span />
+              )}
+              {next ? (
+                <a class="post-nav__link post-nav__link--next" href={`/posts/${next.slug}`} rel="next">
+                  <span class="post-nav__label">下一篇</span>
+                  <span class="post-nav__title">{next.title}</span>
+                </a>
+              ) : (
+                <span />
+              )}
+            </nav>
+          )}
+
+          <Comments slug={post.slug} />
+
+          {related.length > 0 && (
+            <section class="related-posts" aria-labelledby="related-heading">
+              <h2 id="related-heading">相关文章</h2>
+              <ul class="post-list post-list--cards">
+                {related.map((item) => (
+                  <PostItem post={item} tagNames={tagNames} variant="card" />
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
-      )}
-    </header>
-
-    {cover && (
-      <div class="post-cover">
-        <img src={cover} alt="" decoding="async" />
       </div>
-    )}
-
-    <div class:list={['post-layout', { 'has-toc': showToc }]}>
-      {showToc && (
-        <aside class="toc" aria-labelledby="toc-heading">
-          <p class="toc__title" id="toc-heading">目录</p>
-          <nav aria-label="文章目录">
-            <ol class="toc__list">
-              {headings.map((heading) => (
-                <li class:list={['toc__item', { 'toc__item--3': heading.level === 3 }]}>
-                  <a href={`#${heading.id}`}>{heading.text}</a>
-                </li>
-              ))}
-            </ol>
-          </nav>
-        </aside>
-      )}
-
-      <div class="post-layout__main">
-        <div class="prose" set:html={html} />
-
-        <PostInteractions slug={post.slug} likes={post.likes ?? 0} views={post.views ?? 0} />
-
-        {(prev || next) && (
-          <nav class="post-nav" aria-label="上一篇和下一篇">
-            {prev ? (
-              <a class="post-nav__link" href={`/posts/${prev.slug}`} rel="prev">
-                <span class="post-nav__label">上一篇</span>
-                <span class="post-nav__title">{prev.title}</span>
-              </a>
-            ) : (
-              <span />
-            )}
-            {next ? (
-              <a class="post-nav__link post-nav__link--next" href={`/posts/${next.slug}`} rel="next">
-                <span class="post-nav__label">下一篇</span>
-                <span class="post-nav__title">{next.title}</span>
-              </a>
-            ) : (
-              <span />
-            )}
-          </nav>
-        )}
-
-        <Comments slug={post.slug} />
-      </div>
-    </div>
-
-    {related.length > 0 && (
-      <section class="related-posts" aria-labelledby="related-heading">
-        <h2 id="related-heading">相关文章</h2>
-        <ul class="post-list">
-          {related.map((item) => <PostItem post={item} tagNames={tagNames} />)}
-        </ul>
-      </section>
-    )}
-  </article>
+    </article>
+  </div>
 </BaseLayout>

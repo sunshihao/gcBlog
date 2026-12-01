@@ -14,6 +14,8 @@ interface Props {
   noindex?: boolean;
   canonicalPath?: string;
   jsonLd?: Record<string, unknown>;
+  /** Full-bleed cover on the home page: the header floats transparent above it. */
+  overHero?: boolean;
 }
 
 const {
@@ -28,6 +30,7 @@ const {
   noindex = false,
   canonicalPath,
   jsonLd,
+  overHero = false,
 } = Astro.props;
 
 const pageTitle = title ? `${title} · ${site.title}` : site.title;
@@ -38,12 +41,15 @@ const ogImage = mediaUrl(image);
 const year = new Date().getFullYear();
 const navItems = [
   { href: '/', label: '首页' },
-  { href: '/search', label: '搜索' },
+  { href: '/page/1', label: '归档' },
   { href: '/about', label: '关于' },
 ];
 const currentPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
-const isActive = (href: string) =>
-  href === '/' ? currentPath === '/' : currentPath === href || currentPath.startsWith(`${href}/`);
+const isActive = (href: string) => {
+  if (href === '/') return currentPath === '/';
+  if (href === '/page/1') return currentPath === '/page/1' || currentPath.startsWith('/page/');
+  return currentPath === href || currentPath.startsWith(`${href}/`);
+};
 ---
 
 <!doctype html>
@@ -59,8 +65,8 @@ const isActive = (href: string) =>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="alternate" type="application/rss+xml" title={`${site.title} RSS`} href={siteUrl('/rss.xml')} />
     <link rel="sitemap" type="application/xml" href={siteUrl('/sitemap-index.xml')} />
-    <meta name="theme-color" content="#fdfcf8" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#161512" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f5f4ef" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#080c28" media="(prefers-color-scheme: dark)" />
 
     <meta property="og:site_name" content={site.title} />
     <meta property="og:type" content={ogType} />
@@ -101,19 +107,49 @@ const isActive = (href: string) =>
       })();
     </script>
   </head>
-  <body>
+  <body class:list={{ 'has-hero': overHero }}>
     <a class="skip-link" href="#main">跳到正文</a>
 
-    <header class="site-header">
+    <header
+      class:list={['site-header', { 'site-header--over-hero': overHero }]}
+      data-site-header
+    >
       <div class="container site-header__inner">
-        <a class="brand" href="/">{site.title}</a>
-        <nav class="site-nav" aria-label="主导航">
+        <button
+          id="nav-toggle"
+          class="nav-toggle"
+          type="button"
+          aria-label="打开导航"
+          aria-expanded="false"
+          aria-controls="site-nav"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 6.5h16M4 12h16M4 17.5h16"></path>
+          </svg>
+        </button>
+
+        <a class="brand" href="/" aria-label={`${site.title} 首页`}>
+          <span class="brand__mark" aria-hidden="true">GC</span>
+          <span class="brand__text">{site.title}</span>
+        </a>
+
+        <nav class="site-nav" id="site-nav" aria-label="主导航">
           {navItems.map((item) => (
             <a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>
               {item.label}
             </a>
           ))}
           <a href="/rss.xml">RSS</a>
+        </nav>
+
+        <div class="site-header__actions">
+          <a class="search-pill" href="/search" aria-label="搜索文章">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="10.8" cy="10.8" r="6.6"></circle>
+              <path d="m15.7 15.7 4.3 4.3"></path>
+            </svg>
+            <span>搜索</span>
+          </a>
           <button
             id="theme-toggle"
             class="icon-button"
@@ -129,14 +165,12 @@ const isActive = (href: string) =>
               <path d="M20.4 14.2A8.5 8.5 0 0 1 9.8 3.6a8.5 8.5 0 1 0 10.6 10.6Z"></path>
             </svg>
           </button>
-        </nav>
+        </div>
       </div>
     </header>
 
     <main id="main">
-      <div class="container">
-        <slot />
-      </div>
+      <slot />
     </main>
 
     <footer class="site-footer">
@@ -152,15 +186,56 @@ const isActive = (href: string) =>
 
     <script is:inline>
       (function () {
+        var header = document.querySelector('[data-site-header]');
+
+        // Mobile navigation
+        var navToggle = document.getElementById('nav-toggle');
+        var nav = document.getElementById('site-nav');
+
+        function setNav(open) {
+          if (!header || !navToggle) return;
+          header.dataset.navOpen = open ? 'true' : 'false';
+          navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+          navToggle.setAttribute('aria-label', open ? '关闭导航' : '打开导航');
+        }
+
+        if (navToggle) {
+          navToggle.addEventListener('click', function () {
+            setNav(header.dataset.navOpen !== 'true');
+          });
+        }
+        if (nav) {
+          nav.addEventListener('click', function (event) {
+            if (event.target.closest('a')) setNav(false);
+          });
+        }
+        document.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape') setNav(false);
+        });
+
+        // Solid header once the cover scrolls away
+        function onScroll() {
+          if (!header) return;
+          header.classList.toggle('is-scrolled', window.scrollY > 16);
+        }
+        onScroll();
+        window.addEventListener('scroll', onScroll, { passive: true });
+
+        // TOC card is collapsed on phones, open when there is a sticky aside.
+        var toc = document.querySelector('.toc-card');
+        var wideQuery = window.matchMedia('(min-width: 1024px)');
+        function syncToc() {
+          if (toc) toc.open = wideQuery.matches;
+        }
+        syncToc();
+        if (wideQuery.addEventListener) wideQuery.addEventListener('change', syncToc);
+
+        // Theme toggle — dark navy is the default identity, light is opt-in.
         var button = document.getElementById('theme-toggle');
         if (!button) return;
 
         function currentTheme() {
-          var explicit = document.documentElement.dataset.theme;
-          if (explicit === 'dark' || explicit === 'light') return explicit;
-          return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
-            ? 'dark'
-            : 'light';
+          return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
         }
 
         function label() {

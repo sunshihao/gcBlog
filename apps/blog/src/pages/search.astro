@@ -12,55 +12,62 @@ const posts = await fetchAllSummaries();
   canonicalPath="/search"
   noindex
 >
-  <div class="search-page__header">
-    <h1>搜索</h1>
-    <p>在标题、摘要、标签与正文中查找关键词。</p>
-  </div>
-
-  <form class="search-form" role="search" data-search-form>
-    <label>
-      <span class="visually-hidden">搜索文章</span>
-      <input
-        type="search"
-        name="q"
-        placeholder="输入关键词…"
-        autocomplete="off"
-        data-search-input
-      />
-    </label>
-  </form>
-
-  <p class="search-status" data-search-status role="status" aria-live="polite">
-    输入关键词开始搜索。
-  </p>
-
-  <ol class="search-results" data-search-results></ol>
-
-  <noscript>
-    <div class="search-fallback">
-      <p class="search-status">站内搜索需要启用 JavaScript。以下是全部文章：</p>
-      {posts.length > 0 ? (
-        <ul class="post-list">
-          {posts.map((post) => (
-            <li class="post-list__item">
-              <article class="post-item">
-                <div>
-                  <h2 class="post-item__title">
-                    <a href={`/posts/${post.slug}`}>{post.title}</a>
-                  </h2>
-                  <p class="post-meta">
-                    <time datetime={post.published_at ?? undefined}>{formatDate(post.published_at)}</time>
-                  </p>
-                </div>
-              </article>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p class="empty-state">还没有文章。</p>
-      )}
+  <div class="container container--search">
+    <div class="search-page__header">
+      <p class="article-eyebrow">Search</p>
+      <h1>搜索</h1>
+      <p>在标题、摘要、标签与正文中查找关键词。</p>
     </div>
-  </noscript>
+
+    <form class="search-form" role="search" data-search-form>
+      <label class="search-pill-field">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <circle cx="10.8" cy="10.8" r="6.6"></circle>
+          <path d="m15.7 15.7 4.3 4.3"></path>
+        </svg>
+        <span class="visually-hidden">搜索文章</span>
+        <input
+          type="search"
+          name="q"
+          placeholder="输入关键词…"
+          autocomplete="off"
+          data-search-input
+        />
+      </label>
+    </form>
+
+    <p class="search-status" data-search-status role="status" aria-live="polite">
+      输入关键词开始搜索。
+    </p>
+
+    <ol class="search-results" data-search-results></ol>
+
+    <noscript>
+      <div class="search-fallback">
+        <p class="search-status">站内搜索需要启用 JavaScript。以下是全部文章：</p>
+        {posts.length > 0 ? (
+          <ul class="post-list post-list--cards">
+            {posts.map((post) => (
+              <li class="post-list__item">
+                <article class="post-item post-item--card">
+                  <div class="post-item__body">
+                    <p class="post-meta">
+                      <time datetime={post.published_at ?? undefined}>{formatDate(post.published_at)}</time>
+                    </p>
+                    <h2 class="post-item__title">
+                      <a href={`/posts/${post.slug}`}>{post.title}</a>
+                    </h2>
+                  </div>
+                </article>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p class="empty-state">还没有文章。</p>
+        )}
+      </div>
+    </noscript>
+  </div>
 
   <script>
   (() => {
