@@ -12,6 +12,7 @@
     "build": "node --import remix/node-tsx scripts/build.ts",
     "start": "node --import remix/node-tsx server.ts",
     "seed": "node --import remix/node-tsx scripts/seed.ts",
+    "import-media": "node --import remix/node-tsx scripts/import-media.ts",
     "check:editor": "node --import remix/node-tsx scripts/check-editor.ts",
     "typecheck": "tsc --noEmit"
   },

@@ -91,9 +91,11 @@ npm run typecheck -w apps/admin # tsc --noEmit
 - 数据库文件：`apps/admin/data/blog.db`（WAL 模式，gitignored）。
 - 上传文件：`apps/admin/data/uploads/`，通过 `GET /uploads/<file>` 公开访问。
 - 迁移：启动 / seed 时自动执行 `db/migrations/*.sql`；新增迁移只需添加排序更后的 `.sql` 文件。
+  启动时会扫描 uploads 目录，把尚未登记的图片回填为 `uncategorized`（幂等）。
 - 重新生成种子：`npm run seed -w apps/admin`（会清空博客业务表后重写，幂等）。
 
-表：`posts`、`tags`、`post_tags`、`comments`、`reactions`、`views`、`settings`，字段与 SPEC §2 一致；
+表：`posts`、`tags`、`post_tags`、`comments`、`reactions`、`views`、`settings`、
+`media_groups`、`media`，字段与 SPEC §2 一致；
 另有内部表 `_migrations` 记录迁移执行情况。时间统一为 ISO-8601 UTC 字符串。
 
 ## 管理端页面
@@ -105,7 +107,7 @@ npm run typecheck -w apps/admin # tsc --noEmit
 | `/posts/new` | 新建文章（富文本所见即所得 + 源码/预览切换 + 标签 + 封面上传） |
 | `/posts/:id/edit` | 编辑文章：富文本编辑、发布开关、精选、删除；`Ctrl/Cmd+S` 保存 |
 | `/comments` | 评论审核：通过 / 标为垃圾 / 重新挂起 |
-| `/media` | 媒体库：上传、预览、复制 URL |
+| `/media` | 媒体库：分组（新建/改名/删除）、搜索、分页、多选、拖拽批量上传、移动、改名、caption/alt、复制 URL/Markdown、删除（引用检测） |
 | `/settings` | 站点标题、描述、社交链接 |
 | `/export` | 全量 JSON 导出与下载 |
 
@@ -195,6 +197,48 @@ gzip -9 -c apps/admin/dist/client/app.js | wc -c
 
 本次改动前后：`94,023 B` → `105,025 B` gzip，**新增约 10.7KB**（预算 ≤150KB）。
 工具条用内联 SVG，无 UI 组件库。
+
+## 媒体库与分组（v1.1）
+
+契约见 SPEC §2 / §3 / §4.1；表为 `media_groups` + `media`。
+
+- **保留组**：`uncategorized`（显示为「未分组」）不写入 `media_groups`，不可删、不可改名；
+  删除普通分组时组内媒体自动回落到 `uncategorized`，**不删文件**。
+- **允许类型**：png / jpg / jpeg / webp / gif / ico / svg，单个 ≤5MB。
+  ico / svg 按原文件名保存（重名自动加 `-2`）；其他类型使用内容随机文件名。
+- **尺寸**：上传/导入时用内置解析器读取 PNG/JPEG/GIF/WebP/ICO/SVG 宽高（无第三方依赖）。
+- **引用检测**：删除媒体时检查所有文章的 `cover_url` / `content_md`，被引用返回
+  `409 {"error":"in_use","details":{"posts":[…]}}`；`?force=1` 强制执行。
+- **列表**：`GET /api/media?group=&q=&page=&limit=`，默认每页 48；`group=uncategorized`
+  同时覆盖指向已删除分组的历史行，保证分组计数之和 == 媒体总数。
+- **启动回填**：每次启动扫描 `uploads/`，未登记的图片自动入库为 `uncategorized`（幂等）。
+
+### 批量导入
+
+```bash
+# 默认：第一级子目录 → 分组（目录名转 slug，目录名作显示名），根目录文件进未分组
+npm run import-media -w apps/admin -- --dir /absolute/path/to/photos
+
+# 全部进未分组
+npm run import-media -w apps/admin -- --dir /absolute/path/to/photos --flat
+
+# 只报告：不复制文件、不写数据库
+npm run import-media -w apps/admin -- --dir /absolute/path/to/photos --dry-run
+```
+
+规则（SPEC §4.1）：
+
+- 按 sha256 与库内已有媒体 + 本次已导入文件去重，重复文件跳过并在报告中列出；
+- 跳过 `.DS_Store` / 隐藏文件与目录；超过 5MB 的图片跳过并列出；非图片文件也会列出；
+- `--group-map` 是默认行为的显式写法（兼容 SPEC 命令示例），可不传；
+- 末尾打印一行 JSON：
+  `{"imported":33,"skipped_dup":1,"skipped_size":1,"groups":{"food":9,"travel":19,"uncategorized":5}}`。
+
+### 页面 `/media`
+
+左侧分组栏（全部 / 各组 / 未分组 + 数量，新建/改名/删除）；右侧网格显示缩略图、文件名、
+尺寸与体积。支持多选、拖拽或选择文件批量上传到当前分组、批量移动、批量删除、单张改名/
+分组/caption/alt、复制 URL / Markdown；删除被引用图片时提示占用并可选强制删除。
 
 ## API 速查
 
@@ -286,13 +330,35 @@ curl -s -b /tmp/blog-cookie "$BASE/api/comments?status=pending"
 curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/comments/1" \
   -H 'Content-Type: application/json' -d '{"status":"approved"}'
 
-# 上传图片（multipart 字段名 file；png/jpg/webp/gif ≤5MB）
+# 上传图片（multipart 字段 file，可选 group；png/jpg/jpeg/webp/gif/ico/svg ≤5MB）
 curl -s -b /tmp/blog-cookie -F 'file=@cover.webp;type=image/webp' "$BASE/api/media"
-# -> {"url":"/uploads/xxxx.webp"}
+# -> {"url":"/uploads/xxxx.webp"}（保留旧返回形状）
 
-# 媒体库列表
-curl -s -b /tmp/blog-cookie "$BASE/api/media"
-# -> [{"url":"/uploads/…","name":"…","size":1234,"uploaded_at":"…"}, …]
+curl -s -b /tmp/blog-cookie -F 'file=@cover.webp;type=image/webp' -F 'group=travel' "$BASE/api/media"
+
+# 媒体列表（分页；group 过滤、q 搜索 original_name/caption/alt/url）
+curl -s -b /tmp/blog-cookie "$BASE/api/media?group=travel&q=cover&page=1&limit=48"
+# -> {"items":[Media…],"total":N,"page":1,"limit":48}
+
+# 修改媒体：分组 / 文件名 / caption / alt
+curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/media/12" \
+  -H 'Content-Type: application/json' \
+  -d '{"group":"food","original_name":"封面.webp","caption":"封面","alt":"餐桌"}'
+
+# 删除媒体（204，同时删磁盘文件）；被文章引用时 409 {"error":"in_use","details":{"posts":[…]}}
+curl -s -b /tmp/blog-cookie -X DELETE "$BASE/api/media/12" -o /dev/null -w '%{http_code}\n'
+curl -s -b /tmp/blog-cookie -X DELETE "$BASE/api/media/12?force=1" -o /dev/null -w '%{http_code}\n'
+
+# 分组：列表（含 uncategorized）/ 新建 / 改名 / 删除（组内媒体回落 uncategorized）
+curl -s -b /tmp/blog-cookie "$BASE/api/media/groups"
+# -> [{"slug":"food","name":"美食","count":9,"sort":1},{"slug":"uncategorized","name":"未分组","count":8,"sort":1000000}]
+curl -s -b /tmp/blog-cookie -X POST "$BASE/api/media/groups" \
+  -H 'Content-Type: application/json' -d '{"slug":"travel","name":"旅行","sort":0}'
+# -> 201 {"slug":"travel","name":"旅行","count":0,"sort":0}
+curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/media/groups/travel" \
+  -H 'Content-Type: application/json' -d '{"name":"旅途","sort":2}'
+curl -s -b /tmp/blog-cookie -X DELETE "$BASE/api/media/groups/travel" -o /dev/null -w '%{http_code}\n'
+# -> 204
 
 # 站点设置
 curl -s -b /tmp/blog-cookie "$BASE/api/settings"
@@ -330,3 +396,24 @@ curl -fsS http://127.0.0.1:3000/api/posts   # 200
 长文加载（11 个标题、代码块 `language-ts`）、无修改保存往返、输入后撤销/重做、
 富文本粘贴（H2/粗体/链接/列表/表格）、源码模式与预览模式、工具栏插入表格、
 `Cmd+K` 链接、`Cmd+S` 保存后 `GET /api/posts/3` 的 `content_md` 含全部结构，且页面无 JS 错误。
+
+### 媒体库分组（2026-12-01，SPEC v1.1）
+
+```bash
+npm run build -w apps/admin      # exit 0
+npm run typecheck -w apps/admin  # exit 0
+npm run import-media -w apps/admin -- --dir /tmp/media-import-test
+# {"imported":33,"skipped_dup":1,"skipped_size":1,"groups":{"food":9,"travel":19,"uncategorized":5}}
+npm run import-media -w apps/admin -- --dir /tmp/media-import-test
+# {"imported":0,"skipped_dup":34,"skipped_size":1,"groups":{}}
+```
+
+启动后 curl 验证（均符合 SPEC §3）：
+
+- 迁移 0002 自动应用，uploads 中已有 2 个文件回填为 `uncategorized`；
+- 建组 → `POST /api/media -F group=travel` 上传（PNG 尺寸解析为 1×1，SVG 保留原名）→
+  `GET /api/media?group=travel` 过滤 → `PATCH` 移动/改名/caption/alt → `DELETE` 分组后媒体回落；
+- 文章引用图片时 `DELETE /api/media/:id` 返回 409 `in_use`（details 含文章），`?force=1` 返回 204；
+- `uncategorized` 的改名/删除/新建均返回 400 `reserved`；未登录访问媒体接口返回 401；
+- 33 张真实 PNG 导入后：`GET /api/media` 的 `total` 与 `GET /api/media/groups`
+  的 count 之和均为 36（含导入前的 3 张）；重复导入全部按 sha256 跳过。

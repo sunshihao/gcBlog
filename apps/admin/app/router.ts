@@ -2,7 +2,16 @@ import { createRouter } from 'remix/router'
 
 import { getMe, postLogin, postLogout } from './actions/auth.ts'
 import { getAdminComments, getPostComments, patchComment, postComment } from './actions/comments.ts'
-import { getMedia, postMedia } from './actions/media.ts'
+import {
+  deleteMediaAction,
+  deleteMediaGroup,
+  getMedia,
+  getMediaGroups,
+  patchMedia,
+  patchMediaGroup,
+  postMedia,
+  postMediaGroup,
+} from './actions/media.ts'
 import {
   deletePostAction,
   getPost,
@@ -58,8 +67,14 @@ router.patch('/api/posts/:id', patchPost)
 router.delete('/api/posts/:id', deletePostAction)
 router.get('/api/comments', getAdminComments)
 router.patch('/api/comments/:id', patchComment)
+router.get('/api/media/groups', getMediaGroups)
+router.post('/api/media/groups', postMediaGroup)
+router.patch('/api/media/groups/:slug', patchMediaGroup)
+router.delete('/api/media/groups/:slug', deleteMediaGroup)
 router.get('/api/media', getMedia)
 router.post('/api/media', postMedia)
+router.patch('/api/media/:id', patchMedia)
+router.delete('/api/media/:id', deleteMediaAction)
 router.get('/api/settings', getSiteSettings)
 router.put('/api/settings', putSiteSettings)
 router.get('/api/export', getExport)

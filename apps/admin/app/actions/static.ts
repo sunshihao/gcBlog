@@ -76,7 +76,15 @@ export async function serveClientAsset(context: RouteContext): Promise<Response>
 
 /** GET /uploads/*path —— 上传的图片（公开，博客端可直接引用）。 */
 export async function serveUpload(context: RouteContext): Promise<Response> {
-  const relative = context.params.path ?? ''
+  let relative = context.params.path ?? ''
+  // 文件名可能被百分号编码（中文/空格）；路由参数是否已解码取决于匹配器。
+  if (relative.includes('%')) {
+    try {
+      relative = decodeURIComponent(relative)
+    } catch {
+      // 非法编码：按原样查找
+    }
+  }
   if (!relative || relative.includes('..') || path.basename(relative) !== relative) {
     throw notFound()
   }

@@ -3,6 +3,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import {
+  ALLOWED_IMAGE_EXTS,
+  imageSize,
+  mediaUrlForName,
+  mimeForImageExt,
+  sha256Hex,
+} from './media-files.ts'
+
 /** apps/admin 的绝对路径（本文件位于 apps/admin/app/db.ts）。 */
 export const adminRoot = fileURLToPath(new URL('..', import.meta.url))
 /** 仓库根目录。 */
@@ -36,8 +44,64 @@ export function getDb(): Database.Database {
   db.pragma('journal_mode = WAL')
   db.pragma('foreign_keys = ON')
   migrate(db)
+  backfillMedia(db)
   instance = db
   return db
+}
+
+/**
+ * 把 uploads 目录里尚未登记的图片回填为 `uncategorized`（SPEC §4.1 / 迁移 0002）。
+ * 幂等：按 media.url 去重，每次启动只读取未登记文件。
+ */
+function backfillMedia(db: Database.Database): void {
+  let names: string[]
+  try {
+    names = fs.readdirSync(uploadDir)
+  } catch {
+    return
+  }
+
+  const known = new Set(
+    (db.prepare('SELECT url FROM media').all() as Array<{ url: string }>).map((row) => row.url),
+  )
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO media
+       (url, original_name, mime, bytes, width, height, sha256, group_slug, caption, alt, created_at)
+     VALUES
+       (@url, @original_name, @mime, @bytes, @width, @height, @sha256, 'uncategorized', NULL, NULL, @created_at)`,
+  )
+
+  for (const name of names) {
+    if (name.startsWith('.')) continue
+    const ext = path.extname(name).slice(1).toLowerCase()
+    if (!(ALLOWED_IMAGE_EXTS as readonly string[]).includes(ext)) continue
+
+    const url = mediaUrlForName(name)
+    if (known.has(url)) continue
+
+    const filePath = path.join(uploadDir, name)
+    let stat: ReturnType<typeof fs.statSync>
+    let buffer: Buffer
+    try {
+      stat = fs.statSync(filePath)
+      if (!stat.isFile()) continue
+      buffer = fs.readFileSync(filePath)
+    } catch {
+      continue
+    }
+
+    const size = imageSize(buffer, ext)
+    insert.run({
+      url,
+      original_name: name,
+      mime: mimeForImageExt(ext),
+      bytes: stat.size,
+      width: size?.width ?? null,
+      height: size?.height ?? null,
+      sha256: sha256Hex(buffer),
+      created_at: stat.mtime.toISOString(),
+    })
+  }
 }
 
 function migrate(db: Database.Database): void {

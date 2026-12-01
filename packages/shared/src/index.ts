@@ -57,6 +57,32 @@ export interface Tag {
   count: number
 }
 
+/** 媒体库条目（SPEC §3）。`group_slug` 缺省为 `uncategorized`。 */
+export interface Media {
+  id: number
+  url: string
+  original_name: string
+  mime: string
+  bytes: number
+  width: number | null
+  height: number | null
+  group_slug: string
+  caption: string | null
+  alt: string | null
+  created_at: string
+}
+
+/** 媒体分组（SPEC §3）。 */
+export interface MediaGroup {
+  slug: string
+  name: string
+  count: number
+  sort: number
+}
+
+/** 保留分组：不可删、不可改名。 */
+export const UNCATEGORIZED_GROUP = 'uncategorized'
+
 export interface Paginated<T> {
   items: T[]
   total: number

@@ -58,9 +58,10 @@ export function onUnauthorized(handler: () => void): () => void {
   return () => window.removeEventListener(UNAUTHORIZED_EVENT, handler)
 }
 
-export async function uploadMedia(file: File): Promise<{ url: string }> {
+export async function uploadMedia(file: File, group?: string): Promise<{ url: string }> {
   const form = new FormData()
   form.append('file', file)
+  if (group) form.append('group', group)
   return api<{ url: string }>('/api/media', { method: 'POST', body: form })
 }
 

@@ -2,29 +2,71 @@ import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
+import { slugify, UNCATEGORIZED_GROUP } from '@gascity/shared'
+
 import { requireAuth } from '../auth.ts'
 import type { RouteContext } from '../context.ts'
 import { uploadDir } from '../db.ts'
-import { json, validationError } from '../http.ts'
+import { ApiError, json, notFound, readJsonObject, validationError } from '../http.ts'
+import {
+  imageExtFor,
+  imageSize,
+  mediaNameFromUrl,
+  mediaUrlForName,
+  mimeForImageExt,
+  sanitizeFileName,
+  sha256Hex,
+  uniqueFileName,
+} from '../media-files.ts'
+import {
+  createGroup,
+  createMedia,
+  deleteGroup,
+  deleteMediaRow,
+  getGroup,
+  getMediaById,
+  groupExists,
+  listGroups,
+  listMedia,
+  postsUsingMedia,
+  toMedia,
+  updateGroup,
+  updateMedia,
+  type MediaPatch,
+} from '../repo/media.ts'
+import {
+  integerValue,
+  rejectUnknownKeys,
+  requiredString,
+  stringValue,
+} from '../validate.ts'
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+const DEFAULT_PAGE_SIZE = 48
+const MAX_PAGE_SIZE = 200
 
-const EXT_BY_MIME: Record<string, string> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/webp': 'webp',
-  'image/gif': 'gif',
+function queryInt(url: URL, name: string, fallback: number, min: number, max: number): number {
+  const raw = url.searchParams.get(name)
+  if (raw === null || raw === '') return fallback
+  return integerValue(raw, name, min, max)
 }
 
-const EXT_ALIASES: Record<string, { ext: string; mime: string }> = {
-  png: { ext: 'png', mime: 'image/png' },
-  jpg: { ext: 'jpg', mime: 'image/jpeg' },
-  jpeg: { ext: 'jpg', mime: 'image/jpeg' },
-  webp: { ext: 'webp', mime: 'image/webp' },
-  gif: { ext: 'gif', mime: 'image/gif' },
+/** 路由参数可能被百分号编码，也可能已解码；两种都尝试。 */
+function resolveGroupParam(raw: string): string {
+  if (groupExists(raw)) return raw
+  try {
+    const decoded = decodeURIComponent(raw)
+    if (decoded !== raw && groupExists(decoded)) return decoded
+  } catch {
+    // 保持原样
+  }
+  return raw
 }
 
-/** POST /api/media（multipart file，png/jpg/webp/gif ≤5MB）。 */
+/**
+ * POST /api/media（multipart `file` + 可选 `group`）
+ * png/jpg/jpeg/webp/gif/ico/svg ≤5MB → `{url}`（保留旧返回形状）。
+ */
 export async function postMedia(context: RouteContext): Promise<Response> {
   requireAuth(context.request)
 
@@ -52,59 +94,188 @@ export async function postMedia(context: RouteContext): Promise<Response> {
   if (file.size <= 0) throw validationError({ file: 'empty' })
   if (file.size > MAX_UPLOAD_BYTES) throw validationError({ file: 'too_large' })
 
-  const mime = (file.type || '').toLowerCase()
-  let ext = EXT_BY_MIME[mime]
+  const ext = imageExtFor(file.name || '', file.type || '')
   if (!ext) {
-    const originalExt = path.extname(file.name || '').replace('.', '').toLowerCase()
-    ext = EXT_ALIASES[originalExt]?.ext
-  }
-  if (!ext) {
-    throw validationError({ file: 'unsupported_type:png|jpg|webp|gif' })
+    throw validationError({ file: 'unsupported_type:png|jpg|jpeg|webp|gif|ico|svg' })
   }
 
-  const name = `${Date.now().toString(36)}-${randomBytes(8).toString('hex')}.${ext}`
-  await fs.mkdir(uploadDir, { recursive: true })
+  let group = UNCATEGORIZED_GROUP
+  const rawGroup = form.get('group')
+  if (typeof rawGroup === 'string' && rawGroup.trim()) {
+    group = rawGroup.trim()
+    if (!groupExists(group)) throw validationError({ group: 'unknown' })
+  }
+
   const buffer = Buffer.from(await file.arrayBuffer())
-  await fs.writeFile(path.join(uploadDir, name), buffer)
+  const mime = mimeForImageExt(ext) ?? file.type ?? 'application/octet-stream'
 
-  return json({ url: `/uploads/${name}` })
+  // ico/svg 按 SPEC 存原样、不改名；其余类型用内容随机的安全文件名。
+  let fileName: string
+  if (ext === 'ico' || ext === 'svg') {
+    let desired = sanitizeFileName(file.name || `image.${ext}`)
+    const nameExt = path.extname(desired).replace('.', '').toLowerCase()
+    if (nameExt !== ext) desired = `${desired}.${ext}`
+    fileName = await uniqueFileName(uploadDir, desired)
+  } else {
+    const storedExt = ext === 'jpeg' ? 'jpg' : ext
+    fileName = `${Date.now().toString(36)}-${randomBytes(8).toString('hex')}.${storedExt}`
+  }
+
+  await fs.mkdir(uploadDir, { recursive: true })
+  const filePath = path.join(uploadDir, fileName)
+  await fs.writeFile(filePath, buffer)
+
+  const size = imageSize(buffer, ext)
+  try {
+    createMedia({
+      url: mediaUrlForName(fileName),
+      original_name: file.name || fileName,
+      mime,
+      bytes: buffer.length,
+      width: size?.width ?? null,
+      height: size?.height ?? null,
+      sha256: sha256Hex(buffer),
+      group_slug: group,
+    })
+  } catch (error) {
+    await fs.unlink(filePath).catch(() => undefined)
+    throw error
+  }
+
+  return json({ url: mediaUrlForName(fileName) })
 }
 
-interface MediaItem {
-  url: string
-  name: string
-  size: number
-  uploaded_at: string
-}
-
-/** GET /api/media（管理端：媒体库列表，便于 /media 页面预览）。 */
-export async function getMedia(context: RouteContext): Promise<Response> {
+/** GET /api/media?group=&q=&page=&limit= → {items,total,page,limit}（管理端）。 */
+export function getMedia(context: RouteContext): Response {
   requireAuth(context.request)
 
-  let entries: import('node:fs').Dirent[] = []
-  try {
-    entries = await fs.readdir(uploadDir, { withFileTypes: true })
-  } catch {
-    entries = []
+  const group = context.url.searchParams.get('group') || null
+  const q = context.url.searchParams.get('q') || null
+  const page = queryInt(context.url, 'page', 1, 1, 1_000_000)
+  const limit = queryInt(context.url, 'limit', DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE)
+
+  const { rows, total } = listMedia({ group, q, page, limit })
+  return json({ items: rows.map(toMedia), total, page, limit })
+}
+
+/** PATCH /api/media/:id — {group?,caption?,alt?,original_name?} → 200 Media。 */
+export async function patchMedia(context: RouteContext): Promise<Response> {
+  requireAuth(context.request)
+  const id = integerValue(context.params.id, 'id', 1, Number.MAX_SAFE_INTEGER)
+  const body = await readJsonObject(context.request)
+  rejectUnknownKeys(body, ['group', 'caption', 'alt', 'original_name'])
+  if (Object.keys(body).length === 0) throw validationError({ body: 'empty' })
+
+  const existing = getMediaById(id)
+  if (!existing) throw notFound()
+
+  const patch: MediaPatch = {}
+  if ('group' in body) {
+    const group = requiredString(body.group, 'group', 1, 100)
+    if (!groupExists(group)) throw validationError({ group: 'unknown' })
+    patch.group_slug = group
+  }
+  if ('caption' in body) {
+    patch.caption = stringValue(body.caption, { name: 'caption', max: 1000 })
+  }
+  if ('alt' in body) {
+    patch.alt = stringValue(body.alt, { name: 'alt', max: 1000 })
+  }
+  if ('original_name' in body) {
+    patch.original_name = requiredString(body.original_name, 'original_name', 1, 200)
   }
 
-  const items: MediaItem[] = []
-  for (const entry of entries) {
-    if (!entry.isFile()) continue
-    if (entry.name.startsWith('.')) continue
+  const row = updateMedia(id, patch)
+  if (!row) throw notFound()
+  return json(toMedia(row))
+}
+
+/**
+ * DELETE /api/media/:id — 204；被文章引用时 409 {error:"in_use"}，
+ * `?force=1` 时强制执行并删除磁盘文件。
+ */
+export async function deleteMediaAction(context: RouteContext): Promise<Response> {
+  requireAuth(context.request)
+  const id = integerValue(context.params.id, 'id', 1, Number.MAX_SAFE_INTEGER)
+  const row = getMediaById(id)
+  if (!row) throw notFound()
+
+  const force = ['1', 'true', 'yes'].includes(
+    (context.url.searchParams.get('force') ?? '').toLowerCase(),
+  )
+  const references = postsUsingMedia(row.url)
+  if (references.length > 0 && !force) {
+    throw new ApiError(409, 'in_use', { posts: references })
+  }
+
+  const fileName = mediaNameFromUrl(row.url)
+  if (fileName) {
     try {
-      const stat = await fs.stat(path.join(uploadDir, entry.name))
-      items.push({
-        url: `/uploads/${encodeURIComponent(entry.name)}`,
-        name: entry.name,
-        size: stat.size,
-        uploaded_at: new Date(stat.mtimeMs).toISOString(),
-      })
+      await fs.unlink(path.join(uploadDir, fileName))
     } catch {
-      // 文件在上传/删除竞争中被移除，忽略
+      // 文件已不存在：仍删除数据库记录
     }
   }
+  deleteMediaRow(id)
+  return new Response(null, { status: 204 })
+}
 
-  items.sort((a, b) => (a.uploaded_at < b.uploaded_at ? 1 : -1))
-  return json(items)
+// ---------------------------------------------------------------------------
+// 分组
+// ---------------------------------------------------------------------------
+
+/** GET /api/media/groups → [{slug,name,count,sort}]（含 uncategorized）。 */
+export function getMediaGroups(context: RouteContext): Response {
+  requireAuth(context.request)
+  return json(listGroups())
+}
+
+/** POST /api/media/groups — {slug,name?,sort?} → 201。 */
+export async function postMediaGroup(context: RouteContext): Promise<Response> {
+  requireAuth(context.request)
+  const body = await readJsonObject(context.request)
+  rejectUnknownKeys(body, ['slug', 'name', 'sort'])
+
+  const rawSlug = requiredString(body.slug, 'slug', 1, 100)
+  const slug = slugify(rawSlug)
+  if (!slug) throw validationError({ slug: 'invalid' })
+  if (slug === UNCATEGORIZED_GROUP) throw validationError({ slug: 'reserved' })
+  if (groupExists(slug)) throw validationError({ slug: 'taken' })
+
+  const name = stringValue(body.name, { name: 'name', max: 100 }) ?? rawSlug
+  const sort =
+    body.sort === undefined || body.sort === null
+      ? 0
+      : integerValue(body.sort, 'sort', -1_000_000, 1_000_000)
+
+  return json(createGroup({ slug, name, sort }), 201)
+}
+
+/** PATCH /api/media/groups/:slug — {name?,sort?} → 200；uncategorized 不可改。 */
+export async function patchMediaGroup(context: RouteContext): Promise<Response> {
+  requireAuth(context.request)
+  const slug = resolveGroupParam(context.params.slug ?? '')
+  if (slug === UNCATEGORIZED_GROUP) throw validationError({ slug: 'reserved' })
+
+  const body = await readJsonObject(context.request)
+  rejectUnknownKeys(body, ['name', 'sort'])
+  if (Object.keys(body).length === 0) throw validationError({ body: 'empty' })
+  if (!getGroup(slug)) throw notFound()
+
+  const patch: { name?: string; sort?: number } = {}
+  if ('name' in body) patch.name = requiredString(body.name, 'name', 1, 100)
+  if ('sort' in body) patch.sort = integerValue(body.sort, 'sort', -1_000_000, 1_000_000)
+
+  const group = updateGroup(slug, patch)
+  if (!group) throw notFound()
+  return json(group)
+}
+
+/** DELETE /api/media/groups/:slug — 204；组内媒体回落到 uncategorized。 */
+export function deleteMediaGroup(context: RouteContext): Response {
+  requireAuth(context.request)
+  const slug = resolveGroupParam(context.params.slug ?? '')
+  if (slug === UNCATEGORIZED_GROUP) throw validationError({ slug: 'reserved' })
+  if (!deleteGroup(slug)) throw notFound()
+  return new Response(null, { status: 204 })
 }
