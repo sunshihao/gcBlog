@@ -1,0 +1,19 @@
+{
+  "name": "gascity-blog",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run dev -w apps/admin",
+    "build": "npm run build -w apps/admin && npm run build -w apps/blog",
+    "seed": "npm run seed -w apps/admin",
+    "test": "npm run test -w apps/admin --if-present && npm run test -w apps/blog --if-present",
+    "qa": "npm run build && bash scripts/qa/gate.sh"
+  }
+}

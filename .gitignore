@@ -4,3 +4,25 @@
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Gas City
+.beads/*
+!.beads/identity.toml
+
+# Node / build
+node_modules/
+dist/
+.astro/
+coverage/
+npm-debug.log*
+
+# Local data & secrets
+.env
+.env.local
+apps/admin/data/
+*.db-journal
+*.db-wal
+*.db-shm
+
+# OS
+.DS_Store
