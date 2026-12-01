@@ -8,6 +8,8 @@
 # Gas City
 .beads/*
 !.beads/identity.toml
+.claude/
+.gc/
 
 # Node / build
 node_modules/
