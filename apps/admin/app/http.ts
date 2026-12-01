@@ -64,6 +64,27 @@ export async function readJsonObject(request: Request): Promise<Record<string, u
   return value as Record<string, unknown>
 }
 
+/** 读取 JSON 对象；空 body 视为 `{}`（供 group 可选的 reset 使用）。 */
+export async function readOptionalJsonObject(request: Request): Promise<Record<string, unknown>> {
+  let text: string
+  try {
+    text = await request.text()
+  } catch {
+    throw validationError({ body: 'unreadable' })
+  }
+  if (!text.trim()) return {}
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    throw validationError({ body: 'invalid_json' })
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw validationError({ body: 'expected_object' })
+  }
+  return value as Record<string, unknown>
+}
+
 /** 供登录等场景使用：解析失败返回 null 而不是抛错。 */
 export async function tryReadJsonObject(request: Request): Promise<Record<string, unknown> | null> {
   try {

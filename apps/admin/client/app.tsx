@@ -10,11 +10,13 @@ import { LoginPage } from './pages/login.tsx'
 import { MediaPage } from './pages/media.tsx'
 import { PostsPage } from './pages/posts.tsx'
 import { SettingsPage } from './pages/settings.tsx'
+import { ThemePage } from './pages/theme.tsx'
 
 const NAV_ITEMS = [
   { href: '/', label: '文章' },
   { href: '/comments', label: '评论' },
   { href: '/media', label: '媒体' },
+  { href: '/theme', label: '主题' },
   { href: '/settings', label: '设置' },
   { href: '/export', label: '导出' },
 ]
@@ -90,6 +92,7 @@ function renderRoute(path: string) {
   if (path === '/posts/new') return <EditorPage id={null} />
   if (path === '/comments') return <CommentsPage />
   if (path === '/media') return <MediaPage />
+  if (path === '/theme') return <ThemePage />
   if (path === '/settings') return <SettingsPage />
   if (path === '/export') return <ExportPage />
 

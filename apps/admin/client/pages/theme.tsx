@@ -1,0 +1,847 @@
+import type { Media, MediaGroup, Paginated } from '@gascity/shared'
+import { useEffect, useMemo, useState } from 'react'
+
+import type { ThemeField, ThemeGroup, ThemeValue } from '../../app/theme/schema.ts'
+import { ApiError, api, errorMessage } from '../api.ts'
+import { EmptyState, ErrorBox, Spinner, Toast } from '../components.tsx'
+
+type ThemeValues = Record<string, ThemeValue>
+
+interface ThemeResponse {
+  version: number
+  values: ThemeValues
+  updated_at: string | null
+}
+
+const OPTION_LABELS: Record<string, string> = {
+  full: '大图',
+  left: '左图',
+  none: '无',
+  posts: '文章数',
+  visits: '访问量',
+  year: '按年',
+  month: '按月',
+  once: '每访客一次',
+  session: '每会话一次',
+  always: '每次都弹',
+  profile: '作者资料',
+  categories: '分类',
+  tags: '标签',
+  recent: '最近文章',
+  random: '随机文章',
+  notice: '公告',
+  'font_size:15': '15 px',
+  'font_size:16': '16 px',
+  'font_size:17': '17 px',
+  'font_size:18': '18 px',
+}
+
+const FIELD_ERROR_LABELS: Record<string, string> = {
+  unknown_key: '未知字段',
+  expected_string: '应为字符串',
+  expected_boolean: '应为布尔值',
+  expected_number: '应为数字',
+  expected_array: '应为数组',
+  expected_string_item: '数组项应为字符串',
+  expected_color: '应为十六进制颜色，例如 #89a876',
+  invalid_item: '包含不允许的条目',
+  duplicate_item: '不允许重复条目',
+  too_small: '小于允许的最小值',
+  too_large: '超过允许的最大值',
+  too_long: '内容过长',
+  required: '必填',
+  unknown: '未知分组',
+}
+
+function optionLabel(field: ThemeField, option: string | number): string {
+  const text = String(option)
+  return OPTION_LABELS[`${field.key}:${text}`] ?? OPTION_LABELS[text] ?? text
+}
+
+function errorText(code: string): string {
+  if (code.startsWith('expected_one_of:')) {
+    return `应为以下之一：${code.slice('expected_one_of:'.length).split('|').join(' / ')}`
+  }
+  return FIELD_ERROR_LABELS[code] ?? code
+}
+
+function serialize(value: ThemeValue | undefined): string {
+  return JSON.stringify(value)
+}
+
+function cloneDefault(value: ThemeValue): ThemeValue {
+  return Array.isArray(value) ? [...value] : value
+}
+
+export function ThemePage() {
+  const [groups, setGroups] = useState<ThemeGroup[] | null>(null)
+  const [values, setValues] = useState<ThemeValues | null>(null)
+  const [saved, setSaved] = useState<ThemeValues | null>(null)
+  const [version, setVersion] = useState(1)
+  const [activeGroupId, setActiveGroupId] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [resetting, setResetting] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [pickerKey, setPickerKey] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    Promise.all([
+      api<{ groups: ThemeGroup[] }>('/api/theme/schema'),
+      api<ThemeResponse>('/api/theme'),
+    ])
+      .then(([schemaResult, theme]) => {
+        if (!alive) return
+        setGroups(schemaResult.groups)
+        setValues(theme.values)
+        setSaved(theme.values)
+        setVersion(theme.version)
+        setActiveGroupId(schemaResult.groups[0]?.id ?? '')
+      })
+      .catch((err) => {
+        if (alive) setError(errorMessage(err))
+      })
+      .finally(() => {
+        if (alive) setLoading(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 4000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+
+  const dirtyKeys = useMemo(() => {
+    const keys = new Set<string>()
+    if (!values || !saved) return keys
+    for (const key of Object.keys(values)) {
+      if (serialize(values[key]) !== serialize(saved[key])) keys.add(key)
+    }
+    return keys
+  }, [values, saved])
+
+  const activeGroup = groups?.find((group) => group.id === activeGroupId) ?? groups?.[0] ?? null
+  const totalKeys = groups?.reduce((sum, group) => sum + group.fields.length, 0) ?? 0
+  const activeModified = activeGroup ? groupModified(activeGroup, values) : false
+
+  function updateValue(key: string, value: ThemeValue) {
+    setValues((current) => (current ? { ...current, [key]: value } : current))
+    setFieldErrors((current) => {
+      if (!(key in current)) return current
+      const next = { ...current }
+      delete next[key]
+      return next
+    })
+    setNotice('')
+  }
+
+  async function save() {
+    if (!values) return
+    const snapshot = values
+    const changed: ThemeValues = {}
+    for (const key of dirtyKeys) changed[key] = snapshot[key]
+
+    if (Object.keys(changed).length === 0) {
+      setNotice('没有修改需要保存')
+      return
+    }
+
+    setSaving(true)
+    setError('')
+    setFieldErrors({})
+    setNotice('')
+    try {
+      const result = await api<{ updated: number }>('/api/theme', {
+        method: 'PUT',
+        json: { values: changed },
+      })
+      setSaved(snapshot)
+      setVersion((current) => current + 1)
+      setNotice(`已保存 ${result.updated} 项修改`)
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        err.code === 'validation' &&
+        err.details !== null &&
+        typeof err.details === 'object' &&
+        !Array.isArray(err.details)
+      ) {
+        setFieldErrors(err.details as Record<string, string>)
+        setError('部分字段校验失败，请检查标红字段。')
+      } else {
+        setError(errorMessage(err))
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function resetGroup() {
+    if (!activeGroup || !values) return
+    const confirmed = window.confirm(
+      `恢复「${activeGroup.label}」的 ${activeGroup.fields.length} 个字段为默认值？`,
+    )
+    if (!confirmed) return
+
+    setResetting(true)
+    setError('')
+    setFieldErrors({})
+    setNotice('')
+    try {
+      await api<{ reset: number }>('/api/theme/reset', {
+        method: 'POST',
+        json: { group: activeGroup.id },
+      })
+      const next = { ...values }
+      for (const field of activeGroup.fields) next[field.key] = cloneDefault(field.default)
+      setValues(next)
+      setSaved((current) => {
+        if (!current) return current
+        const updated = { ...current }
+        for (const field of activeGroup.fields) updated[field.key] = cloneDefault(field.default)
+        return updated
+      })
+      setVersion((current) => current + 1)
+      setNotice(`已恢复「${activeGroup.label}」默认值`)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setResetting(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <section className="page">
+        <Spinner label="加载主题配置…" />
+      </section>
+    )
+  }
+
+  if (!groups || !values || !activeGroup) {
+    return (
+      <section className="page">
+        <ErrorBox message={error || '主题 schema 为空'} />
+      </section>
+    )
+  }
+
+  return (
+    <section className="page">
+      <header className="page-header">
+        <div>
+          <h1>主题配置</h1>
+          <p className="muted">
+            7 组、{totalKeys} 个站点外观键；博客端构建时通过 <code>GET /api/theme</code> 读取。
+            当前版本 v{version}
+            {dirtyKeys.size > 0 ? ` · ${dirtyKeys.size} 项未保存` : ''}。
+          </p>
+        </div>
+      </header>
+
+      {notice ? <Toast message={notice} /> : null}
+      {error ? <ErrorBox message={error} /> : null}
+
+      <div className="theme-layout">
+        <aside className="theme-side" aria-label="主题分组">
+          <div className="side-card">
+            <h2>分组</h2>
+            <div className="theme-group-list">
+              {groups.map((group) => {
+                const modified = groupModified(group, values)
+                return (
+                  <button
+                    key={group.id}
+                    type="button"
+                    className={
+                      group.id === activeGroup.id
+                        ? 'theme-group-item is-active'
+                        : 'theme-group-item'
+                    }
+                    onClick={() => {
+                      setActiveGroupId(group.id)
+                      setFieldErrors({})
+                    }}
+                  >
+                    <span className="theme-group-name">{group.label}</span>
+                    <span className="theme-group-meta">
+                      {modified ? <span className="badge badge-amber">已改</span> : null}
+                      <span className="group-count">{group.fields.length}</span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            <p className="theme-side-hint muted">共 {totalKeys} 个键</p>
+          </div>
+        </aside>
+
+        <div className="theme-main">
+          <div className="theme-card">
+            <header className="theme-card-head">
+              <div>
+                <h2>
+                  {activeGroup.label}
+                  {activeModified ? <span className="badge badge-amber">已改</span> : null}
+                </h2>
+                <p className="muted">{activeGroup.fields.length} 个字段</p>
+              </div>
+            </header>
+
+            {activeGroup.fields.map((field) => (
+              <ThemeFieldRow
+                key={field.key}
+                field={field}
+                value={values[field.key]}
+                error={fieldErrors[field.key]}
+                onChange={(next) => updateValue(field.key, next)}
+                onPick={() => setPickerKey(field.key)}
+              />
+            ))}
+          </div>
+
+          <div className="theme-savebar">
+            <span className="muted">
+              {dirtyKeys.size > 0 ? `${dirtyKeys.size} 项未保存` : '所有修改已保存'}
+            </span>
+            <div className="theme-savebar-actions">
+              <button
+                className="btn btn-ghost"
+                type="button"
+                onClick={() => void resetGroup()}
+                disabled={resetting || saving}
+              >
+                {resetting ? '恢复中…' : '恢复本组默认'}
+              </button>
+              <button
+                className="btn btn-primary"
+                type="button"
+                onClick={() => void save()}
+                disabled={saving || resetting}
+              >
+                {saving ? '保存中…' : '保存'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {pickerKey ? (
+        <MediaPicker
+          onClose={() => setPickerKey(null)}
+          onPick={(url) => {
+            updateValue(pickerKey, url)
+            setPickerKey(null)
+          }}
+        />
+      ) : null}
+    </section>
+  )
+}
+
+function groupModified(group: ThemeGroup, values: ThemeValues | null): boolean {
+  if (!values) return false
+  return group.fields.some((field) => serialize(values[field.key]) !== serialize(field.default))
+}
+
+function ThemeFieldRow({
+  field,
+  value,
+  error,
+  onChange,
+  onPick,
+}: {
+  field: ThemeField
+  value: ThemeValue | undefined
+  error?: string
+  onChange: (value: ThemeValue) => void
+  onPick: () => void
+}) {
+  const isSwitch = field.type === 'switch'
+  return (
+    <div className={isSwitch ? 'theme-field theme-field-switch' : 'theme-field'}>
+      <div className="theme-field-label">
+        <span className="theme-field-name">{field.label}</span>
+        {field.help ? <span className="theme-field-help">{field.help}</span> : null}
+      </div>
+      <div className="theme-field-control">{renderControl(field, value, onChange, onPick)}</div>
+      {error ? <p className="field-error">{errorText(error)}</p> : null}
+    </div>
+  )
+}
+
+function renderControl(
+  field: ThemeField,
+  value: ThemeValue | undefined,
+  onChange: (value: ThemeValue) => void,
+  onPick: () => void,
+) {
+  switch (field.type) {
+    case 'switch':
+      return (
+        <label className="switch">
+          <input
+            type="checkbox"
+            checked={value === true}
+            onChange={(event) => onChange(event.target.checked)}
+          />
+          <span className="switch-track" aria-hidden="true" />
+          <span className="switch-text">{value === true ? '开启' : '关闭'}</span>
+        </label>
+      )
+
+    case 'textarea':
+      return (
+        <textarea
+          className="textarea-small theme-textarea"
+          rows={3}
+          aria-label={field.label}
+          value={typeof value === 'string' ? value : ''}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )
+
+    case 'code':
+      return (
+        <textarea
+          className="theme-code"
+          rows={6}
+          spellCheck={false}
+          aria-label={field.label}
+          value={typeof value === 'string' ? value : ''}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )
+
+    case 'select':
+      return (
+        <select
+          value={String(value ?? '')}
+          aria-label={field.label}
+          onChange={(event) => {
+            const raw = event.target.value
+            const option = field.options?.find((item) => String(item) === raw)
+            onChange(option ?? raw)
+          }}
+        >
+          {(field.options ?? []).map((option) => (
+            <option key={String(option)} value={String(option)}>
+              {optionLabel(field, option)}
+            </option>
+          ))}
+        </select>
+      )
+
+    case 'color': {
+      const text = typeof value === 'string' ? value : ''
+      const swatch = /^#[0-9a-fA-F]{6}$/.test(text) ? text : '#89a876'
+      return (
+        <div className="color-input">
+          <input
+            type="color"
+            value={swatch}
+            aria-label={`${field.label}取色`}
+            onChange={(event) => onChange(event.target.value)}
+          />
+          <input
+            type="text"
+            value={text}
+            placeholder="#89a876"
+            aria-label={field.label}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        </div>
+      )
+    }
+
+    case 'number':
+    case 'range': {
+      if (field.type === 'range') {
+        const current = typeof value === 'number' ? value : Number(field.default)
+        return (
+          <div className="range-control">
+            <input
+              type="range"
+              min={field.min ?? 0}
+              max={field.max ?? 100}
+              step={1}
+              value={current}
+              aria-label={field.label}
+              onChange={(event) => onChange(Number(event.target.value))}
+            />
+            <output>{current}</output>
+          </div>
+        )
+      }
+      return (
+        <input
+          type="number"
+          min={field.min}
+          max={field.max}
+          step={1}
+          aria-label={field.label}
+          value={typeof value === 'number' ? value : typeof value === 'string' ? value : ''}
+          onChange={(event) =>
+            onChange(event.target.value === '' ? '' : Number(event.target.value))
+          }
+        />
+      )
+    }
+
+    case 'attachment': {
+      const url = typeof value === 'string' ? value : ''
+      return (
+        <div className="attachment-control">
+          <div className="attachment-row">
+            <input
+              type="text"
+              value={url}
+              placeholder="/uploads/… 或 https://…"
+              aria-label={field.label}
+              onChange={(event) => onChange(event.target.value)}
+            />
+            <button className="btn btn-ghost btn-small" type="button" onClick={onPick}>
+              媒体库
+            </button>
+            {url ? (
+              <button
+                className="btn btn-ghost btn-small"
+                type="button"
+                onClick={() => onChange('')}
+              >
+                清除
+              </button>
+            ) : null}
+          </div>
+          {url ? (
+            <span className="attachment-preview">
+              <img
+                key={url}
+                src={url}
+                alt={`${field.label}预览`}
+                onError={(event) => {
+                  event.currentTarget.style.display = 'none'
+                }}
+              />
+            </span>
+          ) : null}
+        </div>
+      )
+    }
+
+    case 'list':
+      return <ListEditor field={field} value={value} onChange={onChange} />
+
+    default:
+      return (
+        <input
+          type="text"
+          value={typeof value === 'string' ? value : ''}
+          aria-label={field.label}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )
+  }
+}
+
+function ListEditor({
+  field,
+  value,
+  onChange,
+}: {
+  field: ThemeField
+  value: ThemeValue | undefined
+  onChange: (value: ThemeValue) => void
+}) {
+  const items = Array.isArray(value) ? value : []
+  const [dragIndex, setDragIndex] = useState<number | null>(null)
+  const [overIndex, setOverIndex] = useState<number | null>(null)
+  const [addValue, setAddValue] = useState('')
+
+  const available = field.options
+    ? field.options.map(String).filter((option) => !items.includes(option))
+    : []
+
+  function move(from: number, to: number) {
+    if (to < 0 || to >= items.length || from === to) return
+    const next = [...items]
+    const [entry] = next.splice(from, 1)
+    next.splice(to, 0, entry)
+    onChange(next)
+  }
+
+  function remove(index: number) {
+    onChange(items.filter((_, position) => position !== index))
+  }
+
+  function add() {
+    const entry = addValue.trim()
+    if (!entry || items.includes(entry)) return
+    if (field.options && !field.options.some((option) => String(option) === entry)) return
+    onChange([...items, entry])
+    setAddValue('')
+  }
+
+  return (
+    <div className="list-editor-wrap">
+      <ul className="list-editor">
+        {items.map((item, index) => (
+          <li
+            key={`${item}-${index}`}
+            className={overIndex === index ? 'list-item is-over' : 'list-item'}
+            draggable
+            onDragStart={(event) => {
+              setDragIndex(index)
+              event.dataTransfer.effectAllowed = 'move'
+            }}
+            onDragOver={(event) => {
+              event.preventDefault()
+              setOverIndex(index)
+            }}
+            onDragLeave={() => setOverIndex((current) => (current === index ? null : current))}
+            onDrop={(event) => {
+              event.preventDefault()
+              if (dragIndex !== null) move(dragIndex, index)
+              setDragIndex(null)
+              setOverIndex(null)
+            }}
+            onDragEnd={() => {
+              setDragIndex(null)
+              setOverIndex(null)
+            }}
+          >
+            <span className="drag-handle" aria-hidden="true">
+              ⋮⋮
+            </span>
+            <span className="list-item-label">{optionLabel(field, item)}</span>
+            <span className="list-item-actions">
+              <button
+                type="button"
+                disabled={index === 0}
+                aria-label={`上移 ${item}`}
+                onClick={() => move(index, index - 1)}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                disabled={index === items.length - 1}
+                aria-label={`下移 ${item}`}
+                onClick={() => move(index, index + 1)}
+              >
+                ↓
+              </button>
+              <button type="button" aria-label={`移除 ${item}`} onClick={() => remove(index)}>
+                ✕
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      {items.length === 0 ? <p className="muted list-add-hint">尚未添加部件。</p> : null}
+
+      {field.options ? (
+        available.length > 0 ? (
+          <div className="list-add">
+            <select
+              value={addValue}
+              aria-label="待添加的部件"
+              onChange={(event) => setAddValue(event.target.value)}
+            >
+              <option value="">选择要添加的部件…</option>
+              {available.map((option) => (
+                <option key={option} value={option}>
+                  {optionLabel(field, option)}
+                </option>
+              ))}
+            </select>
+            <button
+              className="btn btn-ghost btn-small"
+              type="button"
+              onClick={add}
+              disabled={!addValue}
+            >
+              添加
+            </button>
+          </div>
+        ) : (
+          <p className="muted list-add-hint">全部部件都已添加。</p>
+        )
+      ) : (
+        <div className="list-add">
+          <input
+            type="text"
+            value={addValue}
+            placeholder="输入条目"
+            aria-label="新条目"
+            onChange={(event) => setAddValue(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                add()
+              }
+            }}
+          />
+          <button
+            className="btn btn-ghost btn-small"
+            type="button"
+            onClick={add}
+            disabled={!addValue.trim()}
+          >
+            添加
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function MediaPicker({
+  onClose,
+  onPick,
+}: {
+  onClose: () => void
+  onPick: (url: string) => void
+}) {
+  const [groups, setGroups] = useState<MediaGroup[]>([])
+  const [group, setGroup] = useState('')
+  const [searchInput, setSearchInput] = useState('')
+  const [query, setQuery] = useState('')
+  const [items, setItems] = useState<Media[] | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    api<MediaGroup[]>('/api/media/groups')
+      .then((result) => {
+        if (alive) setGroups(result)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(searchInput.trim()), 250)
+    return () => window.clearTimeout(timer)
+  }, [searchInput])
+
+  useEffect(() => {
+    let alive = true
+    setLoading(true)
+    const params = new URLSearchParams({ page: '1', limit: '100' })
+    if (group) params.set('group', group)
+    if (query) params.set('q', query)
+    api<Paginated<Media>>(`/api/media?${params.toString()}`)
+      .then((result) => {
+        if (!alive) return
+        setItems(result.items)
+        setError('')
+      })
+      .catch((err) => {
+        if (alive) setError(errorMessage(err))
+      })
+      .finally(() => {
+        if (alive) setLoading(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [group, query])
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <div className="media-picker" role="dialog" aria-modal="true" aria-label="从媒体库选择图片">
+        <header className="media-picker-head">
+          <h2>从媒体库选择</h2>
+          <div className="media-picker-tools">
+            <select
+              value={group}
+              aria-label="按分组筛选"
+              onChange={(event) => setGroup(event.target.value)}
+            >
+              <option value="">全部分组</option>
+              {groups.map((item) => (
+                <option key={item.slug} value={item.slug}>
+                  {item.name}（{item.count}）
+                </option>
+              ))}
+            </select>
+            <input
+              type="search"
+              placeholder="搜索文件名 / caption"
+              value={searchInput}
+              aria-label="搜索媒体"
+              onChange={(event) => setSearchInput(event.target.value)}
+            />
+          </div>
+          <button className="btn btn-ghost btn-small" type="button" onClick={onClose}>
+            关闭
+          </button>
+        </header>
+
+        {error ? (
+          <div className="media-picker-body">
+            <ErrorBox message={error} />
+          </div>
+        ) : null}
+
+        {loading && !items ? (
+          <Spinner label="加载媒体…" />
+        ) : items && items.length === 0 ? (
+          <EmptyState
+            title="没有可用的图片"
+            hint="先去 /media 上传，或在字段里直接粘贴 URL。"
+          />
+        ) : (
+          <ul className="picker-grid">
+            {(items ?? []).map((item) => (
+              <li key={item.id}>
+                <button
+                  className="picker-item"
+                  type="button"
+                  title={item.original_name}
+                  onClick={() => onPick(item.url)}
+                >
+                  <img
+                    src={item.url}
+                    alt={item.alt ?? item.caption ?? item.original_name}
+                    loading="lazy"
+                  />
+                  <span>{item.original_name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <p className="media-picker-hint muted">
+          点击图片即选用；也可以在字段里直接粘贴图片 URL。共 {items?.length ?? 0} 张。
+        </p>
+      </div>
+    </div>
+  )
+}

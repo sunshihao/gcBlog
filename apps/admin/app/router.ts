@@ -22,6 +22,7 @@ import {
 } from './actions/posts.ts'
 import { postReaction, postView } from './actions/reactions.ts'
 import { getExport, getSiteSettings, putSiteSettings } from './actions/settings.ts'
+import { getTheme, getThemeSchema, postThemeReset, putTheme } from './actions/theme.ts'
 import {
   serveClientAsset,
   serveFavicon,
@@ -53,6 +54,7 @@ router.get('/api/posts/:slug/comments', getPostComments)
 router.post('/api/posts/:slug/comments', postComment)
 router.post('/api/posts/:slug/reactions', postReaction)
 router.post('/api/posts/:slug/views', postView)
+router.get('/api/theme', getTheme)
 
 // --- 认证 ------------------------------------------------------------------
 
@@ -77,6 +79,9 @@ router.patch('/api/media/:id', patchMedia)
 router.delete('/api/media/:id', deleteMediaAction)
 router.get('/api/settings', getSiteSettings)
 router.put('/api/settings', putSiteSettings)
+router.get('/api/theme/schema', getThemeSchema)
+router.put('/api/theme', putTheme)
+router.post('/api/theme/reset', postThemeReset)
 router.get('/api/export', getExport)
 
 // --- 静态资源与 SPA 壳 ------------------------------------------------------
@@ -93,6 +98,7 @@ for (const path of [
   '/posts/:id/edit',
   '/comments',
   '/media',
+  '/theme',
   '/settings',
   '/export',
 ] as const) {

@@ -95,7 +95,7 @@ npm run typecheck -w apps/admin # tsc --noEmit
 - 重新生成种子：`npm run seed -w apps/admin`（会清空博客业务表后重写，幂等）。
 
 表：`posts`、`tags`、`post_tags`、`comments`、`reactions`、`views`、`settings`、
-`media_groups`、`media`，字段与 SPEC §2 一致；
+`media_groups`、`media`、`theme_config`，字段与 SPEC §2 / §6 一致；
 另有内部表 `_migrations` 记录迁移执行情况。时间统一为 ISO-8601 UTC 字符串。
 
 ## 管理端页面
@@ -108,6 +108,7 @@ npm run typecheck -w apps/admin # tsc --noEmit
 | `/posts/:id/edit` | 编辑文章：富文本编辑、发布开关、精选、删除；`Ctrl/Cmd+S` 保存 |
 | `/comments` | 评论审核：通过 / 标为垃圾 / 重新挂起 |
 | `/media` | 媒体库：分组（新建/改名/删除）、搜索、分页、多选、拖拽批量上传、移动、改名、caption/alt、复制 URL/Markdown、删除（引用检测） |
+| `/theme` | 主题配置：7 组表单、媒体库选图（attachment）、保存 / 恢复本组默认 |
 | `/settings` | 站点标题、描述、社交链接 |
 | `/export` | 全量 JSON 导出与下载 |
 
@@ -240,6 +241,38 @@ npm run import-media -w apps/admin -- --dir /absolute/path/to/photos --dry-run
 尺寸与体积。支持多选、拖拽或选择文件批量上传到当前分组、批量移动、批量删除、单张改名/
 分组/caption/alt、复制 URL / Markdown；删除被引用图片时提示占用并可选强制删除。
 
+## 主题配置（v1.2）
+
+契约见 SPEC §6；表为 `theme_config(id, key UNIQUE, value TEXT, updated_at TEXT)`。
+schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**7 组、51 个键**
+（SPEC §6.1 表格逐项落地；SPEC 引言的「约 46」是约数）。
+每个字段带 `key / label / type / default / options? / help? / min? / max?`。
+数据库只存**被改过**的键，`value` 统一 `JSON.stringify`；GET `/api/theme` 时在默认值上合并。
+保存的值与默认值相同会删除该行（回落到 schema 默认值）。
+
+- **公开读**：`GET /api/theme` → `{version, values:{key:value}, updated_at}`。
+  `values` 已合并默认值（51 个键齐全）。`version` 是配置 revision：首次为 1，
+  每次成功保存/重置 +1，存于 `settings` 的保留键 `_theme_version`（`/api/settings` 会忽略 `_` 前缀）。
+  `updated_at` 为最近一次写入时间，从未改过任何键时为 `null`。
+- **管理员**：`GET /api/theme/schema`、`PUT /api/theme`、`POST /api/theme/reset`（见下方 curl）。
+- **校验**：未知键 400；类型不符 400（`switch` 必须布尔；`number/range` 必须在 `min–max`；
+  `color` 必须是 `#RGB` / `#RRGGBB` / `#RRGGBBAA`；`select` 必须命中 `options`；
+  `list` 必须是无重复的字符串数组且命中 `options`）。
+  错误统一 `{error:"validation",details:{<key>:"<code>"}}`；数字型 select 接受 `"17"` 并归一化为 `17`。
+- **reset**：body `{"group":"basic_info"}` 只重置该组；`{}` 或空 body 重置全部；未知组 400。响应 `{reset:n}`。
+
+### 页面 `/theme`
+
+左侧 7 个分组（字段数 + 「已改」标记：与默认值不同即标记）；右侧按 `type` 渲染控件：
+text / textarea / switch / select / color（取色器 + 文本）/ number / range / attachment /
+code（等宽字体）/ list（可拖动排序，也可用 ↑/↓ 按钮）。
+attachment 支持直接粘贴 URL、缩略图预览，或点「媒体库」从 `/api/media` 选图（分组筛选 + 搜索）。
+底部固定「保存」「恢复本组默认」；保存只提交相对上次加载/保存有变化的键，成功显示 toast，
+校验失败按字段标红并给出错误。页头同时显示当前配置版本与未保存数量。
+
+attachment 与媒体库联动：存的是图片 URL（`/uploads/...` 或外链），与文章封面同一套媒体；
+媒体删除的引用检测仍只覆盖文章（SPEC §3），删除主题正在使用的图片前请先在 `/theme` 更换。
+
 ## API 速查
 
 统一响应：成功为 JSON；错误为 `{"error":"<code>","details"?:…}`。
@@ -366,6 +399,26 @@ curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/settings" \
   -H 'Content-Type: application/json' \
   -d '{"site_title":"Gas City Blog","site_description":"描述","social_links":{"github":"https://github.com/…"}}'
 
+# 主题：公开读取（合并默认值；无需 cookie）
+curl -s "$BASE/api/theme"
+# -> {"version":1,"values":{"site_title":"Gas City Blog",…},"updated_at":null}
+
+# 主题：schema（管理员）
+curl -s -b /tmp/blog-cookie "$BASE/api/theme/schema"
+# -> {"groups":[{"id":"basic_info","label":"基础信息","fields":[{"key":"site_title","type":"text","default":"Gas City Blog",…]},…]}
+
+# 主题：保存（部分更新；未知键/类型/枚举错 -> 400 validation + details）
+curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
+  -H 'Content-Type: application/json' \
+  -d '{"values":{"site_title":"Gas City Blog","accent_color":"#89a876","default_dark":true}}'
+# -> {"updated":3}
+
+# 主题：恢复某一组 / 全部默认（响应 {reset:n}）
+curl -s -b /tmp/blog-cookie -X POST "$BASE/api/theme/reset" \
+  -H 'Content-Type: application/json' -d '{"group":"basic_info"}'
+curl -s -b /tmp/blog-cookie -X POST "$BASE/api/theme/reset" \
+  -H 'Content-Type: application/json' -d '{}'
+
 # 全量导出
 curl -s -b /tmp/blog-cookie "$BASE/api/export"
 # -> {"posts":[…],"tags":[…],"post_tags":[…],"comments":[…]}
@@ -390,6 +443,20 @@ npm run seed -w apps/admin       # 4 posts / 2 tags / 2 comments
 npm run check:editor -w apps/admin  # 4 篇文章 Markdown 往返语义一致
 # 启动后：
 curl -fsS http://127.0.0.1:3000/api/posts   # 200
+```
+
+主题配置（2026-12-01）自测：
+
+```bash
+# PUT 改 site_title -> GET 看到新值 -> reset -> 回到默认
+curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
+  -H 'Content-Type: application/json' -d '{"values":{"site_title":"Theme Test"}}'
+# -> {"updated":1}
+curl -s "$BASE/api/theme" | jq -r '.values.site_title'   # Theme Test
+curl -s -b /tmp/blog-cookie -X POST "$BASE/api/theme/reset" \
+  -H 'Content-Type: application/json' -d '{"group":"basic_info"}'
+# -> {"reset":1}
+curl -s "$BASE/api/theme" | jq -r '.values.site_title'   # Gas City Blog
 ```
 
 富文本编辑器（2026-12-01）另做了 headless Chromium 端到端检查，覆盖：

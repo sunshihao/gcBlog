@@ -1,0 +1,160 @@
+import { getDb, nowIso } from '../db.ts'
+import { validationError } from '../http.ts'
+import {
+  THEME_FIELDS,
+  THEME_FIELD_BY_KEY,
+  THEME_GROUPS,
+  themeDefaults,
+  validateThemeValue,
+  type ThemeField,
+  type ThemeValue,
+} from '../theme/schema.ts'
+
+/**
+ * 主题配置读写（SPEC §6）。
+ *
+ * - `theme_config` 只存被改过的键；GET 时在 `themeDefaults()` 上合并。
+ * - `version` 为 revision 计数（首次为 1，每次成功保存/重置 +1），
+ *   存放在 `settings` 的保留键 `_theme_version`（settings API 会忽略 `_` 前缀）。
+ */
+
+const THEME_VERSION_SETTING = '_theme_version'
+const INITIAL_VERSION = 1
+
+export interface ThemePayload {
+  version: number
+  values: Record<string, ThemeValue>
+  updated_at: string | null
+}
+
+interface ThemeRow {
+  key: string
+  value: string
+  updated_at: string
+}
+
+function readThemeVersion(): number {
+  const row = getDb()
+    .prepare('SELECT value FROM settings WHERE key = ?')
+    .get(THEME_VERSION_SETTING) as { value: string } | undefined
+  if (!row) return INITIAL_VERSION
+  try {
+    const parsed = JSON.parse(row.value) as unknown
+    return typeof parsed === 'number' && Number.isInteger(parsed) && parsed > 0
+      ? parsed
+      : INITIAL_VERSION
+  } catch {
+    return INITIAL_VERSION
+  }
+}
+
+function bumpThemeVersion(): void {
+  const next = readThemeVersion() + 1
+  getDb()
+    .prepare(
+      `INSERT INTO settings (key, value) VALUES (?, ?)
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+    )
+    .run(THEME_VERSION_SETTING, JSON.stringify(next))
+}
+
+/** GET /api/theme：合并默认值后的完整配置。 */
+export function getThemePayload(): ThemePayload {
+  const rows = getDb()
+    .prepare('SELECT key, value, updated_at FROM theme_config')
+    .all() as ThemeRow[]
+
+  const values = themeDefaults()
+  let updatedAt: string | null = null
+
+  for (const row of rows) {
+    const field = THEME_FIELD_BY_KEY.get(row.key)
+    if (!field) continue
+    if (updatedAt === null || row.updated_at > updatedAt) updatedAt = row.updated_at
+    try {
+      const result = validateThemeValue(field, JSON.parse(row.value) as unknown)
+      if (result.ok) values[row.key] = result.value
+    } catch {
+      // 损坏或过期的行回退到默认值
+    }
+  }
+
+  return { version: readThemeVersion(), values, updated_at: updatedAt }
+}
+
+function sameValue(a: ThemeValue, b: ThemeValue): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/**
+ * PUT /api/theme：部分更新。
+ * 未知键、类型/枚举/范围不符 -> 400 {error:"validation",details}。
+ * 值等于默认值的键会被删除（库里只存被改过的键）。
+ */
+export function saveThemeValues(input: Record<string, unknown>): { updated: number } {
+  const errors: Record<string, string> = {}
+  const accepted: Array<{ field: ThemeField; value: ThemeValue }> = []
+
+  for (const [key, value] of Object.entries(input)) {
+    const field = THEME_FIELD_BY_KEY.get(key)
+    if (!field) {
+      errors[key] = 'unknown_key'
+      continue
+    }
+    const result = validateThemeValue(field, value)
+    if (result.ok) accepted.push({ field, value: result.value })
+    else errors[key] = result.error
+  }
+
+  if (Object.keys(errors).length > 0) throw validationError(errors)
+  if (accepted.length === 0) return { updated: 0 }
+
+  const db = getDb()
+  const timestamp = nowIso()
+  const upsert = db.prepare(
+    `INSERT INTO theme_config (key, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+  )
+  const remove = db.prepare('DELETE FROM theme_config WHERE key = ?')
+
+  db.transaction(() => {
+    for (const { field, value } of accepted) {
+      if (sameValue(value, field.default)) remove.run(field.key)
+      else upsert.run(field.key, JSON.stringify(value), timestamp)
+    }
+    bumpThemeVersion()
+  })()
+
+  return { updated: accepted.length }
+}
+
+/**
+ * POST /api/theme/reset：`group` 缺省重置全部；未知组 400。
+ * 返回实际删除的行数。
+ */
+export function resetTheme(group?: string): { reset: number } {
+  const db = getDb()
+  let keys: string[] | null = null
+
+  if (group !== undefined) {
+    const definition = THEME_GROUPS.find((item) => item.id === group)
+    if (!definition) throw validationError({ group: 'unknown' })
+    keys = definition.fields.map((field) => field.key)
+  }
+
+  let reset = 0
+  db.transaction(() => {
+    if (keys === null) {
+      reset = db.prepare('DELETE FROM theme_config').run().changes
+    } else {
+      const remove = db.prepare('DELETE FROM theme_config WHERE key = ?')
+      for (const key of keys) reset += remove.run(key).changes
+    }
+    bumpThemeVersion()
+  })()
+
+  return { reset }
+}
+
+/** 供测试/脚本使用：schema 中的全部键（与 `themeDefaults()` 的键一致）。 */
+export const THEME_KEY_COUNT = THEME_FIELDS.length
