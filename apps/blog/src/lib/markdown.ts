@@ -1,9 +1,11 @@
 /**
- * Markdown → HTML at build time. Uses `marked` (same renderer family as the
- * admin preview per SPEC §4) plus highlight.js for fenced code. Heading ids
- * are injected here so the post page can render a table of contents.
+ * Markdown → HTML at build time. Reuses `MARKED_OPTIONS` from `@gascity/shared`
+ * so the admin preview and the blog build share one `marked` configuration
+ * (SPEC §4). highlight.js adds fenced-code highlighting; heading ids are
+ * injected here so the post page can render a table of contents.
  */
 
+import { MARKED_OPTIONS } from '@gascity/shared';
 import { Marked } from 'marked';
 import { markedHighlight } from 'marked-highlight';
 import hljs from 'highlight.js/lib/common';
@@ -80,7 +82,8 @@ const marked = new Marked(
     highlight: highlightCode,
   }),
 );
-marked.setOptions({ gfm: true, breaks: false });
+// SPEC §4：管理端实时预览与博客端构建必须共用同一份 marked 配置。
+marked.setOptions({ ...MARKED_OPTIONS });
 
 function addHeadingIds(html: string): { html: string; headings: Heading[] } {
   const headings: Heading[] = [];

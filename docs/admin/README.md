@@ -60,6 +60,7 @@ ADMIN_PASSWORD='换成强口令' npm run start -w apps/admin
 ```bash
 npm run build -w apps/admin     # esbuild，exit 0
 npm run typecheck -w apps/admin # tsc --noEmit
+npm run test -w apps/admin      # 预览与博客端 marked 配置一致性回归
 ```
 
 ## 账号与安全

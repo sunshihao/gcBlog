@@ -14,6 +14,7 @@
     "seed": "node --import remix/node-tsx scripts/seed.ts",
     "import-media": "node --import remix/node-tsx scripts/import-media.ts",
     "check:editor": "node --import remix/node-tsx scripts/check-editor.ts",
+    "test": "node --experimental-strip-types scripts/check-markdown-parity.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
