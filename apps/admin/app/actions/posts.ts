@@ -1,0 +1,235 @@
+import { excerptFrom, slugify } from '@gascity/shared'
+
+import { isAuthenticated, requireAuth } from '../auth.ts'
+import type { RouteContext } from '../context.ts'
+import { ApiError, json, notFound, readJsonObject, validationError } from '../http.ts'
+import {
+  createPost,
+  deletePost,
+  getPostById,
+  getPostBySlug,
+  listPosts,
+  listTags,
+  slugExists,
+  tagsForPosts,
+  toPost,
+  toSummary,
+  updatePost,
+  type PostInput,
+  type PostRow,
+} from '../repo/posts.ts'
+import {
+  booleanValue,
+  enumValue,
+  integerValue,
+  rejectUnknownKeys,
+  requiredString,
+  stringValue,
+} from '../validate.ts'
+
+const POST_STATUSES = ['draft', 'published'] as const
+const ADMIN_POST_FIELDS = [
+  'title',
+  'slug',
+  'excerpt',
+  'content_md',
+  'cover_url',
+  'tags',
+  'status',
+  'featured',
+  'author',
+] as const
+
+function queryInt(url: URL, name: string, fallback: number, min: number, max: number): number {
+  const raw = url.searchParams.get(name)
+  if (raw === null || raw === '') return fallback
+  return integerValue(raw, name, min, max)
+}
+
+/** GET /api/posts（公开只看 published；登录后可用 status=all|draft）。 */
+export function getPosts(context: RouteContext): Response {
+  const authed = isAuthenticated(context.request)
+  const rawStatus = context.url.searchParams.get('status')
+
+  let status: 'all' | 'draft' | 'published' = 'published'
+  if (rawStatus !== null && rawStatus !== '') {
+    status = enumValue(rawStatus, 'status', ['all', 'draft', 'published'] as const)
+  }
+  if (!authed && status !== 'published') {
+    throw new ApiError(401, 'unauthorized')
+  }
+
+  const page = queryInt(context.url, 'page', 1, 1, 1_000_000)
+  const limit = queryInt(context.url, 'limit', 10, 1, 100)
+  const tag = context.url.searchParams.get('tag') || null
+  const q = context.url.searchParams.get('q') || null
+
+  const { rows, total } = listPosts({ status, tag, q, page, limit })
+  const tags = tagsForPosts(rows.map((row) => row.id))
+  return json({
+    items: rows.map((row) => {
+      const summary = toSummary(row, tags.get(row.id) ?? [])
+      // 管理端列表额外带 status / updated_at，便于筛选视图展示；公开响应保持 PostSummary 形状。
+      return authed
+        ? { ...summary, status: row.status, updated_at: row.updated_at }
+        : summary
+    }),
+    total,
+    page,
+    limit,
+  })
+}
+
+/** GET /api/posts/:slug（:slug 为纯数字且已登录时按 id 查，便于管理端编辑器）。 */
+export function getPost(context: RouteContext): Response {
+  const param = context.params.slug ?? ''
+  const authed = isAuthenticated(context.request)
+  const row =
+    authed && /^\d+$/.test(param)
+      ? getPostById(Number(param))
+      : getPostBySlug(param)
+
+  if (!row) throw notFound()
+  if (row.status !== 'published' && !authed) throw notFound()
+  return json(toPost(row))
+}
+
+/** POST /api/posts（管理端）。 */
+export async function postPosts(context: RouteContext): Promise<Response> {
+  requireAuth(context.request)
+  const body = await readJsonObject(context.request)
+  rejectUnknownKeys(body, ADMIN_POST_FIELDS)
+
+  const title = requiredString(body.title, 'title', 1, 200)
+  const contentMd = requiredString(body.content_md, 'content_md', 1, 1_000_000)
+  const status = enumValue(body.status, 'status', POST_STATUSES)
+
+  const explicitSlug = stringValue(body.slug, { name: 'slug', max: 200 })
+  const slug = explicitSlug ? slugify(explicitSlug) : uniqueSlug(slugify(title) || 'post')
+  if (!slug) throw validationError({ slug: 'invalid' })
+  if (explicitSlug && slugExists(slug)) throw validationError({ slug: 'taken' })
+
+  const input: PostInput = {
+    title,
+    slug,
+    excerpt: normalizeExcerpt(body.excerpt, contentMd),
+    content_md: contentMd,
+    cover_url: stringValue(body.cover_url, { name: 'cover_url', max: 500 }),
+    status,
+    featured: booleanValue(body.featured, { name: 'featured', defaultValue: false }),
+    author: stringValue(body.author, { name: 'author', max: 100 }),
+    tags: normalizeTags(body.tags),
+  }
+
+  const row = createPost(input)
+  return json(toPost(row), 201)
+}
+
+function uniqueSlug(base: string): string {
+  let candidate = base
+  let suffix = 2
+  while (slugExists(candidate)) {
+    candidate = `${base}-${suffix}`
+    suffix += 1
+  }
+  return candidate
+}
+
+function normalizeExcerpt(value: unknown, contentMd: string): string | null {
+  if (value === undefined || value === null || value === '') {
+    return excerptFrom(contentMd, 160)
+  }
+  if (typeof value !== 'string') throw validationError({ excerpt: 'expected_string' })
+  const trimmed = value.trim()
+  if (!trimmed) return excerptFrom(contentMd, 160)
+  if (trimmed.length > 500) throw validationError({ excerpt: 'too_long' })
+  return trimmed
+}
+
+function normalizeTags(value: unknown): string[] {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) throw validationError({ tags: 'expected_array' })
+  if (value.length > 20) throw validationError({ tags: 'too_many' })
+
+  const tags: string[] = []
+  for (const entry of value) {
+    if (typeof entry !== 'string') throw validationError({ tags: 'expected_string' })
+    const trimmed = entry.trim()
+    if (!trimmed) continue
+    if (trimmed.length > 50) throw validationError({ tags: 'too_long' })
+    tags.push(trimmed)
+  }
+  return tags
+}
+
+/** PATCH /api/posts/:id（管理端，部分更新）。 */
+export async function patchPost(context: RouteContext): Promise<Response> {
+  requireAuth(context.request)
+  const id = integerValue(context.params.id, 'id', 1, Number.MAX_SAFE_INTEGER)
+  const body = await readJsonObject(context.request)
+  rejectUnknownKeys(body, ADMIN_POST_FIELDS)
+  if (Object.keys(body).length === 0) throw validationError({ body: 'empty' })
+
+  const existing = getPostById(id)
+  if (!existing) throw notFound()
+
+  const patch: Partial<PostInput> = {}
+
+  if ('title' in body) patch.title = requiredString(body.title, 'title', 1, 200)
+  if ('content_md' in body) {
+    patch.content_md = requiredString(body.content_md, 'content_md', 1, 1_000_000)
+  }
+  if ('status' in body) patch.status = enumValue(body.status, 'status', POST_STATUSES)
+  if ('featured' in body) {
+    patch.featured = booleanValue(body.featured, { name: 'featured' })
+  }
+  if ('author' in body) {
+    patch.author = stringValue(body.author, { name: 'author', max: 100 })
+  }
+  if ('cover_url' in body) {
+    patch.cover_url = stringValue(body.cover_url, { name: 'cover_url', max: 500 })
+  }
+  if ('tags' in body) patch.tags = normalizeTags(body.tags)
+
+  if ('excerpt' in body) {
+    const content = patch.content_md ?? existing.content_md
+    patch.excerpt = normalizeExcerpt(body.excerpt, content)
+  }
+
+  if ('slug' in body) {
+    const explicit = requiredString(body.slug, 'slug', 1, 200)
+    const nextSlug = slugify(explicit)
+    if (!nextSlug) throw validationError({ slug: 'invalid' })
+    if (nextSlug !== existing.slug && slugExists(nextSlug, id)) {
+      throw validationError({ slug: 'taken' })
+    }
+    patch.slug = nextSlug
+  }
+
+  const row = updatePost(id, patch)
+  if (!row) throw notFound()
+  return json(toPost(row))
+}
+
+/** DELETE /api/posts/:id（管理端，连带 post_tags/comments/reactions/views）。 */
+export function deletePostAction(context: RouteContext): Response {
+  requireAuth(context.request)
+  const id = integerValue(context.params.id, 'id', 1, Number.MAX_SAFE_INTEGER)
+  if (!deletePost(id)) throw notFound()
+  return new Response(null, { status: 204 })
+}
+
+/** GET /api/tags（公开，count 只统计已发布）。 */
+export function getTags(): Response {
+  return json(listTags())
+}
+
+/**
+ * 兼容内部使用：按 slug 找已发布文章。
+ * 未找到或不是 published 时抛出 404。
+ */
+export function requirePublishedPost(slug: string): PostRow {
+  const row = getPostBySlug(slug)
+  if (!row || row.status !== 'published') throw notFound()
+  return row
+}

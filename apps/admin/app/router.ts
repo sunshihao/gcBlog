@@ -1,0 +1,85 @@
+import { createRouter } from 'remix/router'
+
+import { getMe, postLogin, postLogout } from './actions/auth.ts'
+import { getAdminComments, getPostComments, patchComment, postComment } from './actions/comments.ts'
+import { getMedia, postMedia } from './actions/media.ts'
+import {
+  deletePostAction,
+  getPost,
+  getPosts,
+  getTags,
+  patchPost,
+  postPosts,
+} from './actions/posts.ts'
+import { postReaction, postView } from './actions/reactions.ts'
+import { getExport, getSiteSettings, putSiteSettings } from './actions/settings.ts'
+import {
+  serveClientAsset,
+  serveFavicon,
+  serveSpa,
+  serveUpload,
+} from './actions/static.ts'
+import { errorResponse } from './http.ts'
+import { cors, errorBoundary, originGuard } from './middleware.ts'
+
+export const router = createRouter({
+  middleware: [errorBoundary(), cors(), originGuard()],
+  defaultHandler({ url }) {
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+      return errorResponse(404, 'not_found')
+    }
+    return new Response('Not Found', {
+      status: 404,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    })
+  },
+})
+
+// --- 公开 API（SPEC §3） ----------------------------------------------------
+
+router.get('/api/posts', getPosts)
+router.get('/api/posts/:slug', getPost)
+router.get('/api/tags', getTags)
+router.get('/api/posts/:slug/comments', getPostComments)
+router.post('/api/posts/:slug/comments', postComment)
+router.post('/api/posts/:slug/reactions', postReaction)
+router.post('/api/posts/:slug/views', postView)
+
+// --- 认证 ------------------------------------------------------------------
+
+router.post('/api/auth/login', postLogin)
+router.post('/api/auth/logout', postLogout)
+router.get('/api/auth/me', getMe)
+
+// --- 管理端 API -------------------------------------------------------------
+
+router.post('/api/posts', postPosts)
+router.patch('/api/posts/:id', patchPost)
+router.delete('/api/posts/:id', deletePostAction)
+router.get('/api/comments', getAdminComments)
+router.patch('/api/comments/:id', patchComment)
+router.get('/api/media', getMedia)
+router.post('/api/media', postMedia)
+router.get('/api/settings', getSiteSettings)
+router.put('/api/settings', putSiteSettings)
+router.get('/api/export', getExport)
+
+// --- 静态资源与 SPA 壳 ------------------------------------------------------
+
+router.get('/assets/*path', serveClientAsset)
+router.get('/uploads/*path', serveUpload)
+router.get('/favicon.svg', serveFavicon)
+router.get('/favicon.ico', serveFavicon)
+
+for (const path of [
+  '/',
+  '/login',
+  '/posts/new',
+  '/posts/:id/edit',
+  '/comments',
+  '/media',
+  '/settings',
+  '/export',
+] as const) {
+  router.get(path, serveSpa)
+}

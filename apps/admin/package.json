@@ -1,0 +1,33 @@
+{
+  "name": "@gascity/admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Remix 3 JSON API + React 管理端（SQLite）",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node --import remix/node-tsx scripts/dev.ts",
+    "build": "node --import remix/node-tsx scripts/build.ts",
+    "start": "node --import remix/node-tsx server.ts",
+    "seed": "node --import remix/node-tsx scripts/seed.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@gascity/shared": "0.1.0",
+    "better-sqlite3": "^13.2.0",
+    "marked": "^18.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remix": "^3.3.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^25.9.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}

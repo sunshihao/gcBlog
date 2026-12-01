@@ -1,0 +1,151 @@
+/**
+ * @gascity/shared — blog 的共享类型与纯函数。
+ *
+ * 约束：零运行时依赖；所有导出都必须能在浏览器与 Node 中直接使用。
+ * 数据形状以 docs/SPEC.md §2 / §3 为准。
+ */
+
+export type PostStatus = 'draft' | 'published'
+export type CommentStatus = 'pending' | 'approved' | 'spam'
+export type ReactionKind = 'like'
+
+/** 列表里的文章摘要（SPEC §3）。 */
+export interface PostSummary {
+  id: number
+  slug: string
+  title: string
+  excerpt: string | null
+  published_at: string | null
+  reading_minutes: number
+  tags: string[]
+  cover_url: string | null
+  featured: boolean
+}
+
+/** 单篇文章（SPEC §3）。 */
+export interface Post extends PostSummary {
+  content_md: string
+  author: string | null
+  status: PostStatus
+  updated_at: string
+  likes: number
+  views: number
+}
+
+/** 公开评论（SPEC §3）。 */
+export interface PublicComment {
+  id: number
+  author: string
+  body: string
+  created_at: string
+}
+
+/** 管理端评论（SPEC §3）。 */
+export interface AdminComment {
+  id: number
+  post_id: number
+  post_slug: string
+  author: string
+  body: string
+  status: CommentStatus
+  created_at: string
+}
+
+export interface Tag {
+  slug: string
+  name: string
+  count: number
+}
+
+export interface Paginated<T> {
+  items: T[]
+  total: number
+  page: number
+  limit: number
+}
+
+export interface SiteSettings {
+  site_title: string
+  site_description: string
+  social_links: Record<string, string>
+  [key: string]: unknown
+}
+
+/** marked 的统一配置：管理端预览与博客端渲染必须一致（SPEC §4）。 */
+export const MARKED_OPTIONS = {
+  gfm: true,
+  breaks: true,
+} as const
+
+/**
+ * 将标题转为 URL slug。保留 Unicode 字母/数字（中文 slug 可用），
+ * 空白与标点折叠为单个 `-`。
+ */
+export function slugify(input: string): string {
+  return input
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+/** 粗略的阅读时长：CJK 字符按字计，拉丁文本按词计，约 200 单位/分钟，最少 1 分钟。 */
+export function readingTime(contentMd: string): number {
+  const withoutCode = contentMd
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`]*`/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[#>*_~\-]/g, ' ')
+
+  const cjk = withoutCode.match(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/g)
+  const latinWords = withoutCode
+    .replace(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/g, ' ')
+    .match(/[A-Za-z0-9][A-Za-z0-9'’-]*/g)
+
+  const units = (cjk?.length ?? 0) + (latinWords?.length ?? 0)
+  return Math.max(1, Math.ceil(units / 200))
+}
+
+/** 去掉 markdown 语法后的纯文本，用于自动摘要。 */
+export function plainText(markdown: string): string {
+  return markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/^[>\s]*[#*\-+]+\s*/gm, '')
+    .replace(/[*_~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** 自动截取摘要（按字符），保留完整的句子感。 */
+export function excerptFrom(markdown: string, maxLength = 160): string {
+  const text = plainText(markdown)
+  if (text.length <= maxLength) return text
+  const clipped = text.slice(0, maxLength)
+  const lastSpace = Math.max(clipped.lastIndexOf(' '), clipped.lastIndexOf('。'), clipped.lastIndexOf('，'))
+  return (lastSpace > maxLength * 0.6 ? clipped.slice(0, lastSpace) : clipped).trim() + '…'
+}
+
+/** 稳定的 YYYY-MM-DD（UTC）格式，用于列表/文章页展示。 */
+export function formatDate(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const y = date.getUTCFullYear()
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0')
+  const d = String(date.getUTCDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+/** 中文友好的日期展示（UTC 基准，避免构建机时区影响）。 */
+export function formatDateZh(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return `${date.getUTCFullYear()} 年 ${date.getUTCMonth() + 1} 月 ${date.getUTCDate()} 日`
+}

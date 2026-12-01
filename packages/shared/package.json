@@ -1,0 +1,13 @@
+{
+  "name": "@gascity/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared blog types and pure helpers (no runtime dependencies)",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  }
+}
