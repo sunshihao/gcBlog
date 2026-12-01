@@ -144,7 +144,7 @@ media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEG
 
 ## 6. 主题配置（Theme Config，v1.2）
 
-参考实现：`halo-theme-dream2.0-plus`（MIT，Nineya / 宏尘极客）——它的 10 组 180 个字段里，我们只取**博客真的会用到**的 7 组约 46 个键；其余（安全链接、PWA、鼠标特效、PJAX、Console 按钮、友链交换信息）v1 不做。
+参考实现：`halo-theme-dream2.0-plus`（MIT，Nineya / 宏尘极客）——它的 10 组 180 个字段里，我们只取**博客真的会用到**的 7 组 51 个键；其余（安全链接、PWA、鼠标特效、PJAX、Console 按钮、友链交换信息）v1 不做。
 
 存储：`theme_config(id INTEGER PK, key TEXT UNIQUE, value TEXT, updated_at TEXT)`，`value` 存 JSON 标量（字符串/布尔/数字/数组都先 `JSON.stringify`）。缺省值来自代码里的 schema（`apps/admin/app/theme/schema.ts"`），库里只存被改过的键。
 
