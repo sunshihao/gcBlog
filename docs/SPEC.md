@@ -29,6 +29,12 @@ reactions(id INTEGER PK, post_id INTEGER, kind TEXT, visitor_hash TEXT, created_
           UNIQUE(post_id, kind, visitor_hash))
 views(id INTEGER PK, post_id INTEGER, day TEXT, count INTEGER, UNIQUE(post_id, day))
 settings(key TEXT PK, value TEXT)
+
+-- 媒体库（v1.1）
+media_groups(id INTEGER PK, slug TEXT UNIQUE, name TEXT, sort INTEGER DEFAULT 0, created_at TEXT)
+media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEGER,
+      width INTEGER, height INTEGER, sha256 TEXT, group_slug TEXT DEFAULT 'uncategorized',
+      caption TEXT, alt TEXT, created_at TEXT)
 ```
 
 时间一律 ISO-8601 UTC 字符串。`visitor_hash`/`ip_hash` = sha256(ip + 每站随机 salt)，不存原始 IP。
@@ -60,7 +66,14 @@ settings(key TEXT PK, value TEXT)
 | DELETE | `/api/posts/:id` | → 204（连带 post_tags/comments/reactions） |
 | GET | `/api/comments?status=pending\|approved\|spam\|all` | → `[{id,post_id,post_slug,author,body,status,created_at}]` |
 | PATCH | `/api/comments/:id` | `{status}` → 200 |
-| POST | `/api/media` | multipart `file`，png/jpg/webp/gif ≤5MB → `{url:"/uploads/xxx.webp"}` |
+| POST | `/api/media` | multipart `file`（+ 可选 `group`），png/jpg/jpeg/webp/gif/ico/svg ≤5MB → `{url:"/uploads/xxx.webp"}`（保留旧返回形状） |
+| GET | `/api/media?group=<slug>&q=<kw>&page=1&limit=48` | → `{items:[Media], total, page, limit}` |
+| PATCH | `/api/media/:id` | `{group?,caption?,alt?,original_name?}` → 200 `Media` |
+| DELETE | `/api/media/:id` | → 204（同时删磁盘文件；被文章引用时先返回 409 `{error:"in_use"}`，除非 `?force=1`） |
+| GET | `/api/media/groups` | → `[{slug,name,count,sort}]`（含 `uncategorized`） |
+| POST | `/api/media/groups` | `{slug,name?,sort?}` → 201 |
+| PATCH | `/api/media/groups/:slug` | `{name?,sort?}` → 200 |
+| DELETE | `/api/media/groups/:slug` | → 204；组内媒体回落到 `uncategorized`（不删文件） |
 | GET | `/api/settings` / PUT `/api/settings` | `{site_title,site_description,social_links{},…}` |
 | GET | `/api/export` | 全量 dump `{posts,tags,post_tags,comments}` |
 
@@ -70,10 +83,20 @@ settings(key TEXT PK, value TEXT)
 `PostSummary` = `{id,slug,title,excerpt,published_at,reading_minutes,tags:[slug],cover_url,featured}`；
 `Post` = 上面 + `content_md,author,status,updated_at,likes,views`。
 
+`Media` = `{id,url,original_name,mime,bytes,width,height,group_slug,caption,alt,created_at}`；
+`group_slug` 缺省为 `uncategorized`，`uncategorized` 是保留组（不可删、不可改名）。
+
 ## 4. 管理端 UI（React）
 
 `/login` → `/`（列表：草稿/已发布/搜索/分页）→ `/posts/new`、`/posts/:id/edit`（markdown 编辑器 + 实时预览 + 标签输入 + 封面上传 + 发布开关 + 删除）→ `/comments`（审核：通过/垃圾）→ `/media` → `/settings` → `/export`。
 预览必须与博客端渲染一致（同一个 `marked` 配置）。`Ctrl/Cmd+S` 保存。
+
+### 4.1 媒体库（`/media`）
+
+- 左侧分组栏：全部 / 各分组 / `uncategorized`，显示每组的数量；可新建、改名、删除分组（删除后组内图片回到 `uncategorized`）
+- 右侧网格：缩略图 + 文件名 + 尺寸/体积，支持多选
+- 操作：拖拽或选择文件批量上传（可指定目标分组）、批量移动到分组、改名、填 caption/alt、复制 Markdown / 复制 URL、删除（被文章引用时提示占用）
+- 导入：`npm run import-media -w apps/admin -- --dir <绝对路径> [--group-map] `，按子目录建组（目录名→组名，`--flat` 时全部进 `uncategorized`），按 sha256 去重，跳过 `.DS_Store`/隐藏文件，超过 5MB 的跳过并汇总报告
 
 ## 5. 博客端（Astro）
 
