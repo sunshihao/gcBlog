@@ -141,3 +141,83 @@ media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEG
 - 只改自己目录；只 `git add` 自己的路径；提交小步、信息有意义
 - 推送前 `git pull --rebase --autostash origin main`；禁止 `--force`、禁止重写历史
 - 不改本文件；有异议发 `gc mail send mayor`
+
+## 6. 主题配置（Theme Config，v1.2）
+
+参考实现：`halo-theme-dream2.0-plus`（MIT，Nineya / 宏尘极客）——它的 10 组 180 个字段里，我们只取**博客真的会用到**的 7 组约 46 个键；其余（安全链接、PWA、鼠标特效、PJAX、Console 按钮、友链交换信息）v1 不做。
+
+存储：`theme_config(id INTEGER PK, key TEXT UNIQUE, value TEXT, updated_at TEXT)`，`value` 存 JSON 标量（字符串/布尔/数字/数组都先 `JSON.stringify`）。缺省值来自代码里的 schema（`apps/admin/app/theme/schema.ts"`），库里只存被改过的键。
+
+### 6.1 键列表（v1）
+
+| 组 | 键 | 类型 | 默认 | 含义 |
+|---|---|---|---|---|
+| basic_info | site_title | text | Gas City Blog | 站点标题 |
+| | site_subtitle | text | 记录、思考与折腾 | 副标题（hero 下方） |
+| | site_description | textarea | 一个轻量、可交互的个人博客 | SEO 描述 |
+| | author_name | text | Gas City | 作者 |
+| | author_avatar | attachment | "" | 头像 URL |
+| | logo | attachment | "" | 站点头像/圆标 |
+| | logo_night | attachment | "" | 暗色 logo |
+| | footer_text | text | © 2026 Gas City Blog | 页脚版权 |
+| | icp | text | "" | 备案号 |
+| | social_github / social_x / social_email | text | "" | 社交链接 |
+| | index_notice | text | "" | 首页顶部通知条 |
+| | document_hidden_title / document_visible_title | text | "" | 离屏时标题文案 |
+| basic_style | accent_color | color | #89a876 | 强调色 |
+| | font_size | select(15/16/17/18) | 17 | 正文基准字号 |
+| | content_width | number(640-900) | 734 | 正文列宽 px |
+| | default_dark | switch | true | 默认暗色 |
+| | show_theme_toggle | switch | true | 显示亮暗切换 |
+| | hero_image | attachment | "" | 首页封面图 |
+| | hero_full | switch | true | 封面全屏 |
+| | noise_overlay | switch | true | 颗粒遮罩 |
+| post | default_cover | attachment | "" | 默认文章封面 |
+| | list_cover_mode | select(full/left/none) | left | 列表封面模式 |
+| | meta_author / meta_date / meta_category / meta_tags / meta_views / meta_reading | switch | 见默认 | 详情页元信息开关 |
+| | show_toc | switch | true | 目录 |
+| | show_related | switch | true | 相关文章 |
+| | show_prev_next | switch | true | 上下篇 |
+| sidebar | sidebar_widgets | list | ["profile","categories","tags","recent","random","notice"] | 展示哪些部件及顺序 |
+| | sidebar_sticky | switch | true | 侧栏吸顶 |
+| | profile_location | text | "" | 资料卡位置文案 |
+| | profile_stats | select(posts/visits/none) | posts | 资料卡统计 |
+| page_config | friends_intro | textarea | "" | 友链页说明 |
+| | friends_avatar_default | attachment | "" | 友链默认头像 |
+| | archives_group | select(year/month) | year | 归档分组方式 |
+| pop_notice | pop_enabled | switch | false | 弹窗通知开关 |
+| | pop_title | text | "" | 标题 |
+| | pop_content | textarea | "" | 内容（允许 HTML） |
+| | pop_button | text | 我知道了 | 按钮文案 |
+| | pop_mode | select(once/session/always) | once | 频率 |
+| | pop_delay | number(0-30) | 1 | 延迟秒 |
+| custom | external_css | text | "" | 外链 CSS |
+| | inline_css | code | "" | 内联 CSS |
+| | external_js | text | "" | 外链 JS（body 尾部） |
+| | inline_js | code | "" | 内联 JS（body 尾部） |
+
+### 6.2 接口
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/theme` | 公开 | `{version, values:{key:value}, updated_at}`，已合并默认值 |
+| GET | `/api/theme/schema` | 管理员 | `{groups:[{id,label,fields:[{key,label,type,default,options?,help?,min?,max?}]}]}` |
+| PUT | `/api/theme` | 管理员 | body `{values:{k:v}}` → `{updated:n}`；未知键 400、类型/枚举不符 400 |
+| POST | `/api/theme/reset` | 管理员 | body `{group?}` → 200；缺省重置全部 |
+
+### 6.3 管理端 UI
+
+`/theme`：左侧 7 个分组（含字段数与「已改」标记），右侧表单按 `type` 渲染控件（text / textarea / switch / select / color / number / range / attachment（URL 输入 + 从媒体库选择）/ code 等宽字体 / list（可拖动排序）），每字段带 label + help；底部「保存」「恢复本组默认」；保存成功 toast，失败列出字段级错误。
+
+### 6.4 博客端消费
+
+构建期 `GET /api/theme`（不可达时用内置默认值并打印警告，不阻断构建），落地：
+- `<head>`：title / description / 强调色 CSS 变量 / 自定义 CSS（inline 与 external）
+- header：logo、导航（首页/归档/标签/分类/关于/友链，页面不存在则隐藏）
+- 首页：hero（图片、标题、副标题、全屏开关）、通知条
+- 列表/详情：封面模式、元信息开关、目录、相关、上下篇
+- 侧栏：按 `sidebar_widgets` 顺序渲染 profile / categories / tags / recent / random / notice，移动端收进抽屉
+- 页脚：版权、备案、社交链接
+- 弹窗通知与离屏标题脚本（`pop_mode`/`pop_delay` 生效）
+- 自定义 JS 注入仅限站点所有者，构建时原样输出并在 README 标注风险
+
