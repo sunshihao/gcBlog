@@ -1,0 +1,243 @@
+---
+/**
+ * Theme-configurable sidebar (docs/SPEC.md §6.4).
+ *
+ * Widgets render in the order of `sidebar.sidebar_widgets`. On wide screens
+ * the column sits beside the content (sticky when `sidebar_sticky` is on);
+ * below 1024px the whole thing collapses into a slide-in drawer opened by a
+ * small fixed pill, so the reading column keeps the full width on phones.
+ */
+import { fetchPost } from '../lib/api';
+import { isoDay } from '../lib/format';
+import { mediaUrl } from '../lib/site';
+import { getTheme } from '../lib/theme';
+import type { PostSummary, Tag } from '../lib/types';
+
+interface Props {
+  /** Every published summary, newest first (drives recent/random/counts). */
+  posts: PostSummary[];
+  tags: Tag[];
+}
+
+const { posts, tags } = Astro.props;
+const theme = await getTheme();
+const widgets = theme.sidebar.sidebar_widgets;
+
+const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
+
+// Categories mirror the article detail label: the first tag of each post.
+const categoryCounts = new Map<string, number>();
+for (const post of posts) {
+  const primary = (post.tags ?? [])[0];
+  if (!primary) continue;
+  categoryCounts.set(primary, (categoryCounts.get(primary) ?? 0) + 1);
+}
+const categories = [...categoryCounts.entries()]
+  .map(([slug, count]) => ({ slug, name: tagNames[slug] ?? slug, count }))
+  .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-CN'));
+
+const sortedTags = [...tags].sort(
+  (a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-CN'),
+);
+const recent = posts.slice(0, 5);
+
+// Deterministic shuffle so the "random" widget is stable within a build.
+function seededPick<T>(items: T[], count: number): T[] {
+  const pool = [...items];
+  let seed = 20261201;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, count);
+}
+const random = seededPick(posts, 5);
+
+const avatar = mediaUrl(theme.basic.author_avatar);
+const profileInitial = (theme.basic.author_name || 'G').trim().charAt(0).toUpperCase();
+
+let profileStat: { label: string; value: string } | null = null;
+if (theme.sidebar.profile_stats === 'posts') {
+  profileStat = { label: '文章', value: posts.length.toLocaleString('zh-CN') };
+} else if (theme.sidebar.profile_stats === 'visits') {
+  const viewCounts = await Promise.all(
+    posts.map(async (post) => {
+      try {
+        return (await fetchPost(post.slug)).views ?? 0;
+      } catch {
+        return 0;
+      }
+    }),
+  );
+  profileStat = {
+    label: '浏览',
+    value: viewCounts.reduce((sum, count) => sum + count, 0).toLocaleString('zh-CN'),
+  };
+}
+
+---
+
+{widgets.length > 0 && (
+<aside
+  class:list={['site-sidebar', { 'site-sidebar--sticky': theme.sidebar.sidebar_sticky }]}
+  data-sidebar
+  aria-label="侧栏"
+>
+  <button
+    class="sidebar-toggle"
+    type="button"
+    data-sidebar-toggle
+    aria-expanded="false"
+    aria-controls="sidebar-panels"
+  >
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <path d="M4 7h16M4 12h16M4 17h16"></path>
+      <circle cx="9" cy="7" r="1.8" fill="currentColor" stroke="none"></circle>
+      <circle cx="15" cy="12" r="1.8" fill="currentColor" stroke="none"></circle>
+      <circle cx="8" cy="17" r="1.8" fill="currentColor" stroke="none"></circle>
+    </svg>
+    <span>侧栏</span>
+  </button>
+
+  <div class="site-sidebar__backdrop" data-sidebar-backdrop hidden></div>
+
+  <div class="site-sidebar__inner" id="sidebar-panels">
+    {widgets.map((widget) => (
+      <>
+        {widget === 'profile' && (
+          <section class="widget" aria-labelledby="widget-profile">
+            <h2 class="widget__title" id="widget-profile">资料</h2>
+            <div class="widget-profile">
+              {avatar ? (
+                <img
+                  class="widget-profile__avatar"
+                  src={avatar}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                />
+              ) : (
+                <span class="widget-profile__initial" aria-hidden="true">
+                  {profileInitial}
+                </span>
+              )}
+              <p class="widget-profile__name">{theme.basic.author_name || 'Gas City'}</p>
+              {theme.sidebar.profile_location && (
+                <p class="widget-profile__location">{theme.sidebar.profile_location}</p>
+              )}
+              {profileStat && (
+                <div class="widget-profile__stats">
+                  <div class="widget-profile__stat">
+                    <span class="widget-profile__stat-value">{profileStat.value}</span>
+                    <span class="widget-profile__stat-label">{profileStat.label}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {widget === 'categories' && categories.length > 0 && (
+          <section class="widget" aria-labelledby="widget-categories">
+            <h2 class="widget__title" id="widget-categories">分类</h2>
+            <ul class="widget__list">
+              {categories.slice(0, 8).map((category) => (
+                <li>
+                  <a href={`/tags/${category.slug}`}>
+                    <span class="widget__list-title">{category.name}</span>
+                    <span class="widget__count">{category.count}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {widget === 'tags' && sortedTags.length > 0 && (
+          <section class="widget" aria-labelledby="widget-tags">
+            <h2 class="widget__title" id="widget-tags">标签</h2>
+            <div class="widget-tags">
+              {sortedTags.slice(0, 16).map((tag) => (
+                <a class="tag-pill" href={`/tags/${tag.slug}`}>
+                  {tag.name}
+                  <span class="tag-pill__count">{tag.count}</span>
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {widget === 'recent' && recent.length > 0 && (
+          <section class="widget" aria-labelledby="widget-recent">
+            <h2 class="widget__title" id="widget-recent">最近文章</h2>
+            <ul class="widget__list">
+              {recent.map((post) => (
+                <li>
+                  <a href={`/posts/${post.slug}`}>
+                    <span class="widget__list-title">{post.title}</span>
+                    <time class="widget__date" datetime={isoDay(post.published_at)}>
+                      {isoDay(post.published_at)?.slice(5)}
+                    </time>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {widget === 'random' && random.length > 0 && (
+          <section class="widget" aria-labelledby="widget-random">
+            <h2 class="widget__title" id="widget-random">随机文章</h2>
+            <ul class="widget__list">
+              {random.map((post) => (
+                <li>
+                  <a href={`/posts/${post.slug}`}>
+                    <span class="widget__list-title">{post.title}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {widget === 'notice' && theme.basic.index_notice.trim() !== '' && (
+          <section class="widget" aria-labelledby="widget-notice">
+            <h2 class="widget__title" id="widget-notice">公告</h2>
+            <p class="widget-notice">{theme.basic.index_notice}</p>
+          </section>
+        )}
+      </>
+    ))}
+  </div>
+</aside>
+)}
+
+<script is:inline>
+  (function () {
+    var root = document.querySelector('[data-sidebar]');
+    if (!root) return;
+    var toggle = root.querySelector('[data-sidebar-toggle]');
+    var backdrop = root.querySelector('[data-sidebar-backdrop]');
+    if (!toggle) return;
+
+    function setOpen(open) {
+      root.classList.toggle('is-open', open);
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (backdrop) backdrop.hidden = !open;
+      document.body.classList.toggle('sidebar-open', open);
+    }
+
+    toggle.addEventListener('click', function () {
+      setOpen(!root.classList.contains('is-open'));
+    });
+    if (backdrop) {
+      backdrop.addEventListener('click', function () {
+        setOpen(false);
+      });
+    }
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') setOpen(false);
+    });
+  })();
+</script>

@@ -1,5 +1,6 @@
 ---
 import type { PostSummary } from '../lib/types';
+import type { CoverMode } from '../lib/theme';
 import { formatDate, isoDay, readingLabel } from '../lib/format';
 import { mediaUrl } from '../lib/site';
 
@@ -8,17 +9,39 @@ interface Props {
   tagNames?: Record<string, string>;
   /** `card` for the home grid, `row` for dense tag/archive listings. */
   variant?: 'card' | 'row';
+  /** Theme `post.list_cover_mode`: full banner, left thumbnail or no cover. */
+  coverMode?: CoverMode;
+  /** Theme `post.default_cover`, used when the post has no cover of its own. */
+  defaultCover?: string | null;
 }
 
-const { post, tagNames = {}, variant = 'card' } = Astro.props;
-const cover = mediaUrl(post.cover_url);
+const {
+  post,
+  tagNames = {},
+  variant = 'card',
+  coverMode = 'left',
+  defaultCover = null,
+} = Astro.props;
+const cover = mediaUrl(post.cover_url || defaultCover);
 const href = `/posts/${post.slug}`;
 const day = isoDay(post.published_at);
+const mode = cover ? coverMode : 'none';
+const showCover = Boolean(cover) && mode !== 'none';
+const classes = [
+  'post-item',
+  variant === 'row' ? 'post-item--row' : 'post-item--card',
+  `post-item--cover-${mode}`,
+];
 ---
 
 <li class="post-list__item">
   {variant === 'row' ? (
-    <article class="post-item post-item--row">
+    <article class:list={classes}>
+      {showCover && (
+        <a class="post-item__thumb" href={href} tabindex="-1" aria-hidden="true">
+          <img src={cover} alt="" loading="lazy" decoding="async" />
+        </a>
+      )}
       <time class="post-item__date" datetime={post.published_at ?? undefined}>
         {day ?? formatDate(post.published_at)}
       </time>
@@ -35,15 +58,10 @@ const day = isoDay(post.published_at);
           )}
         </div>
       </div>
-      {cover && (
-        <a class="post-item__thumb" href={href} tabindex="-1" aria-hidden="true">
-          <img src={cover} alt="" loading="lazy" decoding="async" />
-        </a>
-      )}
     </article>
   ) : (
-    <article class="post-item post-item--card">
-      {cover && (
+    <article class:list={classes}>
+      {showCover && (
         <a class="post-item__thumb" href={href} tabindex="-1" aria-hidden="true">
           <img src={cover} alt="" loading="lazy" decoding="async" />
         </a>

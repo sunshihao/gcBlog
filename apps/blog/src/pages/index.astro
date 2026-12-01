@@ -3,23 +3,29 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import FeaturedCard from '../components/FeaturedCard.astro';
 import PostItem from '../components/PostItem.astro';
 import Pagination from '../components/Pagination.astro';
+import Sidebar from '../components/Sidebar.astro';
 import { PAGE_SIZE, fetchAllSummaries, fetchPostPage, fetchTags } from '../lib/api';
-import { mediaUrl, site, siteUrl } from '../lib/site';
+import { mediaUrl, siteUrl } from '../lib/site';
+import { getTheme } from '../lib/theme';
 
-const [firstPage, allPosts, tags] = await Promise.all([
+const [firstPage, allPosts, tags, theme] = await Promise.all([
   fetchPostPage(1, PAGE_SIZE),
   fetchAllSummaries(),
   fetchTags(),
+  getTheme(),
 ]);
 
 const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
 const featured = allPosts.filter((post) => Boolean(post.featured)).slice(0, 3);
 const totalPages = Math.max(1, Math.ceil(firstPage.total / firstPage.limit));
 
-// Prefer a real cover photo for the hero; otherwise the hand-built night-sky
-// artwork below carries the page (seed data ships without uploads).
+// The configured cover wins; otherwise a featured post photo, and finally
+// the hand-built night-sky artwork below carries the page (seed data ships
+// without uploads).
 const heroPost = [...featured, ...allPosts].find((post) => Boolean(post.cover_url));
-const heroCover = mediaUrl(heroPost?.cover_url);
+const heroCover = mediaUrl(theme.style.hero_image) ?? mediaUrl(heroPost?.cover_url);
+const heroTitle = theme.basic.site_title;
+const heroSubtitle = theme.basic.site_subtitle || theme.basic.site_description;
 
 // Deterministic decorative skyline — generated once at build time.
 let seed = 20261201;
@@ -62,14 +68,57 @@ const frontSkyline = [
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'Blog',
-  name: site.title,
-  description: site.description,
+  name: heroTitle,
+  description: theme.basic.site_description,
   url: siteUrl('/'),
 };
 ---
 
 <BaseLayout jsonLd={jsonLd} overHero>
-  <section class="home-hero" aria-labelledby="hero-title">
+  {theme.basic.index_notice && (
+    <div class="index-notice" data-index-notice hidden>
+      <div class="container index-notice__inner">
+        <svg class="index-notice__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3.2 21 8v8l-9 4.8L3 16V8l9-4.8Z"></path>
+          <path d="M12 12.2v4.4M12 8.4h.01"></path>
+        </svg>
+        <p class="index-notice__text">{theme.basic.index_notice}</p>
+        <button class="index-notice__close" type="button" data-notice-close aria-label="关闭通知">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <script is:inline>
+      (function () {
+        var notice = document.querySelector('[data-index-notice]');
+        if (!notice) return;
+        try {
+          if (sessionStorage.getItem('gascity:notice-dismissed') === '1') {
+            notice.remove();
+            return;
+          }
+        } catch (error) {
+          /* treat as not dismissed */
+        }
+        notice.hidden = false;
+        var close = notice.querySelector('[data-notice-close]');
+        if (close) {
+          close.addEventListener('click', function () {
+            notice.remove();
+            try {
+              sessionStorage.setItem('gascity:notice-dismissed', '1');
+            } catch (error) {
+              /* ignore */
+            }
+          });
+        }
+      })();
+    </script>
+  )}
+
+  <section class:list={['home-hero', { 'home-hero--compact': !theme.style.hero_full }]} aria-labelledby="hero-title">
     <div class="home-hero__media" aria-hidden="true">
       {heroCover ? (
         <img src={heroCover} alt="" decoding="async" />
@@ -139,8 +188,8 @@ const jsonLd = {
 
     <div class="home-hero__content">
       <p class="home-hero__eyebrow">Writings · Notes</p>
-      <h1 class="home-hero__title" id="hero-title">{site.title}</h1>
-      <p class="home-hero__desc">{site.description}</p>
+      <h1 class="home-hero__title" id="hero-title">{heroTitle}</h1>
+      {heroSubtitle && <p class="home-hero__desc">{heroSubtitle}</p>}
     </div>
 
     <a class="home-hero__scroll" href="#latest" aria-label="向下滚动到最新文章">
@@ -151,46 +200,60 @@ const jsonLd = {
   </section>
 
   <div class="container home-body">
-    {featured.length > 0 && (
-      <section class="home-section" aria-labelledby="featured-heading">
-        <div class="section-heading">
-          <h2 id="featured-heading">精选</h2>
-        </div>
-        <div class="featured-grid">
-          {featured.map((post) => <FeaturedCard post={post} />)}
-        </div>
-      </section>
-    )}
+    <div class="page-shell">
+      <div class="page-shell__main">
+        {featured.length > 0 && (
+          <section class="home-section" aria-labelledby="featured-heading">
+            <div class="section-heading">
+              <h2 id="featured-heading">精选</h2>
+            </div>
+            <div class="featured-grid">
+              {featured.map((post) => (
+                <FeaturedCard post={post} defaultCover={theme.post.default_cover} />
+              ))}
+            </div>
+          </section>
+        )}
 
-    <section class="home-section" id="latest" aria-labelledby="latest-heading">
-      <div class="section-heading">
-        <h2 id="latest-heading">最新文章</h2>
-        {totalPages > 1 && <a class="section-link" href="/page/2">浏览全部 →</a>}
+        <section class="home-section" id="latest" aria-labelledby="latest-heading">
+          <div class="section-heading">
+            <h2 id="latest-heading">最新文章</h2>
+            {totalPages > 1 && <a class="section-link" href="/page/2">浏览全部 →</a>}
+          </div>
+
+          {firstPage.items.length > 0 ? (
+            <ul class="post-list post-list--cards">
+              {firstPage.items.map((post) => (
+                <PostItem
+                  post={post}
+                  tagNames={tagNames}
+                  variant="card"
+                  coverMode={theme.post.list_cover_mode}
+                  defaultCover={theme.post.default_cover}
+                />
+              ))}
+            </ul>
+          ) : (
+            <p class="empty-state">还没有文章，去管理端发布第一篇吧。</p>
+          )}
+
+          <Pagination current={1} total={totalPages} />
+        </section>
+
+        {tags.length > 0 && (
+          <section class="tag-cloud" aria-labelledby="tags-heading">
+            <h2 class="tag-cloud__label" id="tags-heading">Tags</h2>
+            {tags.map((tag) => (
+              <a class="tag-pill" href={`/tags/${tag.slug}`}>
+                {tag.name}
+                <span class="tag-pill__count">{tag.count}</span>
+              </a>
+            ))}
+          </section>
+        )}
       </div>
 
-      {firstPage.items.length > 0 ? (
-        <ul class="post-list post-list--cards">
-          {firstPage.items.map((post) => (
-            <PostItem post={post} tagNames={tagNames} variant="card" />
-          ))}
-        </ul>
-      ) : (
-        <p class="empty-state">还没有文章，去管理端发布第一篇吧。</p>
-      )}
-
-      <Pagination current={1} total={totalPages} />
-    </section>
-
-    {tags.length > 0 && (
-      <section class="tag-cloud" aria-labelledby="tags-heading">
-        <h2 class="tag-cloud__label" id="tags-heading">Tags</h2>
-        {tags.map((tag) => (
-          <a class="tag-pill" href={`/tags/${tag.slug}`}>
-            {tag.name}
-            <span class="tag-pill__count">{tag.count}</span>
-          </a>
-        ))}
-      </section>
-    )}
+      <Sidebar posts={allPosts} tags={tags} />
+    </div>
   </div>
 </BaseLayout>

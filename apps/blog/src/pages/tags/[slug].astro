@@ -1,7 +1,9 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PostItem from '../../components/PostItem.astro';
+import Sidebar from '../../components/Sidebar.astro';
 import { fetchAllSummaries, fetchTags } from '../../lib/api';
+import { getTheme } from '../../lib/theme';
 import type { PostSummary, Tag } from '../../lib/types';
 
 interface Props {
@@ -27,6 +29,11 @@ export async function getStaticPaths() {
 }
 
 const { tag, posts, tagNames } = Astro.props;
+const [theme, tags, allSummaries] = await Promise.all([
+  getTheme(),
+  fetchTags(),
+  fetchAllSummaries(),
+]);
 ---
 
 <BaseLayout
@@ -35,25 +42,37 @@ const { tag, posts, tagNames } = Astro.props;
   canonicalPath={`/tags/${tag.slug}`}
 >
   <div class="container">
-    <header class="tag-header">
-      <h1 class="page-title">#{tag.name}</h1>
-      <span class="tag-header__count">{tag.count} 篇文章</span>
-    </header>
+    <div class="page-shell">
+      <div class="page-shell__main">
+        <header class="tag-header">
+          <h1 class="page-title">#{tag.name}</h1>
+          <span class="tag-header__count">{tag.count} 篇文章</span>
+        </header>
 
-    {posts.length > 0 ? (
-      <div class="card archive-card">
-        <ul class="post-list post-list--rows">
-          {posts.map((post) => (
-            <PostItem post={post} tagNames={tagNames} variant="row" />
-          ))}
-        </ul>
+        {posts.length > 0 ? (
+          <div class="card archive-card">
+            <ul class="post-list post-list--rows">
+              {posts.map((post) => (
+                <PostItem
+                  post={post}
+                  tagNames={tagNames}
+                  variant="row"
+                  coverMode={theme.post.list_cover_mode}
+                  defaultCover={theme.post.default_cover}
+                />
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p class="empty-state">这个标签下还没有文章。</p>
+        )}
+
+        <p class="back-link">
+          <a href="/">← 返回首页</a>
+        </p>
       </div>
-    ) : (
-      <p class="empty-state">这个标签下还没有文章。</p>
-    )}
 
-    <p class="back-link">
-      <a href="/">← 返回首页</a>
-    </p>
+      <Sidebar posts={allSummaries} tags={tags} />
+    </div>
   </div>
 </BaseLayout>

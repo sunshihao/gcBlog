@@ -5,10 +5,12 @@ import { mediaUrl } from '../lib/site';
 
 interface Props {
   post: PostSummary;
+  /** Theme `post.default_cover`, used when the post has no cover. */
+  defaultCover?: string | null;
 }
 
-const { post } = Astro.props;
-const cover = mediaUrl(post.cover_url);
+const { post, defaultCover = null } = Astro.props;
+const cover = mediaUrl(post.cover_url || defaultCover);
 const href = `/posts/${post.slug}`;
 ---
 

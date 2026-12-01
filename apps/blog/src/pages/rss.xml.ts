@@ -2,16 +2,17 @@ import rss from '@astrojs/rss';
 import type { APIRoute } from 'astro';
 import { fetchAllSummaries, fetchPost } from '../lib/api';
 import { site } from '../lib/site';
+import { getTheme } from '../lib/theme';
 
 export const GET: APIRoute = async (context) => {
-  const summaries = await fetchAllSummaries();
+  const [summaries, theme] = await Promise.all([fetchAllSummaries(), getTheme()]);
   const posts = await Promise.all(
     summaries.slice(0, 30).map((summary) => fetchPost(summary.slug)),
   );
 
   return rss({
-    title: site.title,
-    description: site.description,
+    title: theme.basic.site_title,
+    description: theme.basic.site_description,
     site: context.site ?? site.url,
     customData: '<language>zh-CN</language>',
     items: posts.map((post) => ({

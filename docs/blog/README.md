@@ -114,10 +114,11 @@ apps/blog/
 ├─ astro.config.mjs      # site、静态输出、envDir/envPrefix
 ├─ public/favicon.svg
 └─ src/
-   ├─ components/        # PostItem、FeaturedCard、Pagination、Comments、PostInteractions
-   ├─ layouts/BaseLayout.astro  # head/meta/OG/JSON-LD、导航、主题切换、页脚
+   ├─ components/        # PostItem、FeaturedCard、Pagination、Sidebar、Comments、PostInteractions
+   ├─ layouts/BaseLayout.astro  # head/meta/OG/JSON-LD、导航、主题切换、页脚、弹窗/注入
    ├─ lib/
    │  ├─ api.ts          # 构建期 API 客户端（fail-fast、缓存）
+   │  ├─ theme.ts        # 构建期 GET /api/theme、逐项校验、默认值回落
    │  ├─ markdown.ts     # marked + highlight.js、标题 id/TOC、阅读时长
    │  ├─ site.ts         # 站点配置、媒体 URL、canonical 辅助
    │  ├─ format.ts       # 日期 / 阅读时长格式化
@@ -134,6 +135,43 @@ apps/blog/
 - **SEO**：canonical、OG/Twitter、文章 JSON-LD、RSS、sitemap、robots 齐全；搜索页 `noindex`。
 - **性能**：无外部字体/UI 依赖；封面图 lazy-load；搜索索引按需 fetch。
 - **无障碍**：语义化标签、跳过导航链接、可见焦点、`aria-live` 状态、表单 label。
+
+## 主题配置（Theme API）
+
+构建期读取 `GET /api/theme`（`BLOG_API_URL`，默认 `http://127.0.0.1:3000`），对应
+`docs/SPEC.md` §6 的 7 组约 46 个键。请求 5 秒超时；端点不可达、返回非 2xx 或字段类型/枚举
+不合法时，`src/lib/theme.ts` **逐项回落内置默认值**并打印一条
+`[blog] Theme API unavailable …` 警告——主题接口永远不会中断构建。
+
+落地位置：
+
+| 配置 | 作用 |
+|---|---|
+| `site_title` / `site_description` | `<title>`、meta description、OG、JSON-LD、RSS |
+| `accent_color` / `font_size` / `content_width` | `<html>` 上的 CSS 变量（`--accent-config`、`--reading-max`）与基准字号 |
+| `default_dark` / `show_theme_toggle` | 首屏前内联脚本决定默认亮暗；切换按钮可隐藏 |
+| `logo` / `logo_night` | 顶栏圆形 logo（暗色用 `logo_night`，缺省双向回退） |
+| `hero_image` / `hero_full` / `site_subtitle` | 首页封面（全屏/紧凑）与 hero 文案 |
+| `index_notice` | 首页顶部通知条（可关闭，sessionStorage 记忆） |
+| `post.list_cover_mode` / `default_cover` | 列表封面：full / left / none |
+| `post.meta_*` / `show_toc` / `show_related` / `show_prev_next` | 详情页元信息与区块开关 |
+| `sidebar.sidebar_widgets` / `sidebar_sticky` | 侧栏部件顺序（profile/categories/tags/recent/random/notice）、吸顶、移动端抽屉 |
+| `footer_text` / `icp` / `social_*` | 页脚版权、备案与社交图标 |
+| `pop_*` | 弹窗通知：once / session / always + 延迟秒，纯原生 JS |
+| `document_hidden_title` / `document_visible_title` | 离屏时修改标签页标题 |
+| `custom.*` | 自定义 CSS/JS 注入（见下方安全提示） |
+
+标题优先级：`/api/theme` 的 `site_title`/`site_description` 覆盖构建环境变量；接口不可用时回落到
+`SITE_TITLE`/`SITE_DESCRIPTION`（再回落到内置默认值）。
+
+### 安全提示（必读）
+
+以下字段由管理端设置、构建时**原样**输出到页面，等同于允许站点所有者注入任意样式与脚本。
+只把管理端交给可信的人，部署前务必审阅这些配置：
+
+- `external_css` / `inline_css` —— 可覆盖任意样式（包括绕过对比度与无障碍样式）。
+- `external_js` / `inline_js` —— 在 `</body>` 前执行任意脚本，可读取访客 localStorage、发起请求。
+- `pop_content` —— 以 HTML（`set:html`）注入弹窗内容，可包含任意标记。
 
 ## 视觉设计（dhc.ink 博客观感）
 

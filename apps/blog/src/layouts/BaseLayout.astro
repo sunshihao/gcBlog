@@ -1,5 +1,6 @@
 ---
-import { site, siteUrl, mediaUrl } from '../lib/site';
+import { mediaUrl, siteUrl } from '../lib/site';
+import { getTheme } from '../lib/theme';
 import '../styles/global.css';
 
 interface Props {
@@ -20,7 +21,7 @@ interface Props {
 
 const {
   title,
-  description = site.description,
+  description,
   ogType = 'website',
   image,
   publishedAt,
@@ -33,45 +34,85 @@ const {
   overHero = false,
 } = Astro.props;
 
-const pageTitle = title ? `${title} · ${site.title}` : site.title;
+const theme = await getTheme();
+const siteTitle = theme.basic.site_title;
+const resolvedDescription = description ?? theme.basic.site_description;
+
+const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
 const rawPath = canonicalPath ?? Astro.url.pathname;
 const normalizedPath = rawPath !== '/' ? rawPath.replace(/\/+$/, '') : '/';
 const canonical = siteUrl(normalizedPath);
 const ogImage = mediaUrl(image);
-const year = new Date().getFullYear();
+
+// Nav entries render only when the corresponding route file exists, so
+// removing a page from src/pages never leaves a dead header link behind.
+const pageFiles = Object.keys(import.meta.glob('../pages/**/*.astro'));
+const hasPage = (relative: string) => pageFiles.includes(`../pages/${relative}`);
+const hasTagsIndex = hasPage('tags/index.astro');
+const hasCategoriesIndex = hasPage('categories/index.astro');
+const hasAbout = hasPage('about.astro');
+const hasFriends = hasPage('friends.astro') || hasPage('friends/index.astro');
+
 const navItems = [
   { href: '/', label: '首页' },
   { href: '/page/1', label: '归档' },
-  { href: '/about', label: '关于' },
+  ...(hasTagsIndex ? [{ href: '/tags', label: '标签' }] : []),
+  ...(hasCategoriesIndex ? [{ href: '/categories', label: '分类' }] : []),
+  ...(hasAbout ? [{ href: '/about', label: '关于' }] : []),
+  ...(hasFriends ? [{ href: '/friends', label: '友链' }] : []),
+  { href: '/rss.xml', label: 'RSS' },
 ];
+
 const currentPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
 const isActive = (href: string) => {
   if (href === '/') return currentPath === '/';
   if (href === '/page/1') return currentPath === '/page/1' || currentPath.startsWith('/page/');
   return currentPath === href || currentPath.startsWith(`${href}/`);
 };
+
+// Logos are theme attachments; dark mode prefers logo_night and falls back
+// to the day logo (and vice versa) so a single upload still works.
+const logoDay = mediaUrl(theme.basic.logo) ?? mediaUrl(theme.basic.logo_night);
+const logoNight = mediaUrl(theme.basic.logo_night) ?? mediaUrl(theme.basic.logo);
+const hasLogo = Boolean(logoDay || logoNight);
+
+const emailAddress = theme.basic.social_email.replace(/^mailto:/i, '');
+const showPopup =
+  theme.pop.pop_enabled && Boolean(theme.pop.pop_title || theme.pop.pop_content);
+const offscreenTitle =
+  theme.basic.document_hidden_title || theme.basic.document_visible_title;
+
+const htmlStyle = [
+  `--accent-config:${theme.style.accent_color}`,
+  `--reading-max:${theme.style.content_width}px`,
+  `font-size:${theme.style.font_size}px`,
+].join(';');
 ---
 
 <!doctype html>
-<html lang="zh-CN">
+<html
+  lang="zh-CN"
+  data-default-dark={theme.style.default_dark ? 'true' : 'false'}
+  style={htmlStyle}
+>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{pageTitle}</title>
-    <meta name="description" content={description} />
+    <meta name="description" content={resolvedDescription} />
     <meta name="generator" content={Astro.generator} />
     {noindex && <meta name="robots" content="noindex" />}
     <link rel="canonical" href={canonical} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="alternate" type="application/rss+xml" title={`${site.title} RSS`} href={siteUrl('/rss.xml')} />
+    <link rel="alternate" type="application/rss+xml" title={`${siteTitle} RSS`} href={siteUrl('/rss.xml')} />
     <link rel="sitemap" type="application/xml" href={siteUrl('/sitemap-index.xml')} />
     <meta name="theme-color" content="#f5f4ef" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#080c28" media="(prefers-color-scheme: dark)" />
 
-    <meta property="og:site_name" content={site.title} />
+    <meta property="og:site_name" content={siteTitle} />
     <meta property="og:type" content={ogType} />
     <meta property="og:title" content={pageTitle} />
-    <meta property="og:description" content={description} />
+    <meta property="og:description" content={resolvedDescription} />
     <meta property="og:url" content={canonical} />
     <meta property="og:locale" content="zh_CN" />
     {ogImage && <meta property="og:image" content={ogImage} />}
@@ -84,7 +125,7 @@ const isActive = (href: string) => {
 
     <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
     <meta name="twitter:title" content={pageTitle} />
-    <meta name="twitter:description" content={description} />
+    <meta name="twitter:description" content={resolvedDescription} />
     {ogImage && <meta name="twitter:image" content={ogImage} />}
 
     {jsonLd && (
@@ -100,14 +141,23 @@ const isActive = (href: string) => {
           var stored = localStorage.getItem('theme');
           if (stored === 'dark' || stored === 'light') {
             document.documentElement.dataset.theme = stored;
+          } else if (document.documentElement.dataset.defaultDark === 'false') {
+            document.documentElement.dataset.theme = 'light';
           }
         } catch (error) {
           /* storage can be unavailable in private modes */
         }
       })();
     </script>
+
+    {theme.custom.external_css && (
+      <link rel="stylesheet" href={theme.custom.external_css} />
+    )}
+    {theme.custom.inline_css && (
+      <style is:inline set:html={theme.custom.inline_css}></style>
+    )}
   </head>
-  <body class:list={{ 'has-hero': overHero }}>
+  <body class:list={{ 'has-hero': overHero, 'noise-overlay': theme.style.noise_overlay }}>
     <a class="skip-link" href="#main">跳到正文</a>
 
     <header
@@ -128,9 +178,16 @@ const isActive = (href: string) => {
           </svg>
         </button>
 
-        <a class="brand" href="/" aria-label={`${site.title} 首页`}>
-          <span class="brand__mark" aria-hidden="true">GC</span>
-          <span class="brand__text">{site.title}</span>
+        <a class="brand" href="/" aria-label={`${siteTitle} 首页`}>
+          {hasLogo ? (
+            <span class="brand__logo" aria-hidden="true">
+              <img class="brand__logo-img brand__logo-img--night" src={logoNight!} alt="" decoding="async" />
+              <img class="brand__logo-img brand__logo-img--day" src={logoDay!} alt="" decoding="async" />
+            </span>
+          ) : (
+            <span class="brand__mark" aria-hidden="true">GC</span>
+          )}
+          <span class="brand__text">{siteTitle}</span>
         </a>
 
         <nav class="site-nav" id="site-nav" aria-label="主导航">
@@ -139,7 +196,6 @@ const isActive = (href: string) => {
               {item.label}
             </a>
           ))}
-          <a href="/rss.xml">RSS</a>
         </nav>
 
         <div class="site-header__actions">
@@ -150,21 +206,23 @@ const isActive = (href: string) => {
             </svg>
             <span>搜索</span>
           </a>
-          <button
-            id="theme-toggle"
-            class="icon-button"
-            type="button"
-            aria-label="切换深色模式"
-            title="切换深色 / 浅色模式"
-          >
-            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4.2"></circle>
-              <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"></path>
-            </svg>
-            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M20.4 14.2A8.5 8.5 0 0 1 9.8 3.6a8.5 8.5 0 1 0 10.6 10.6Z"></path>
-            </svg>
-          </button>
+          {theme.style.show_theme_toggle && (
+            <button
+              id="theme-toggle"
+              class="icon-button"
+              type="button"
+              aria-label="切换深色模式"
+              title="切换深色 / 浅色模式"
+            >
+              <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4.2"></circle>
+                <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"></path>
+              </svg>
+              <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20.4 14.2A8.5 8.5 0 0 1 9.8 3.6a8.5 8.5 0 1 0 10.6 10.6Z"></path>
+              </svg>
+            </button>
+          )}
         </div>
       </div>
     </header>
@@ -175,14 +233,89 @@ const isActive = (href: string) => {
 
     <footer class="site-footer">
       <div class="container site-footer__inner">
-        <p>© {year} {site.title}</p>
+        <div class="site-footer__meta">
+          {theme.basic.footer_text && <p>{theme.basic.footer_text}</p>}
+          {theme.basic.icp && (
+            <p class="site-footer__icp">
+              <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
+                {theme.basic.icp}
+              </a>
+            </p>
+          )}
+        </div>
         <div class="site-footer__links">
           <a href="/rss.xml">RSS</a>
           <a href="/about">关于</a>
           <a href="/sitemap-index.xml">站点地图</a>
+          {theme.basic.social_github && (
+            <a
+              class="site-footer__social"
+              href={theme.basic.social_github}
+              target="_blank"
+              rel="noopener noreferrer me"
+              aria-label="GitHub"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9.5 20.5c-4.5 1.4-4.5-2.3-6.3-2.8m12.6 5.6v-3.6c0-1 .1-1.4-.5-2 2.8-.3 5.7-1.4 5.7-6.4 0-1.4-.5-2.5-1.3-3.4.1-.3.6-1.6-.1-3.3 0 0-1.1-.3-3.6 1.3a12.4 12.4 0 0 0-6.5 0C7.9 3.3 6.8 3.6 6.8 3.6c-.7 1.7-.2 3-.1 3.3-.8.9-1.3 2-1.3 3.4 0 5 2.9 6.1 5.7 6.4-.6.6-.5 1-.5 2v3.6"></path>
+              </svg>
+            </a>
+          )}
+          {theme.basic.social_x && (
+            <a
+              class="site-footer__social"
+              href={theme.basic.social_x}
+              target="_blank"
+              rel="noopener noreferrer me"
+              aria-label="X"
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.3-8.3L2.8 2h6.4l4.4 5.9L18.9 2Zm-1.1 18h1.7L8.1 3.9H6.3L17.8 20Z"></path>
+              </svg>
+            </a>
+          )}
+          {emailAddress && (
+            <a
+              class="site-footer__social"
+              href={`mailto:${emailAddress}`}
+              aria-label="邮箱"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                <path d="m3.5 6.5 8.5 6 8.5-6"></path>
+              </svg>
+            </a>
+          )}
         </div>
       </div>
     </footer>
+
+    {showPopup && (
+      <div
+        class="pop-notice"
+        data-pop-notice
+        data-pop-mode={theme.pop.pop_mode}
+        data-pop-delay={String(theme.pop.pop_delay)}
+        hidden
+      >
+        <div class="pop-notice__backdrop" data-pop-dismiss></div>
+        <div
+          class="pop-notice__dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-label={theme.pop.pop_title || '站点通知'}
+        >
+          <div class="pop-notice__panel">
+            {theme.pop.pop_title && <h2 class="pop-notice__title">{theme.pop.pop_title}</h2>}
+            {theme.pop.pop_content && (
+              <div class="pop-notice__content" set:html={theme.pop.pop_content} />
+            )}
+            <button class="button pop-notice__button" type="button" data-pop-dismiss>
+              {theme.pop.pop_button || '我知道了'}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
 
     <script is:inline>
       (function () {
@@ -222,42 +355,114 @@ const isActive = (href: string) => {
         window.addEventListener('scroll', onScroll, { passive: true });
 
         // TOC card is collapsed on phones, open when there is a sticky aside.
-        var toc = document.querySelector('.toc-card');
+        var tocs = document.querySelectorAll('.toc-card');
         var wideQuery = window.matchMedia('(min-width: 1024px)');
         function syncToc() {
-          if (toc) toc.open = wideQuery.matches;
+          for (var i = 0; i < tocs.length; i += 1) tocs[i].open = wideQuery.matches;
         }
         syncToc();
         if (wideQuery.addEventListener) wideQuery.addEventListener('change', syncToc);
 
         // Theme toggle — dark navy is the default identity, light is opt-in.
         var button = document.getElementById('theme-toggle');
-        if (!button) return;
+        if (button) {
+          var currentTheme = function () {
+            return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+          };
 
-        function currentTheme() {
-          return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
-        }
+          var label = function () {
+            button.setAttribute(
+              'aria-label',
+              currentTheme() === 'dark' ? '切换到浅色模式' : '切换到深色模式',
+            );
+          };
 
-        function label() {
-          button.setAttribute(
-            'aria-label',
-            currentTheme() === 'dark' ? '切换到浅色模式' : '切换到深色模式',
-          );
-        }
+          button.addEventListener('click', function () {
+            var next = currentTheme() === 'dark' ? 'light' : 'dark';
+            document.documentElement.dataset.theme = next;
+            try {
+              localStorage.setItem('theme', next);
+            } catch (error) {
+              /* ignore */
+            }
+            label();
+          });
 
-        button.addEventListener('click', function () {
-          var next = currentTheme() === 'dark' ? 'light' : 'dark';
-          document.documentElement.dataset.theme = next;
-          try {
-            localStorage.setItem('theme', next);
-          } catch (error) {
-            /* ignore */
-          }
           label();
-        });
+        }
 
-        label();
+        // Popup notice: once (localStorage) / session / always, with delay.
+        var popup = document.querySelector('[data-pop-notice]');
+        if (popup) {
+          var mode = popup.getAttribute('data-pop-mode') || 'once';
+          var delay = parseFloat(popup.getAttribute('data-pop-delay') || '1');
+          var popKey = 'gascity:pop-notice';
+          var storage = null;
+          try {
+            storage = mode === 'session' ? window.sessionStorage : window.localStorage;
+          } catch (error) {
+            storage = null;
+          }
+
+          if (mode !== 'always' && storage) {
+            try {
+              if (storage.getItem(popKey) === '1') {
+                popup = null;
+              }
+            } catch (error) {
+              /* treat as unseen */
+            }
+          }
+
+          if (popup) {
+            var lastFocus = null;
+
+            var closePopup = function () {
+              popup.hidden = true;
+              popup.classList.remove('is-open');
+              document.body.classList.remove('pop-open');
+              if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+            };
+
+            setTimeout(function () {
+              lastFocus = document.activeElement;
+              popup.hidden = false;
+              popup.classList.add('is-open');
+              document.body.classList.add('pop-open');
+              if (mode !== 'always' && storage) {
+                try {
+                  storage.setItem(popKey, '1');
+                } catch (error) {
+                  /* ignore */
+                }
+              }
+              var focusTarget = popup.querySelector('[data-pop-dismiss].button');
+              if (focusTarget) focusTarget.focus();
+            }, Math.max(0, isNaN(delay) ? 0 : delay) * 1000);
+
+            popup.addEventListener('click', function (event) {
+              if (event.target.closest('[data-pop-dismiss]')) closePopup();
+            });
+            document.addEventListener('keydown', function (event) {
+              if (event.key === 'Escape' && !popup.hidden) closePopup();
+            });
+          }
+        }
       })();
     </script>
+
+    {offscreenTitle && (
+      <script
+        is:inline
+        set:html={`(function(){var h=${JSON.stringify(theme.basic.document_hidden_title)},v=${JSON.stringify(theme.basic.document_visible_title)},base=document.title;if(!h&&!v)return;document.addEventListener('visibilitychange',function(){document.title=document.hidden?(h||base):(v||base);});})();`}
+      />
+    )}
+
+    {theme.custom.external_js && (
+      <script is:inline src={theme.custom.external_js}></script>
+    )}
+    {theme.custom.inline_js && (
+      <script is:inline set:html={theme.custom.inline_js}></script>
+    )}
   </body>
 </html>
