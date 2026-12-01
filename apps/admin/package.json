@@ -12,6 +12,7 @@
     "build": "node --import remix/node-tsx scripts/build.ts",
     "start": "node --import remix/node-tsx server.ts",
     "seed": "node --import remix/node-tsx scripts/seed.ts",
+    "check:editor": "node --import remix/node-tsx scripts/check-editor.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -20,13 +21,16 @@
     "marked": "^18.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "remix": "^3.3.0"
+    "remix": "^3.3.0",
+    "turndown": "^7.2.5",
+    "turndown-plugin-gfm": "^1.0.2"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^25.9.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/turndown": "^5.0.6",
     "esbuild": "^0.28.2",
     "typescript": "^5.9.3"
   }

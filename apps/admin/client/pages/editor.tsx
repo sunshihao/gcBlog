@@ -3,13 +3,9 @@ import { formatDate } from '@gascity/shared'
 import { useEffect, useRef, useState } from 'react'
 
 import { api, errorMessage, uploadMedia } from '../api.ts'
-import {
-  ConfirmButton,
-  ErrorBox,
-  MarkdownPreview,
-  Spinner,
-  Toast,
-} from '../components.tsx'
+import { ConfirmButton, ErrorBox, Spinner, Toast } from '../components.tsx'
+import { RichTextEditor } from '../editor/RichTextEditor.tsx'
+import type { RichTextEditorHandle } from '../editor/RichTextEditor.tsx'
 import { Link, navigate } from '../router.tsx'
 
 interface Draft {
@@ -69,6 +65,7 @@ export function EditorPage({ id }: { id: string | null }) {
   const [notice, setNotice] = useState('')
 
   const saveRef = useRef<() => void>(() => {})
+  const editorRef = useRef<RichTextEditorHandle>(null)
 
   useEffect(() => {
     if (!id) {
@@ -105,11 +102,15 @@ export function EditorPage({ id }: { id: string | null }) {
 
   async function save() {
     if (saving) return
+
+    // 富文本模式下先序列化当前 DOM，保证保存的是屏幕上看到的内容。
+    const contentMd = editorRef.current?.getMarkdown() ?? draft.content_md
+
     if (!draft.title.trim()) {
       setError('标题不能为空')
       return
     }
-    if (!draft.content_md.trim()) {
+    if (!contentMd.trim()) {
       setError('正文不能为空')
       return
     }
@@ -122,7 +123,7 @@ export function EditorPage({ id }: { id: string | null }) {
       title: draft.title,
       slug: draft.slug.trim() || undefined,
       excerpt: draft.excerpt.trim() || null,
-      content_md: draft.content_md,
+      content_md: contentMd,
       cover_url: draft.cover_url || null,
       status: draft.status,
       featured: draft.featured,
@@ -252,22 +253,14 @@ export function EditorPage({ id }: { id: string | null }) {
             </label>
           </div>
 
-          <div className="editor-columns">
-            <label className="field field-content">
-              <span>正文（Markdown）</span>
-              <textarea
-                value={draft.content_md}
-                onChange={(event) => update('content_md', event.target.value)}
-                spellCheck={false}
-                placeholder={'## 小标题\n\n开始写正文…'}
-              />
-            </label>
-            <div className="field field-preview">
-              <span>实时预览</span>
-              <div className="preview-pane">
-                <MarkdownPreview markdown={draft.content_md} />
-              </div>
-            </div>
+          <div className="field field-content">
+            <span>正文（富文本 · 保存为 Markdown）</span>
+            <RichTextEditor
+              ref={editorRef}
+              markdown={draft.content_md}
+              onChange={(value) => update('content_md', value)}
+              onUploadImage={async (file) => (await uploadMedia(file)).url}
+            />
           </div>
         </div>
 
