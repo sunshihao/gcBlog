@@ -1,0 +1,74 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import FeaturedCard from '../components/FeaturedCard.astro';
+import PostItem from '../components/PostItem.astro';
+import Pagination from '../components/Pagination.astro';
+import { PAGE_SIZE, fetchAllSummaries, fetchPostPage, fetchTags } from '../lib/api';
+import { site, siteUrl } from '../lib/site';
+
+const [firstPage, allPosts, tags] = await Promise.all([
+  fetchPostPage(1, PAGE_SIZE),
+  fetchAllSummaries(),
+  fetchTags(),
+]);
+
+const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
+const featured = allPosts.filter((post) => Boolean(post.featured)).slice(0, 3);
+const totalPages = Math.max(1, Math.ceil(firstPage.total / firstPage.limit));
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Blog',
+  name: site.title,
+  description: site.description,
+  url: siteUrl('/'),
+};
+---
+
+<BaseLayout jsonLd={jsonLd}>
+  <section class="hero">
+    <p class="hero__eyebrow">Blog</p>
+    <h1 class="hero__title">{site.title}</h1>
+    <p class="hero__description">{site.description}</p>
+  </section>
+
+  {featured.length > 0 && (
+    <section class="featured-section" aria-labelledby="featured-heading">
+      <div class="section-heading">
+        <h2 id="featured-heading">精选</h2>
+      </div>
+      <div class="featured-grid">
+        {featured.map((post) => <FeaturedCard post={post} />)}
+      </div>
+    </section>
+  )}
+
+  <section aria-labelledby="latest-heading">
+    <div class="section-heading">
+      <h2 id="latest-heading">最新文章</h2>
+      {totalPages > 1 && <a class="section-link" href="/page/2">浏览全部 →</a>}
+    </div>
+
+    {firstPage.items.length > 0 ? (
+      <ul class="post-list">
+        {firstPage.items.map((post) => <PostItem post={post} tagNames={tagNames} />)}
+      </ul>
+    ) : (
+      <p class="empty-state">还没有文章，去管理端发布第一篇吧。</p>
+    )}
+
+    <Pagination current={1} total={totalPages} />
+  </section>
+
+  {tags.length > 0 && (
+    <section class="tag-cloud" aria-labelledby="tags-heading">
+      <h2 class="tag-cloud__label" id="tags-heading">标签</h2>
+      {tags.map((tag) => (
+        <a class="tag-pill" href={`/tags/${tag.slug}`}>
+          {tag.name}
+          <span class="tag-pill__count">{tag.count}</span>
+        </a>
+      ))}
+    </section>
+  )}
+</BaseLayout>

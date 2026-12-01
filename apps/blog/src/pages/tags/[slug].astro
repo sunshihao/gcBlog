@@ -1,0 +1,53 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PostItem from '../../components/PostItem.astro';
+import { fetchAllSummaries, fetchTags } from '../../lib/api';
+import type { PostSummary, Tag } from '../../lib/types';
+
+interface Props {
+  tag: Tag;
+  posts: PostSummary[];
+  tagNames: Record<string, string>;
+}
+
+export async function getStaticPaths() {
+  const [tags, summaries] = await Promise.all([fetchTags(), fetchAllSummaries()]);
+  const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
+
+  return tags
+    .filter((tag) => tag.slug)
+    .map((tag) => ({
+      params: { slug: tag.slug },
+      props: {
+        tag,
+        posts: summaries.filter((post) => post.tags.includes(tag.slug)),
+        tagNames,
+      },
+    }));
+}
+
+const { tag, posts, tagNames } = Astro.props;
+---
+
+<BaseLayout
+  title={`标签：${tag.name}`}
+  description={`${tag.name} 标签下的全部文章（${tag.count} 篇）`}
+  canonicalPath={`/tags/${tag.slug}`}
+>
+  <header class="tag-header">
+    <h1 class="page-title">#{tag.name}</h1>
+    <span class="tag-header__count">{tag.count} 篇文章</span>
+  </header>
+
+  {posts.length > 0 ? (
+    <ul class="post-list">
+      {posts.map((post) => <PostItem post={post} tagNames={tagNames} />)}
+    </ul>
+  ) : (
+    <p class="empty-state">这个标签下还没有文章。</p>
+  )}
+
+  <p class="back-link">
+    <a href="/">← 返回首页</a>
+  </p>
+</BaseLayout>

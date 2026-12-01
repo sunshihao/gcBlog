@@ -1,0 +1,40 @@
+---
+import type { PostSummary } from '../lib/types';
+import { formatDate, readingLabel } from '../lib/format';
+import { mediaUrl } from '../lib/site';
+
+interface Props {
+  post: PostSummary;
+  tagNames?: Record<string, string>;
+}
+
+const { post, tagNames = {} } = Astro.props;
+const cover = mediaUrl(post.cover_url);
+const href = `/posts/${post.slug}`;
+---
+
+<li class="post-list__item">
+  <article class="post-item" class:list={{ 'has-cover': Boolean(cover) }}>
+    <div>
+      <h3 class="post-item__title"><a href={href}>{post.title}</a></h3>
+      {post.excerpt && <p class="post-item__excerpt">{post.excerpt}</p>}
+      <p class="post-meta">
+        <time datetime={post.published_at ?? undefined}>{formatDate(post.published_at)}</time>
+        <span class="post-meta__dot" aria-hidden="true">·</span>
+        <span>{readingLabel(post.reading_minutes)}</span>
+      </p>
+      {post.tags.length > 0 && (
+        <div class="tag-row">
+          {post.tags.map((tag) => (
+            <a class="tag-pill" href={`/tags/${tag}`}>{tagNames[tag] ?? tag}</a>
+          ))}
+        </div>
+      )}
+    </div>
+    {cover && (
+      <a class="post-item__thumb" href={href} tabindex="-1" aria-hidden="true">
+        <img src={cover} alt="" loading="lazy" decoding="async" />
+      </a>
+    )}
+  </article>
+</li>

@@ -1,0 +1,116 @@
+---
+import { publicApiBase } from '../lib/site';
+
+interface Props {
+  slug: string;
+  likes: number;
+  views: number;
+}
+
+const { slug, likes, views } = Astro.props;
+const apiBase = publicApiBase;
+const numberFormat = new Intl.NumberFormat('zh-CN');
+---
+
+<section
+  class="post-actions"
+  data-post-actions
+  data-post-slug={slug}
+  data-api-base={apiBase}
+  aria-label="文章互动"
+>
+  <button class="like-button" type="button" data-like aria-pressed="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 20.3 4.9 13.2a4.6 4.6 0 0 1 0-6.5 4.6 4.6 0 0 1 6.5 0l.6.6.6-.6a4.6 4.6 0 0 1 6.5 0 4.6 4.6 0 0 1 0 6.5Z"></path>
+    </svg>
+    <span data-like-label>喜欢</span>
+    <span data-like-count>{numberFormat.format(likes)}</span>
+  </button>
+  <p class="post-actions__views"><span data-view-count>{numberFormat.format(views)}</span> 次浏览</p>
+  <p class="post-actions__message" data-like-message role="status" aria-live="polite"></p>
+</section>
+
+<script>
+  (() => {
+  const root = document.querySelector<HTMLElement>('[data-post-actions]');
+
+  if (root) {
+    const slug = root.dataset.postSlug ?? '';
+    const base = root.dataset.apiBase ?? '';
+    const button = root.querySelector<HTMLButtonElement>('[data-like]');
+    const label = root.querySelector<HTMLElement>('[data-like-label]');
+    const countEl = root.querySelector<HTMLElement>('[data-like-count]');
+    const message = root.querySelector<HTMLElement>('[data-like-message]');
+    const formatter = new Intl.NumberFormat('zh-CN');
+    const encodedSlug = encodeURIComponent(slug);
+    const storageKey = `gascity:liked:${slug}`;
+
+    let liked = false;
+    try {
+      liked = localStorage.getItem(storageKey) === '1';
+    } catch {
+      /* storage may be unavailable */
+    }
+
+    function setLiked(value: boolean, count?: number): void {
+      liked = value;
+      if (button) {
+        button.setAttribute('aria-pressed', String(value));
+        button.disabled = value;
+      }
+      if (label) label.textContent = value ? '已喜欢' : '喜欢';
+      if (count !== undefined && countEl) countEl.textContent = formatter.format(count);
+    }
+
+    setLiked(liked);
+
+    button?.addEventListener('click', async () => {
+      if (liked) return;
+      button.disabled = true;
+      try {
+        const response = await fetch(`${base}/api/posts/${encodedSlug}/reactions`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ kind: 'like' }),
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = (await response.json()) as { likes?: number; reacted?: boolean };
+        setLiked(true, typeof data.likes === 'number' ? data.likes : undefined);
+        try {
+          localStorage.setItem(storageKey, '1');
+        } catch {
+          /* ignore */
+        }
+        if (message) message.textContent = '感谢你的喜欢！';
+      } catch {
+        if (button) button.disabled = false;
+        if (message) message.textContent = '点赞失败，请稍后再试。';
+      }
+    });
+
+    // Record one view per browser session; failures stay silent.
+    const viewKey = `gascity:viewed:${slug}`;
+    let viewed = false;
+    try {
+      viewed = sessionStorage.getItem(viewKey) === '1';
+    } catch {
+      /* ignore */
+    }
+    if (!viewed) {
+      fetch(`${base}/api/posts/${encodedSlug}/views`, { method: 'POST' })
+        .then((response) => {
+          if (response.ok) {
+            try {
+              sessionStorage.setItem(viewKey, '1');
+            } catch {
+              /* ignore */
+            }
+          }
+        })
+        .catch(() => {
+          /* views are best-effort */
+        });
+    }
+  }
+  })();
+</script>

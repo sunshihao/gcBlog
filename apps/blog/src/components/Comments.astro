@@ -1,0 +1,168 @@
+---
+import { publicApiBase } from '../lib/site';
+
+interface Props {
+  slug: string;
+}
+
+const { slug } = Astro.props;
+const apiBase = publicApiBase;
+---
+
+<section class="comments" data-comments data-post-slug={slug} data-api-base={apiBase} aria-labelledby="comments-heading">
+  <h2 id="comments-heading">评论</h2>
+
+  <div data-comments-list class="comments__list">
+    <noscript><p class="comments__empty">评论功能需要启用 JavaScript。</p></noscript>
+  </div>
+
+  <form class="comment-form" data-comment-form hidden>
+    <h3>发表评论</h3>
+    <div class="comment-form__row">
+      <label>
+        昵称
+        <input name="author" type="text" required maxlength="80" autocomplete="nickname" />
+      </label>
+      <label>
+        邮箱（可选，不会公开）
+        <input name="email" type="email" maxlength="200" autocomplete="email" />
+      </label>
+    </div>
+    <label>
+      内容
+      <textarea name="body" required maxlength="4000" rows="5"></textarea>
+    </label>
+    <div class="comment-form__footer">
+      <button class="button" type="submit">提交评论</button>
+      <p class="comment-form__hint">评论需审核后才会显示。</p>
+    </div>
+    <p class="comments__status" data-comment-status role="status" aria-live="polite"></p>
+  </form>
+</section>
+
+<script>
+  (() => {
+  const root = document.querySelector<HTMLElement>('[data-comments]');
+
+  if (root) {
+    const slug = root.dataset.postSlug ?? '';
+    const base = root.dataset.apiBase ?? '';
+    const encodedSlug = encodeURIComponent(slug);
+    const list = root.querySelector<HTMLElement>('[data-comments-list]');
+    const form = root.querySelector<HTMLFormElement>('[data-comment-form]');
+    const status = root.querySelector<HTMLElement>('[data-comment-status]');
+    const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+
+    function setStatus(text: string): void {
+      if (status) status.textContent = text;
+    }
+
+    function renderComments(comments: Array<{ id: number; author: string; body: string; created_at: string }>): void {
+      if (!list) return;
+      list.replaceChildren();
+      if (comments.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'comments__empty';
+        empty.textContent = '还没有评论，来抢沙发吧。';
+        list.append(empty);
+        return;
+      }
+      for (const comment of comments) {
+        const item = document.createElement('article');
+        item.className = 'comment';
+
+        const meta = document.createElement('p');
+        meta.className = 'comment__meta';
+
+        const author = document.createElement('span');
+        author.className = 'comment__author';
+        author.textContent = comment.author;
+
+        const time = document.createElement('time');
+        time.dateTime = comment.created_at;
+        const parsed = new Date(comment.created_at);
+        time.textContent = Number.isNaN(parsed.getTime())
+          ? comment.created_at
+          : dateFormatter.format(parsed);
+
+        const body = document.createElement('p');
+        body.className = 'comment__body';
+        body.textContent = comment.body;
+
+        meta.append(author, time);
+        item.append(meta, body);
+        list.append(item);
+      }
+    }
+
+    async function loadComments(): Promise<void> {
+      if (!list) return;
+      try {
+        const response = await fetch(`${base}/api/posts/${encodedSlug}/comments`, {
+          headers: { accept: 'application/json' },
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const comments = (await response.json()) as Array<{
+          id: number;
+          author: string;
+          body: string;
+          created_at: string;
+        }>;
+        renderComments(Array.isArray(comments) ? comments : []);
+      } catch {
+        list.replaceChildren();
+        const error = document.createElement('p');
+        error.className = 'comments__empty';
+        error.textContent = '评论加载失败，请稍后再试。';
+        list.append(error);
+      }
+    }
+
+    if (form) {
+      form.hidden = false;
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const data = new FormData(form);
+        const author = String(data.get('author') ?? '').trim();
+        const email = String(data.get('email') ?? '').trim();
+        const body = String(data.get('body') ?? '').trim();
+        if (!author || !body) {
+          setStatus('请填写昵称和评论内容。');
+          return;
+        }
+
+        const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+        if (submit) submit.disabled = true;
+        setStatus('正在提交…');
+        try {
+          const response = await fetch(`${base}/api/posts/${encodedSlug}/comments`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ author, email: email || undefined, body }),
+          });
+          if (response.status === 201) {
+            form.reset();
+            setStatus('评论已提交，审核通过后会显示。');
+          } else if (response.status === 429) {
+            setStatus('评论太频繁，请稍后再试。');
+          } else if (response.status === 400) {
+            setStatus('提交内容未通过校验，请检查后重试。');
+          } else {
+            setStatus('提交失败，请稍后再试。');
+          }
+        } catch {
+          setStatus('提交失败，请检查网络后重试。');
+        } finally {
+          if (submit) submit.disabled = false;
+        }
+      });
+    }
+
+    void loadComments();
+  }
+  })();
+</script>

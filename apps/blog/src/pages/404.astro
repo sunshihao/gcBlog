@@ -1,0 +1,15 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout title="页面未找到" noindex canonicalPath="/404">
+  <div class="not-found">
+    <p class="not-found__code">404</p>
+    <h1>这一页不见了</h1>
+    <p>你访问的地址不存在，或者文章已经被移动。试试回到首页，或者搜索一下？</p>
+    <div class="not-found__links">
+      <a class="button" href="/">返回首页</a>
+      <a class="button" href="/search">搜索文章</a>
+    </div>
+  </div>
+</BaseLayout>

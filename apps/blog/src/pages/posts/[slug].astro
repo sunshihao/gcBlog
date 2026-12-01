@@ -1,0 +1,162 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Comments from '../../components/Comments.astro';
+import PostInteractions from '../../components/PostInteractions.astro';
+import PostItem from '../../components/PostItem.astro';
+import { fetchAllSummaries, fetchPost, fetchTags, relatedPosts } from '../../lib/api';
+import { estimateReadingMinutes, renderMarkdown } from '../../lib/markdown';
+import { formatDate, readingLabel } from '../../lib/format';
+import { mediaUrl, site, siteUrl } from '../../lib/site';
+import type { Post, PostSummary } from '../../lib/types';
+
+interface Props {
+  post: Post;
+  prev: PostSummary | null;
+  next: PostSummary | null;
+  related: PostSummary[];
+}
+
+export async function getStaticPaths() {
+  const summaries = await fetchAllSummaries();
+  const posts = await Promise.all(summaries.map((summary) => fetchPost(summary.slug)));
+  const ordered = posts
+    .filter((post) => post.status !== 'draft')
+    .sort((a, b) => Date.parse(b.published_at ?? '') - Date.parse(a.published_at ?? ''));
+
+  return ordered.map((post, index) => ({
+    params: { slug: post.slug },
+    props: {
+      post,
+      prev: ordered[index + 1] ?? null,
+      next: ordered[index - 1] ?? null,
+      related: relatedPosts(post, ordered, 3),
+    },
+  }));
+}
+
+const { post, prev, next, related } = Astro.props;
+const { html, headings } = renderMarkdown(post.content_md ?? '');
+const readingMinutes =
+  post.reading_minutes && post.reading_minutes > 0
+    ? post.reading_minutes
+    : estimateReadingMinutes(post.content_md ?? '');
+const cover = mediaUrl(post.cover_url);
+const showToc = headings.length >= 3;
+const tags = await fetchTags();
+const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
+const canonicalPath = `/posts/${post.slug}`;
+const authorName = post.author || site.author;
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BlogPosting',
+  headline: post.title,
+  description: post.excerpt || site.description,
+  datePublished: post.published_at ?? undefined,
+  dateModified: post.updated_at ?? post.published_at ?? undefined,
+  author: { '@type': 'Person', name: authorName },
+  image: cover ?? undefined,
+  mainEntityOfPage: siteUrl(canonicalPath),
+  keywords: (post.tags ?? []).join(', ') || undefined,
+  publisher: { '@type': 'Organization', name: site.title },
+};
+---
+
+<BaseLayout
+  title={post.title}
+  description={post.excerpt || site.description}
+  ogType="article"
+  image={post.cover_url}
+  publishedAt={post.published_at}
+  updatedAt={post.updated_at}
+  author={authorName}
+  tags={post.tags.map((tag) => tagNames[tag] ?? tag)}
+  canonicalPath={canonicalPath}
+  jsonLd={jsonLd}
+>
+  <article class="post">
+    <header class="post-header">
+      <h1 class="post-header__title">{post.title}</h1>
+      {post.excerpt && <p class="post-header__excerpt">{post.excerpt}</p>}
+      <p class="post-meta">
+        <span>{authorName}</span>
+        {post.published_at && (
+          <>
+            <span class="post-meta__dot" aria-hidden="true">·</span>
+            <time datetime={post.published_at}>{formatDate(post.published_at)}</time>
+          </>
+        )}
+        <span class="post-meta__dot" aria-hidden="true">·</span>
+        <span>{readingLabel(readingMinutes)}</span>
+      </p>
+      {post.tags.length > 0 && (
+        <div class="tag-row">
+          {post.tags.map((tag) => (
+            <a class="tag-pill" href={`/tags/${tag}`}>{tagNames[tag] ?? tag}</a>
+          ))}
+        </div>
+      )}
+    </header>
+
+    {cover && (
+      <div class="post-cover">
+        <img src={cover} alt="" decoding="async" />
+      </div>
+    )}
+
+    <div class:list={['post-layout', { 'has-toc': showToc }]}>
+      {showToc && (
+        <aside class="toc" aria-labelledby="toc-heading">
+          <p class="toc__title" id="toc-heading">目录</p>
+          <nav aria-label="文章目录">
+            <ol class="toc__list">
+              {headings.map((heading) => (
+                <li class:list={['toc__item', { 'toc__item--3': heading.level === 3 }]}>
+                  <a href={`#${heading.id}`}>{heading.text}</a>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        </aside>
+      )}
+
+      <div class="post-layout__main">
+        <div class="prose" set:html={html} />
+
+        <PostInteractions slug={post.slug} likes={post.likes ?? 0} views={post.views ?? 0} />
+
+        {(prev || next) && (
+          <nav class="post-nav" aria-label="上一篇和下一篇">
+            {prev ? (
+              <a class="post-nav__link" href={`/posts/${prev.slug}`} rel="prev">
+                <span class="post-nav__label">上一篇</span>
+                <span class="post-nav__title">{prev.title}</span>
+              </a>
+            ) : (
+              <span />
+            )}
+            {next ? (
+              <a class="post-nav__link post-nav__link--next" href={`/posts/${next.slug}`} rel="next">
+                <span class="post-nav__label">下一篇</span>
+                <span class="post-nav__title">{next.title}</span>
+              </a>
+            ) : (
+              <span />
+            )}
+          </nav>
+        )}
+
+        <Comments slug={post.slug} />
+      </div>
+    </div>
+
+    {related.length > 0 && (
+      <section class="related-posts" aria-labelledby="related-heading">
+        <h2 id="related-heading">相关文章</h2>
+        <ul class="post-list">
+          {related.map((item) => <PostItem post={item} tagNames={tagNames} />)}
+        </ul>
+      </section>
+    )}
+  </article>
+</BaseLayout>

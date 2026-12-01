@@ -1,0 +1,59 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PostItem from '../../components/PostItem.astro';
+import Pagination from '../../components/Pagination.astro';
+import { PAGE_SIZE, fetchPostPage, fetchTags } from '../../lib/api';
+import type { PostSummary } from '../../lib/types';
+
+interface Props {
+  posts: PostSummary[];
+  page: number;
+  totalPages: number;
+}
+
+export async function getStaticPaths() {
+  const first = await fetchPostPage(1, PAGE_SIZE);
+  const totalPages = Math.max(1, Math.ceil(first.total / first.limit));
+
+  // Page 1 mirrors the home feed; building it keeps the `/page/[n]` route
+  // available even when a small blog has a single page of posts.
+  const paths = [
+    {
+      params: { page: '1' },
+      props: { posts: first.items, page: 1, totalPages },
+    },
+  ];
+  for (let page = 2; page <= totalPages; page += 1) {
+    const data = await fetchPostPage(page, first.limit);
+    paths.push({
+      params: { page: String(page) },
+      props: { posts: data.items, page, totalPages },
+    });
+  }
+  return paths;
+}
+
+const { posts, page, totalPages } = Astro.props;
+const tags = await fetchTags();
+const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
+---
+
+<BaseLayout
+  title={page === 1 ? '全部文章' : `第 ${page} 页`}
+  canonicalPath={page === 1 ? '/' : `/page/${page}`}
+>
+  <div class="section-heading">
+    <h1 class="page-title page-title--compact">全部文章</h1>
+    <span class="tag-header__count">第 {page} / {totalPages} 页</span>
+  </div>
+
+  {posts.length > 0 ? (
+    <ul class="post-list">
+      {posts.map((post) => <PostItem post={post} tagNames={tagNames} />)}
+    </ul>
+  ) : (
+    <p class="empty-state">这一页还没有文章。</p>
+  )}
+
+  <Pagination current={page} total={totalPages} />
+</BaseLayout>

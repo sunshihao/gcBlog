@@ -1,0 +1,196 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { fetchAllSummaries } from '../lib/api';
+import { formatDate } from '../lib/format';
+
+const posts = await fetchAllSummaries();
+---
+
+<BaseLayout
+  title="搜索"
+  description="搜索站内文章"
+  canonicalPath="/search"
+  noindex
+>
+  <div class="search-page__header">
+    <h1>搜索</h1>
+    <p>在标题、摘要、标签与正文中查找关键词。</p>
+  </div>
+
+  <form class="search-form" role="search" data-search-form>
+    <label>
+      <span class="visually-hidden">搜索文章</span>
+      <input
+        type="search"
+        name="q"
+        placeholder="输入关键词…"
+        autocomplete="off"
+        data-search-input
+      />
+    </label>
+  </form>
+
+  <p class="search-status" data-search-status role="status" aria-live="polite">
+    输入关键词开始搜索。
+  </p>
+
+  <ol class="search-results" data-search-results></ol>
+
+  <noscript>
+    <div class="search-fallback">
+      <p class="search-status">站内搜索需要启用 JavaScript。以下是全部文章：</p>
+      {posts.length > 0 ? (
+        <ul class="post-list">
+          {posts.map((post) => (
+            <li class="post-list__item">
+              <article class="post-item">
+                <div>
+                  <h2 class="post-item__title">
+                    <a href={`/posts/${post.slug}`}>{post.title}</a>
+                  </h2>
+                  <p class="post-meta">
+                    <time datetime={post.published_at ?? undefined}>{formatDate(post.published_at)}</time>
+                  </p>
+                </div>
+              </article>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p class="empty-state">还没有文章。</p>
+      )}
+    </div>
+  </noscript>
+
+  <script>
+  (() => {
+    interface SearchEntry {
+      title: string;
+      url: string;
+      excerpt: string;
+      tags: string[];
+      text: string;
+    }
+
+    const form = document.querySelector<HTMLFormElement>('[data-search-form]');
+    const input = document.querySelector<HTMLInputElement>('[data-search-input]');
+    const results = document.querySelector<HTMLOListElement>('[data-search-results]');
+    const status = document.querySelector<HTMLElement>('[data-search-status]');
+
+    if (form && input && results) {
+      let entriesPromise: Promise<SearchEntry[]> | null = null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+
+      function loadIndex(): Promise<SearchEntry[]> {
+        entriesPromise ??= fetch(`${import.meta.env.BASE_URL}search-index.json`, {
+          headers: { accept: 'application/json' },
+        }).then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.json() as Promise<SearchEntry[]>;
+        });
+        return entriesPromise;
+      }
+
+      function render(entries: SearchEntry[]): void {
+        results.replaceChildren();
+        for (const entry of entries) {
+          const item = document.createElement('li');
+          item.className = 'search-result';
+
+          const heading = document.createElement('h2');
+          heading.className = 'search-result__title';
+          const link = document.createElement('a');
+          link.href = entry.url;
+          link.textContent = entry.title;
+          heading.append(link);
+          item.append(heading);
+
+          if (entry.excerpt) {
+            const excerpt = document.createElement('p');
+            excerpt.className = 'search-result__excerpt';
+            excerpt.textContent = entry.excerpt;
+            item.append(excerpt);
+          }
+
+          results.append(item);
+        }
+      }
+
+      async function search(query: string, updateUrl = true): Promise<void> {
+        const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+        if (terms.length === 0) {
+          results.replaceChildren();
+          if (status) status.textContent = '输入关键词开始搜索。';
+          if (updateUrl) history.replaceState(null, '', location.pathname);
+          return;
+        }
+
+        if (status) status.textContent = '正在搜索…';
+        try {
+          const entries = await loadIndex();
+          const matches: Array<{ entry: SearchEntry; score: number }> = [];
+
+          for (const entry of entries) {
+            const title = entry.title.toLowerCase();
+            const tags = entry.tags.join(' ').toLowerCase();
+            const excerpt = entry.excerpt.toLowerCase();
+            const text = entry.text.toLowerCase();
+            let score = 0;
+            let matchedAll = true;
+
+            for (const term of terms) {
+              let hit = 0;
+              if (title.includes(term)) hit += 6;
+              if (tags.includes(term)) hit += 3;
+              if (excerpt.includes(term)) hit += 2;
+              if (text.includes(term)) hit += 1;
+              if (hit === 0) {
+                matchedAll = false;
+                break;
+              }
+              score += hit;
+            }
+
+            if (matchedAll) matches.push({ entry, score });
+          }
+
+          matches.sort((a, b) => b.score - a.score);
+          const top = matches.slice(0, 20);
+          render(top.map((match) => match.entry));
+          if (status) {
+            status.textContent =
+              top.length > 0
+                ? `找到 ${top.length} 篇相关文章`
+                : '没有找到匹配的文章，换个关键词试试。';
+          }
+          if (updateUrl) {
+            history.replaceState(null, '', `${location.pathname}?q=${encodeURIComponent(query)}`);
+          }
+        } catch {
+          results.replaceChildren();
+          if (status) status.textContent = '搜索索引加载失败，请刷新页面重试。';
+        }
+      }
+
+      const initialQuery = new URLSearchParams(location.search).get('q');
+      if (initialQuery) {
+        input.value = initialQuery;
+        void search(initialQuery, false);
+      }
+
+      input.addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          void search(input.value.trim());
+        }, 150);
+      });
+
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        clearTimeout(timer);
+        void search(input.value.trim());
+      });
+    }
+  })();
+</script>
+</BaseLayout>
