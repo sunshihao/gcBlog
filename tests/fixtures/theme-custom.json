@@ -1,0 +1,18 @@
+{
+  "site_title": "QA Theme Title 7f3a",
+  "site_subtitle": "QA Subtitle 7f3a",
+  "index_notice": "QA Notice 7f3a",
+  "accent_color": "#7f3ac2",
+  "font_size": 18,
+  "content_width": 812,
+  "meta_views": false,
+  "show_toc": false,
+  "sidebar_widgets": ["recent", "tags", "profile"],
+  "pop_enabled": true,
+  "footer_text": "QA Footer 7f3a",
+  "inline_css": ".qa-theme-marker{color:#7f3ac2}",
+  "pop_title": "QA Pop 7f3a",
+  "pop_content": "QA Pop Body",
+  "pop_mode": "once",
+  "pop_delay": 2
+}

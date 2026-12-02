@@ -75,3 +75,95 @@ cd /tmp/qa-blog && npm install && bash scripts/qa/gate.sh
 | `tests/helpers.mjs` | HTTP + cookie 测试辅助 |
 
 环境变量：`QA_ADMIN_PORT`（默认 3000）、`QA_BLOG_PORT`（默认 4321）、`QA_SKIP_INSTALL=1`（跳过 npm install）。
+
+---
+
+# 主题配置端到端验收 — blog-ag8（SPEC §6，v1.2）
+
+- **日期**：2026-12-02（UTC）
+- **被测 commit**：`452ea65ac431acbf95c90cde31e248391d03a29b`（origin/main，含标签/分类 v1.3；主题代码自 `00d2df6` 起仅 dev 模式取数方式变化，构建路径一致）
+- **干净克隆**：`/tmp/qa-theme2`（`git clone https://github.com/sunshihao/gcBlog.git`）
+- **环境**：macOS (darwin 27.2.0)，Node **v25.9.0**，npm 11.12.1
+- **门禁**：`bash scripts/qa/theme-e2e.sh`（install → admin build → 全新 seed → API 套件 → 默认构建 → 自定义主题重建 → reset 重建 → 主题接口不可达构建 ×2 → 收尾构建）
+- **结论**：**PASS（7/7 验收项）** — 无产品缺陷；2 个 SPEC 文档一致性问题记录于第四节
+
+## 一、逐项结论（bead blog-ag8）
+
+| # | 验收项 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | `GET /api/theme` 默认值齐全（51 键，7 组） | **PASS** | 6/6 API 用例；`values` 键集合与 `/api/theme/schema` 的 51 个字段完全一致，每个值等于 schema `default`；SPEC §6.1 默认值抽查 25 项全中；公开可读、`updated_at=null` |
+| 2 | PUT 改 12 键 → 重建 → dist 断言 | **PASS** | PUT 16 值返回 `{"updated":16}`，15 行进库（`pop_mode=once` 等于默认值，按 §6「只存被改过的键」不入库）；重建后每页 `<html style>` 命中 `--accent-config:#7f3ac2` / `--reading-max:812px` / `font-size:18px`；首页命中标题/副标题/通知条/页脚/内联 CSS；侧栏按 `["recent","tags","profile"]` 顺序且不渲染其它部件；长文页无 TOC、浏览量元信息隐藏；弹窗 `data-pop-mode="once"` + 延迟 2s + 标题/正文 |
+| 3 | `pop_mode=once` 的 localStorage 行为 | **PASS（静态断言）** | 构建产物含 `gascity:pop-notice` 键、`window.localStorage`（once）与 `window.sessionStorage`（session）分支；Markup 的 `data-pop-mode`/`data-pop-delay` 正确。未做浏览器级点击验证（见 §四） |
+| 4 | reset 回到默认且 `theme_config` 清零 | **PASS** | 组重置 `basic_style` 只删 3 行、其它组保留；全量 reset 返回 `reset:8`，GET 回到 51 个默认值、`updated_at=null`，`theme_config` 0 行；重建后的 dist 回到 `#89a876` / `734px` / `17px` / 默认页脚、TOC 与浏览量恢复，全站无 fixture 标记 |
+| 5 | 未知键 / 非法类型·枚举·范围 → 400 | **PASS** | `unknown_key`、`expected_one_of:15\|16\|17\|18`、`expected_color`、`too_small`/`too_large`、`expected_boolean`、`expected_array`/`duplicate_item`/`invalid_item`、`unknown_field`、`invalid_json`、未知组 `group:"unknown"` 均 400；混合合法+非法 body 整单拒绝且不写库（原子性） |
+| 6 | 主题接口不可达时构建仍成功且回退默认值 | **PASS** | 本地 stub 代理让 `/api/theme` 分别返回 500 与直接断开连接（内容 API 正常）：两次 `npm run build -w apps/blog` 均 exit 0，日志含 `[blog] Theme API unavailable … Building with the built-in theme defaults.`，dist 断言全部使用内置默认值（§四.2 说明字面“死端口”变体） |
+| 7 | 全路由 200、内联 JS < 30KB/页 | **PASS** | 14 个 index 路由（含新增 `/categories`、`/tags` 索引）+ 404 = 15 页，逐个 HTTP 200；逐页客户端 JS（gzip，内联+本地 script）：最大 3.82KB（文章页），首页 1.98KB，404/about 1.63KB，预算 30KB |
+
+## 二、原始输出（摘要）
+
+```
+PASS  1a. admin boots and answers /api/auth/me
+PASS  1b. theme API contract suite (tests/theme.test.mjs)   → tests 6, pass 6, fail 0
+PASS  1c. admin login sets a session cookie
+PASS  1d. /theme UI shell + media-picker code + media-library data source
+PASS  2a. POST /api/theme/reset {} (HTTP 200)
+PASS  2b. BLOG_API_URL=<admin> npm run build -w apps/blog (defaults)
+PASS  2c. built site serves (scripts/qa/serve-dist.mjs)
+PASS  2d. default theme lands in dist                     → tests 6, pass 6, fail 0
+PASS  3a. PUT /api/theme with the custom fixture (HTTP 200, {"updated":16})
+PASS  3b. theme_config stores the changed keys (15 rows)
+PASS  3c. rebuild with the custom theme (exit 0)
+PASS  3d. custom theme values land in dist               → tests 7, pass 7, fail 0
+PASS  4a. reset restores GET /api/theme defaults (updated_at=null)
+PASS  4b. theme_config is emptied by reset (0 rows)
+PASS  4c. rebuild after reset (exit 0)
+PASS  4d. dist returns to built-in defaults after reset   → tests 6, pass 6, fail 0
+PASS  5.500a/b/c. build succeeds + warns + defaults while /api/theme returns 500
+PASS  5.reseta/b/c. build succeeds + warns + defaults while /api/theme is unreachable
+       [blog] Theme API unavailable at http://127.0.0.1:4511/api/theme (HTTP 500 Internal Server Error). Building with the built-in theme defaults.
+       [blog] Theme API unavailable at http://127.0.0.1:4511/api/theme (fetch failed). Building with the built-in theme defaults.
+INFO  6a. build with a dead BLOG_API_URL fails on the content API (expected: SPEC §5 needs a healthy API; theme-only fallback is covered by 5.x)
+PASS  6b. final default build (exit 0)
+
+[qa] per-page client JS (mode=default):
+  404.html: 1.63KB gzip        about/index.html: 1.63KB gzip
+  categories/*: 1.98KB gzip    tags/index.html: 1.98KB gzip
+  index.html: 1.98KB gzip      page/1/index.html: 1.98KB gzip
+  posts/*: 3.82KB gzip         search/index.html: 2.65KB gzip
+  tags/remix|sqlite: 1.98KB gzip
+dist: 360K, 22 files (15 HTML pages)
+
+THEME GATE: PASS
+```
+
+复现：
+
+```bash
+rm -rf /tmp/qa-theme2 && git clone https://github.com/sunshihao/gcBlog.git /tmp/qa-theme2
+cd /tmp/qa-theme2 && npm install --cache /tmp/qa-npm-cache
+cp -r <本仓库>/tests/theme*.mjs <本仓库>/tests/fixtures tests/ \
+  && cp <本仓库>/scripts/qa/theme-*.{sh,mjs} scripts/qa/
+bash scripts/qa/theme-e2e.sh
+```
+
+## 三、新增可重复门禁
+
+| 文件 | 作用 |
+|---|---|
+| `scripts/qa/theme-e2e.sh` | 主题端到端门禁：API 契约 → 默认/自定义/reset 三次重建 → 接口不可达×2 → 路由与 JS 预算；结果与日志写入 `$TMPDIR/gascity-theme-qa-artifacts/` |
+| `scripts/qa/theme-stub.mjs` | 零依赖代理：内容 API 原样转发，`/api/theme` 按模式返回 500 或断开连接 |
+| `tests/theme.test.mjs` | SPEC §6.2 契约：51 键/7 组、默认值、鉴权、400 分支、原子性、仅存脏键、组重置与全量 reset（6 用例） |
+| `tests/theme-build.test.mjs` | 构建产物：路由 200、逐页 JS 预算、默认/custom 两种模式的 HTML 断言（6/7 用例） |
+| `tests/fixtures/theme-custom.json` | 12 个 bead 指定键 + popup 补充键（title/content/mode/delay）的验收 fixture |
+
+环境变量：`QA_THEME_ADMIN_PORT`（默认 3311）、`QA_THEME_SITE_PORT`（默认 4411）、`QA_THEME_PROXY_PORT`（默认 4511）、`QA_SKIP_INSTALL=1`。
+
+## 四、观察与已知限制（非本 bead 失败项）
+
+1. **弹窗 localStorage 行为是静态断言**：门禁确认了 `once` 模式写出的键名、存储分支与 `data-*` 属性，但没有浏览器驱动去实际点击/刷新验证“只弹一次”。当前仓库无 headless 浏览器依赖，保持与既有 QA 口径一致。
+2. **字面“BLOG_API_URL 指向不存在端口”不可满足**：主题与内容共用同一个 admin API；`api.ts` 在内容接口不可达时按 SPEC §5 让构建失败（“never emit an empty site”）。因此第 6 项用 stub 精确模拟“仅主题接口不可达”，两种失败形态（500 / 连接断开）均 PASS；死端口构建按预期失败并记录为 INFO。
+3. **`PUT` 的 `updated` 计数含“写回默认值”的键**：fixture 16 个值全部合法，`updated:16`，但 `pop_mode` 等于默认值故 `theme_config` 只有 15 行；与 §6「只存被改过的键」一致，`updated` 语义 SPEC 未定义，不算缺陷。
+4. **`friends_intro` / `friends_avatar_default` 无消费方**：SPEC §6.1 定义了这两个 `page_config` 键，§6.4 导航提到“友链（页面不存在则隐藏）”，但 §5 路由表没有 `/friends`，博客端也无组件读取它们。已建 P3 bead 交 mayor 决定“补页面”或“删键”。
+5. **SPEC 章节号重复**：`docs/SPEC.md` 同时存在「## 6. 环境变量」与「## 6. 主题配置」，本 bead 标题里的“第6节”因此有歧义；已并入上条 P3 bead 交 mayor 订正。
+6. **管理端 UI 仅做冒烟**：`/theme` SPA 壳、`/assets/app.js` 内的主题页/MediaPicker 代码、`/api/media` 与 `/api/media/groups` 数据源均验证可用；未做浏览器级表单交互（与既有 QA 口径一致）。
+7. **管理端 bundle 未压缩**：`app.js` 4.6MB（未 minify），不影响主题契约与博客端预算；SPEC 未对管理端 JS 设预算。
