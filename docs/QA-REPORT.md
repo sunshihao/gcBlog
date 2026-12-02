@@ -167,3 +167,54 @@ bash scripts/qa/theme-e2e.sh
 5. **SPEC 章节号重复**：`docs/SPEC.md` 同时存在「## 6. 环境变量」与「## 6. 主题配置」，本 bead 标题里的“第6节”因此有歧义；已并入上条 P3 bead 交 mayor 订正。
 6. **管理端 UI 仅做冒烟**：`/theme` SPA 壳、`/assets/app.js` 内的主题页/MediaPicker 代码、`/api/media` 与 `/api/media/groups` 数据源均验证可用；未做浏览器级表单交互（与既有 QA 口径一致）。
 7. **管理端 bundle 未压缩**：`app.js` 4.6MB（未 minify），不影响主题契约与博客端预算；SPEC 未对管理端 JS 设预算。
+
+---
+
+# 媒体 API v1.1 断言更新 + 全量门禁回归 — blog-0k2
+
+- **日期**：2026-12-02（UTC）
+- **被测 commit**：`809458e9c843aa32179a4a222da4a0b247c72fc6`（main，包含 QA commit `f0782f5`；干净克隆 `/tmp/qa-0k2`）
+- **环境**：macOS (darwin 27.2.0)，Node **v25.9.0**，npm 11.12.1
+- **门禁**：`QA_ADMIN_PORT=3001 QA_BLOG_PORT=4322 bash scripts/qa/gate.sh`（install → admin build → 全新 seed → API 套件 → 博客构建 → 博客套件 → 卫生）
+- **结论**：**PASS** — API **22/22**，博客 **12/12**；无 `apps/**` 改动
+
+## 一、更新内容
+
+| 文件 | 变更 |
+|---|---|
+| `tests/api.test.mjs` | `GET /api/media` 改为断言 `{items,total,page,limit}`（默认 limit=48、page=1、`total>=1`、11 字段 `Media` 形状）；新增分组生命周期：列表含 `uncategorized` 且 **count 之和 = 媒体总数**、`POST /api/media/groups` 201 / 重复 400 `slug:taken` / 保留组 400 `reserved`、`PATCH` 改名+排序、`?group=` 过滤、`DELETE` 后组内媒体回落到 `uncategorized`、`uncategorized` 不可改/删；新增媒体 `PATCH`（caption/alt/original_name、未知组 400、空 body 400、未知 id 404）、`DELETE` 204 与重复删除 404、被文章引用 409 `in_use`（details.posts 指向引用文章）、`?force=1` 204 且磁盘文件变 404；未登录 401 列表补入 `GET /api/media`、`GET /api/media/groups`；上传 200 `{url}`、坏类型/空文件 400 原断言保留 |
+| `tests/blog.test.mjs` | 跟进主题版面（a3a6626）后的真实标记：`<html lang="zh-CN" …>`（允许属性）、`article-card`/`article-title`、`toc__list`；断言意图不变 |
+| `tests/api.test.mjs`（tags） | `GET /api/tags` 跟进 SPEC §7.2 v1.3 分页形状 `{items,total,page,limit}`，计数断言（remix=3、sqlite=1）保留 |
+| `scripts/qa/gate.sh` | 博客套件补传 `BLOG_API_URL="$ADMIN_BASE"`；此前用 `QA_ADMIN_PORT` 换端口时 `data-api-base` 断言会误报 3000 |
+
+## 二、原始输出（摘要）
+
+```
+PASS  1b. npm run build -w apps/admin (exit 0)
+PASS  1c. npm run seed -w apps/admin (fresh DB migrated + seeded)
+PASS  2a. admin boots with the README command and answers /api/auth/me
+PASS  2b. API contract suite (tests/api.test.mjs)      → tests 22, pass 22, fail 0
+PASS  3a. BLOG_API_URL=... npm run build -w apps/blog (exit 0)
+PASS  3b. built site serves (scripts/qa/serve-dist.mjs)
+PASS  3c. blog output suite (tests/blog.test.mjs)      → tests 12, pass 12, fail 0
+PASS  5. repository hygiene (no db/env/dist/secrets tracked)
+INFO  dist size: 380K
+GATE: PASS
+```
+
+覆盖的新断言（节选）：
+
+```
+✔ admin media: png upload works; list is {items,total,page,limit}; validation kept
+✔ admin media: groups list/CRUD, count invariant, uncategorized fallback
+✔ admin media: PATCH fields; DELETE 204; 409 in_use and ?force=1
+```
+
+## 三、顺带修复的门禁缺陷
+
+1. **博客套件自主题改版后一直红**：`tests/blog.test.mjs` 仍匹配旧版 `class="post"` / `post-header__title` / `class="toc"` 与 `<html lang="zh-CN">` 精确串，干净克隆上 12 用例中 2 个失败。已按当前构建产物更新（只改断言，不改产品）。
+2. **`gate.sh` 换端口误报**：博客套件进程未收到 `BLOG_API_URL`，与 `QA_ADMIN_PORT` 不同步时 `data-api-base` 断言失败；已在调用处传入 `$ADMIN_BASE`。
+
+## 四、环境说明
+
+最终推送窗口 GitHub HTTPS 连接超时（`curl https://github.com` 15s 无响应；09:47–09:55 UTC 多次重试），因此最终门禁在本地新克隆 `/tmp/qa-0k2`（commit `809458e`，无 node_modules/未提交文件）上执行；网络恢复后按契约 `git push origin main` 补推。GitLab 镜像停留在 `1de7bd6`（无主题/标签分类提交），不可作为本宗谱的推送目标。
