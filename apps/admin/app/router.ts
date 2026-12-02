@@ -16,11 +16,21 @@ import {
   deletePostAction,
   getPost,
   getPosts,
-  getTags,
   patchPost,
   postPosts,
 } from './actions/posts.ts'
 import { postReaction, postView } from './actions/reactions.ts'
+import {
+  deleteCategoryAction,
+  deleteTagAction,
+  getCategories,
+  getTags,
+  patchCategory,
+  patchTag,
+  postCategory,
+  postTag,
+  postTagMerge,
+} from './actions/taxonomy.ts'
 import { getExport, getSiteSettings, putSiteSettings } from './actions/settings.ts'
 import { getTheme, getThemeSchema, postThemeReset, putTheme } from './actions/theme.ts'
 import {
@@ -50,6 +60,7 @@ export const router = createRouter({
 router.get('/api/posts', getPosts)
 router.get('/api/posts/:slug', getPost)
 router.get('/api/tags', getTags)
+router.get('/api/categories', getCategories)
 router.get('/api/posts/:slug/comments', getPostComments)
 router.post('/api/posts/:slug/comments', postComment)
 router.post('/api/posts/:slug/reactions', postReaction)
@@ -67,6 +78,13 @@ router.get('/api/auth/me', getMe)
 router.post('/api/posts', postPosts)
 router.patch('/api/posts/:id', patchPost)
 router.delete('/api/posts/:id', deletePostAction)
+router.post('/api/tags', postTag)
+router.post('/api/tags/merge', postTagMerge)
+router.patch('/api/tags/:id', patchTag)
+router.delete('/api/tags/:id', deleteTagAction)
+router.post('/api/categories', postCategory)
+router.patch('/api/categories/:id', patchCategory)
+router.delete('/api/categories/:id', deleteCategoryAction)
 router.get('/api/comments', getAdminComments)
 router.patch('/api/comments/:id', patchComment)
 router.get('/api/media/groups', getMediaGroups)
@@ -96,6 +114,8 @@ for (const path of [
   '/login',
   '/posts/new',
   '/posts/:id/edit',
+  '/tags',
+  '/categories',
   '/comments',
   '/media',
   '/theme',

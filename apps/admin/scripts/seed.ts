@@ -5,10 +5,11 @@
  * 运行：npm run seed -w apps/admin
  * 幂等：每次会清空博客业务表后重新写入。
  */
-import { excerptFrom, readingTime } from '@gascity/shared'
+import { excerptFrom, readingTime, slugify, UNCATEGORIZED_CATEGORY } from '@gascity/shared'
 
 import { getDb, nowIso } from '../app/db.ts'
 import { ensureTag, setPostTags } from '../app/repo/posts.ts'
+import { ensureCategory } from '../app/repo/taxonomy.ts'
 
 interface SeedPost {
   slug: string
@@ -203,10 +204,10 @@ const db = getDb()
 const insertPost = db.prepare(
   `INSERT INTO posts
      (slug, title, excerpt, content_md, cover_url, status, featured, author,
-      published_at, created_at, updated_at, reading_minutes)
+      published_at, created_at, updated_at, reading_minutes, category_id)
    VALUES
      (@slug, @title, @excerpt, @content_md, NULL, @status, @featured, @author,
-      @published_at, @created_at, @updated_at, @reading_minutes)`,
+      @published_at, @created_at, @updated_at, @reading_minutes, @category_id)`,
 )
 
 const insertComment = db.prepare(
@@ -222,6 +223,7 @@ db.transaction(() => {
     DELETE FROM views;
     DELETE FROM posts;
     DELETE FROM tags;
+    DELETE FROM categories;
     DELETE FROM settings;
   `)
   try {
@@ -230,8 +232,16 @@ db.transaction(() => {
     // 没有 AUTOINCREMENT 记录时忽略
   }
 
+  // 保留分类 + 按每篇文章第一个标签建同名分类（与 0004 迁移的回填规则一致）。
+  ensureCategory(UNCATEGORIZED_CATEGORY, '未分类', 1_000_000)
+
   for (const post of posts) {
     const timestamp = post.published_at ?? nowIso()
+    const firstTag = post.tags[0]
+    const categoryId = firstTag
+      ? ensureCategory(slugify(firstTag), firstTag)
+      : ensureCategory(UNCATEGORIZED_CATEGORY, '未分类', 1_000_000)
+
     const result = insertPost.run({
       slug: post.slug,
       title: post.title,
@@ -244,6 +254,7 @@ db.transaction(() => {
       created_at: timestamp,
       updated_at: timestamp,
       reading_minutes: readingTime(post.content_md),
+      category_id: categoryId,
     })
     setPostTags(Number(result.lastInsertRowid), post.tags)
   }
@@ -272,9 +283,11 @@ db.transaction(() => {
 const counts = {
   posts: (db.prepare('SELECT COUNT(*) AS c FROM posts').get() as { c: number }).c,
   tags: (db.prepare('SELECT COUNT(*) AS c FROM tags').get() as { c: number }).c,
+  categories: (db.prepare('SELECT COUNT(*) AS c FROM categories').get() as { c: number }).c,
   comments: (db.prepare('SELECT COUNT(*) AS c FROM comments').get() as { c: number }).c,
 }
 
 console.log(
-  `[admin] seed complete: ${counts.posts} posts (3 published + 1 draft), ${counts.tags} tags, ${counts.comments} approved comments`,
+  `[admin] seed complete: ${counts.posts} posts (3 published + 1 draft), ${counts.tags} tags, ` +
+    `${counts.categories} categories, ${counts.comments} approved comments`,
 )

@@ -1,4 +1,4 @@
-import { excerptFrom, slugify } from '@gascity/shared'
+import { excerptFrom, slugify, UNCATEGORIZED_CATEGORY } from '@gascity/shared'
 
 import { isAuthenticated, requireAuth } from '../auth.ts'
 import type { RouteContext } from '../context.ts'
@@ -9,7 +9,6 @@ import {
   getPostById,
   getPostBySlug,
   listPosts,
-  listTags,
   slugExists,
   tagsForPosts,
   toPost,
@@ -18,6 +17,11 @@ import {
   type PostInput,
   type PostRow,
 } from '../repo/posts.ts'
+import {
+  categoryRefsForPosts,
+  getCategoryBySlug,
+  uncategorizedRef,
+} from '../repo/taxonomy.ts'
 import {
   booleanValue,
   enumValue,
@@ -35,6 +39,7 @@ const ADMIN_POST_FIELDS = [
   'content_md',
   'cover_url',
   'tags',
+  'category',
   'status',
   'featured',
   'author',
@@ -44,6 +49,14 @@ function queryInt(url: URL, name: string, fallback: number, min: number, max: nu
   const raw = url.searchParams.get(name)
   if (raw === null || raw === '') return fallback
   return integerValue(raw, name, min, max)
+}
+
+/** 文章 body 里的 `category` 是分类 slug；缺省归未分类，未知分类 400。 */
+function resolveCategoryId(value: unknown): number {
+  const raw = stringValue(value, { name: 'category', max: 100 }) ?? UNCATEGORIZED_CATEGORY
+  const category = getCategoryBySlug(raw) ?? getCategoryBySlug(slugify(raw))
+  if (!category) throw validationError({ category: 'unknown' })
+  return category.id
 }
 
 /** GET /api/posts（公开只看 published；登录后可用 status=all|draft）。 */
@@ -62,13 +75,19 @@ export function getPosts(context: RouteContext): Response {
   const page = queryInt(context.url, 'page', 1, 1, 1_000_000)
   const limit = queryInt(context.url, 'limit', 10, 1, 100)
   const tag = context.url.searchParams.get('tag') || null
+  const category = context.url.searchParams.get('category') || null
   const q = context.url.searchParams.get('q') || null
 
-  const { rows, total } = listPosts({ status, tag, q, page, limit })
+  const { rows, total } = listPosts({ status, tag, category, q, page, limit })
   const tags = tagsForPosts(rows.map((row) => row.id))
+  const categories = categoryRefsForPosts(rows.map((row) => row.id))
   return json({
     items: rows.map((row) => {
-      const summary = toSummary(row, tags.get(row.id) ?? [])
+      const summary = toSummary(
+        row,
+        tags.get(row.id) ?? [],
+        categories.get(row.id) ?? uncategorizedRef(),
+      )
       // 管理端列表额外带 status / updated_at，便于筛选视图展示；公开响应保持 PostSummary 形状。
       return authed
         ? { ...summary, status: row.status, updated_at: row.updated_at }
@@ -119,6 +138,7 @@ export async function postPosts(context: RouteContext): Promise<Response> {
     featured: booleanValue(body.featured, { name: 'featured', defaultValue: false }),
     author: stringValue(body.author, { name: 'author', max: 100 }),
     tags: normalizeTags(body.tags),
+    category_id: resolveCategoryId(body.category),
   }
 
   const row = createPost(input)
@@ -190,6 +210,7 @@ export async function patchPost(context: RouteContext): Promise<Response> {
     patch.cover_url = stringValue(body.cover_url, { name: 'cover_url', max: 500 })
   }
   if ('tags' in body) patch.tags = normalizeTags(body.tags)
+  if ('category' in body) patch.category_id = resolveCategoryId(body.category)
 
   if ('excerpt' in body) {
     const content = patch.content_md ?? existing.content_md
@@ -217,11 +238,6 @@ export function deletePostAction(context: RouteContext): Response {
   const id = integerValue(context.params.id, 'id', 1, Number.MAX_SAFE_INTEGER)
   if (!deletePost(id)) throw notFound()
   return new Response(null, { status: 204 })
-}
-
-/** GET /api/tags（公开，count 只统计已发布）。 */
-export function getTags(): Response {
-  return json(listTags())
 }
 
 /**

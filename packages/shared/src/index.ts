@@ -9,7 +9,14 @@ export type PostStatus = 'draft' | 'published'
 export type CommentStatus = 'pending' | 'approved' | 'spam'
 export type ReactionKind = 'like'
 
-/** 列表里的文章摘要（SPEC §3）。 */
+/** 文章所属分类的最小形状（SPEC §7.2）。 */
+export interface CategoryRef {
+  id: number
+  slug: string
+  name: string
+}
+
+/** 列表里的文章摘要（SPEC §3 / §7.2）。 */
 export interface PostSummary {
   id: number
   slug: string
@@ -18,6 +25,7 @@ export interface PostSummary {
   published_at: string | null
   reading_minutes: number
   tags: string[]
+  category: CategoryRef
   cover_url: string | null
   featured: boolean
 }
@@ -51,11 +59,26 @@ export interface AdminComment {
   created_at: string
 }
 
+/** 标签（SPEC §7.2；count 只统计已发布文章）。 */
 export interface Tag {
+  id: number
   slug: string
   name: string
   count: number
 }
+
+/** 分类（SPEC §7.2；count 只统计已发布文章）。 */
+export interface Category {
+  id: number
+  slug: string
+  name: string
+  description: string | null
+  sort: number
+  count: number
+}
+
+/** 保留分类：不可删、不可改 slug，删除分类时文章默认落到它。 */
+export const UNCATEGORIZED_CATEGORY = 'uncategorized'
 
 /** 媒体库条目（SPEC §3）。`group_slug` 缺省为 `uncategorized`。 */
 export interface Media {

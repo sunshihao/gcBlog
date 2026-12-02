@@ -1,7 +1,8 @@
-import type { Post, PostStatus, PostSummary, Tag } from '@gascity/shared'
+import type { CategoryRef, Post, PostStatus, PostSummary } from '@gascity/shared'
 import { readingTime, slugify } from '@gascity/shared'
 
 import { getDb, nowIso } from '../db.ts'
+import { categoryRefForPost, categoryRefsForPosts, uncategorizedCategoryId } from './taxonomy.ts'
 
 export interface PostRow {
   id: number
@@ -17,11 +18,13 @@ export interface PostRow {
   created_at: string
   updated_at: string
   reading_minutes: number
+  category_id: number | null
 }
 
 export interface ListOptions {
   status: 'all' | 'draft' | 'published'
   tag?: string | null
+  category?: string | null
   q?: string | null
   page: number
   limit: number
@@ -44,6 +47,12 @@ export function listPosts(options: ListOptions): { rows: PostRow[]; total: numbe
       'EXISTS (SELECT 1 FROM post_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.post_id = p.id AND t.slug = @tag)',
     )
     params.tag = options.tag
+  }
+  if (options.category) {
+    where.push(
+      'EXISTS (SELECT 1 FROM categories c WHERE c.id = p.category_id AND c.slug = @category)',
+    )
+    params.category = options.category
   }
   if (options.q) {
     where.push(
@@ -110,7 +119,11 @@ export function tagsForPost(postId: number): string[] {
   return tagsForPosts([postId]).get(postId) ?? []
 }
 
-export function toSummary(row: PostRow, tags: string[]): PostSummary {
+export function toSummary(
+  row: PostRow,
+  tags: string[],
+  category: CategoryRef,
+): PostSummary {
   return {
     id: row.id,
     slug: row.slug,
@@ -119,6 +132,7 @@ export function toSummary(row: PostRow, tags: string[]): PostSummary {
     published_at: row.published_at,
     reading_minutes: row.reading_minutes,
     tags,
+    category,
     cover_url: row.cover_url,
     featured: row.featured === 1,
   }
@@ -142,7 +156,7 @@ export function viewCount(postId: number): number {
 
 export function toPost(row: PostRow): Post {
   return {
-    ...toSummary(row, tagsForPost(row.id)),
+    ...toSummary(row, tagsForPost(row.id), categoryRefForPost(row.id)),
     content_md: row.content_md,
     author: row.author,
     status: row.status,
@@ -162,6 +176,7 @@ export interface PostInput {
   featured: boolean
   author: string | null
   tags: string[]
+  category_id: number
 }
 
 export function ensureTag(raw: string): number {
@@ -212,10 +227,10 @@ export function createPost(input: PostInput): PostRow {
     .prepare(
       `INSERT INTO posts
         (slug, title, excerpt, content_md, cover_url, status, featured, author,
-         published_at, created_at, updated_at, reading_minutes)
+         published_at, created_at, updated_at, reading_minutes, category_id)
        VALUES
         (@slug, @title, @excerpt, @content_md, @cover_url, @status, @featured, @author,
-         @published_at, @created_at, @updated_at, @reading_minutes)`,
+         @published_at, @created_at, @updated_at, @reading_minutes, @category_id)`,
     )
     .run({
       slug: input.slug,
@@ -230,6 +245,7 @@ export function createPost(input: PostInput): PostRow {
       created_at: now,
       updated_at: now,
       reading_minutes: reading,
+      category_id: input.category_id,
     })
 
   const id = Number(result.lastInsertRowid)
@@ -253,6 +269,7 @@ export function updatePost(id: number, patch: PostPatch): PostRow | undefined {
     featured: patch.featured === undefined ? existing.featured === 1 : patch.featured,
     author: patch.author === undefined ? existing.author : patch.author,
     tags: patch.tags ?? [],
+    category_id: patch.category_id ?? existing.category_id ?? uncategorizedCategoryId(),
   }
 
   const now = nowIso()
@@ -274,7 +291,8 @@ export function updatePost(id: number, patch: PostPatch): PostRow | undefined {
          author = @author,
          published_at = @published_at,
          updated_at = @updated_at,
-         reading_minutes = @reading_minutes
+         reading_minutes = @reading_minutes,
+         category_id = @category_id
        WHERE id = @id`,
     ).run({
       id,
@@ -289,6 +307,7 @@ export function updatePost(id: number, patch: PostPatch): PostRow | undefined {
       published_at: publishedAt,
       updated_at: now,
       reading_minutes: reading,
+      category_id: merged.category_id,
     })
     if (patch.tags !== undefined) {
       setPostTags(id, patch.tags)
@@ -312,19 +331,4 @@ export function deletePost(id: number): boolean {
     db.prepare('DELETE FROM posts WHERE id = ?').run(id)
   })()
   return true
-}
-
-/** GET /api/tags：全部标签，count 只统计已发布文章（SPEC §3）。 */
-export function listTags(): Tag[] {
-  return getDb()
-    .prepare(
-      `SELECT t.slug AS slug, t.name AS name,
-              COUNT(DISTINCT CASE WHEN p.status = 'published' THEN p.id END) AS count
-       FROM tags t
-       LEFT JOIN post_tags pt ON pt.tag_id = t.id
-       LEFT JOIN posts p ON p.id = pt.post_id
-       GROUP BY t.id
-       ${TAG_ORDER}`,
-    )
-    .all() as Tag[]
 }
