@@ -347,8 +347,6 @@ export function buildTheme(values: Raw): ThemeConfig {
   };
 }
 
-let themePromise: Promise<ThemeConfig> | null = null;
-
 async function loadTheme(): Promise<ThemeConfig> {
   const url = `${API_BASE}/api/theme`;
   try {
@@ -374,8 +372,15 @@ async function loadTheme(): Promise<ThemeConfig> {
   }
 }
 
-/** Theme config for this build. The API is fetched once and cached. */
+let themePromise: Promise<ThemeConfig> | null = null;
+
+/**
+ * Theme config for the current process. Static builds fetch once and cache;
+ * `astro dev` refetches per request so admin changes show up on the next page
+ * load without restarting the dev server.
+ */
 export function getTheme(): Promise<ThemeConfig> {
+  if (import.meta.env.DEV) return loadTheme();
   themePromise ??= loadTheme();
   return themePromise;
 }
