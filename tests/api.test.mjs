@@ -160,15 +160,21 @@ test('public: GET /api/posts/:slug returns full Post; unknown and draft are 404'
 test('public: GET /api/tags counts only published posts', async () => {
   const { res, data } = await jsonRequest('/api/tags')
   assert.equal(res.status, 200)
-  assert.ok(Array.isArray(data))
+  // SPEC §7.2 (v1.3): {items,total,page,limit}
+  assert.ok(Array.isArray(data.items))
+  assert.equal(data.page, 1)
+  assert.ok(Number.isInteger(data.total))
+  assert.ok(Number.isInteger(data.limit) && data.limit > 0)
 
-  for (const tag of data) {
-    assert.deepEqual(Object.keys(tag).sort(), ['count', 'name', 'slug'])
+  for (const tag of data.items) {
+    for (const key of ['id', 'slug', 'name', 'count']) {
+      assert.ok(key in tag, `tag missing "${key}"`)
+    }
     assert.equal(typeof tag.count, 'number')
   }
 
-  const remix = data.find((tag) => tag.slug === SEED.remixTag)
-  const sqlite = data.find((tag) => tag.slug === SEED.sqliteTag)
+  const remix = data.items.find((tag) => tag.slug === SEED.remixTag)
+  const sqlite = data.items.find((tag) => tag.slug === SEED.sqliteTag)
   assert.ok(remix, 'remix tag should exist')
   assert.ok(sqlite, 'sqlite tag should exist')
   assert.equal(remix.count, 3)
@@ -355,6 +361,8 @@ test('auth: every admin endpoint rejects unauthenticated access with 401', async
     { method: 'PATCH', path: '/api/comments/1', json: { status: 'approved' } },
     { method: 'GET', path: '/api/settings' },
     { method: 'PUT', path: '/api/settings', json: { site_title: 'x' } },
+    { method: 'GET', path: '/api/media' },
+    { method: 'GET', path: '/api/media/groups' },
     { method: 'GET', path: '/api/export' },
   ]
 
@@ -651,33 +659,84 @@ test('comments rate limit: the 4th comment from one IP within 10 minutes is 429'
   assertErrorBody(assert, fourth.data, 'rate_limited')
 })
 
-test('admin media: png upload works and is served; unsupported types are rejected', async () => {
+// ---------------------------------------------------------------------------
+// Media library (SPEC §3 v1.1): list pagination, groups, PATCH/DELETE, in_use
+// ---------------------------------------------------------------------------
+
+const PNG_1X1 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+)
+
+const MEDIA_KEYS = [
+  'alt',
+  'bytes',
+  'caption',
+  'created_at',
+  'group_slug',
+  'height',
+  'id',
+  'mime',
+  'original_name',
+  'url',
+  'width',
+].sort()
+
+function assertMediaShape(item, where) {
+  assert.deepEqual(Object.keys(item).sort(), MEDIA_KEYS, `${where}: Media field set`)
+  assert.equal(typeof item.id, 'number')
+  assert.match(item.url, /^\/uploads\//, `${where}: url`)
+  assert.equal(typeof item.original_name, 'string')
+  assert.equal(typeof item.mime, 'string')
+  assert.equal(typeof item.bytes, 'number')
+  assert.ok(item.width === null || typeof item.width === 'number')
+  assert.ok(item.height === null || typeof item.height === 'number')
+  assert.equal(typeof item.group_slug, 'string')
+  assert.ok(item.caption === null || typeof item.caption === 'string')
+  assert.ok(item.alt === null || typeof item.alt === 'string')
+  assert.equal(typeof item.created_at, 'string')
+}
+
+async function uploadImage(name, group) {
+  const form = new FormData()
+  form.append('file', new Blob([PNG_1X1], { type: 'image/png' }), name)
+  if (group) form.append('group', group)
+  const res = await request('/api/media', { method: 'POST', body: form, useSession: true })
+  return { res, body: await res.json() }
+}
+
+async function listMedia(query = '') {
+  const { res, data } = await jsonRequest(`/api/media${query}`, { useSession: true })
+  assert.equal(res.status, 200, `GET /api/media${query}`)
+  return data
+}
+
+async function findMediaByUrl(url) {
+  const data = await listMedia('?limit=200')
+  return data.items.find((item) => item.url === url)
+}
+
+test('admin media: png upload works; list is {items,total,page,limit}; validation kept', async () => {
   await login()
 
-  const png = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-    'base64',
-  )
-  const form = new FormData()
-  form.append('file', new Blob([png], { type: 'image/png' }), 'pixel.png')
-  const uploaded = await request('/api/media', {
-    method: 'POST',
-    body: form,
-    useSession: true,
-  })
+  const { res: uploaded, body: payload } = await uploadImage('pixel.png')
   assert.equal(uploaded.status, 200)
-  const payload = await uploaded.json()
   assert.match(payload.url, /^\/uploads\/[A-Za-z0-9-]+\.png$/)
 
   const served = await fetch(`${ADMIN_BASE}${payload.url}`)
   assert.equal(served.status, 200)
   assert.match(served.headers.get('content-type') ?? '', /image\/png/)
-  assert.equal((await served.arrayBuffer()).byteLength, png.length)
+  assert.equal((await served.arrayBuffer()).byteLength, PNG_1X1.length)
 
-  const list = await jsonRequest('/api/media', { useSession: true })
-  assert.equal(list.res.status, 200)
-  assert.ok(Array.isArray(list.data))
-  assert.ok(list.data.some((item) => item.url === payload.url))
+  // SPEC §3 v1.1: list is paginated, not a bare array.
+  const list = await listMedia()
+  assert.ok(Array.isArray(list.items))
+  assert.equal(list.page, 1)
+  assert.equal(list.limit, 48, 'default page size is 48')
+  assert.ok(list.total >= 1)
+  const entry = list.items.find((item) => item.url === payload.url)
+  assert.ok(entry, 'uploaded media must appear in the list')
+  assertMediaShape(entry, 'uploaded media')
 
   const badForm = new FormData()
   badForm.append('file', new Blob([Buffer.from('hello')], { type: 'text/plain' }), 'notes.txt')
@@ -697,6 +756,208 @@ test('admin media: png upload works and is served; unsupported types are rejecte
   })
   assert.equal(missingFile.status, 400)
   assertErrorBody(assert, await missingFile.json(), 'validation')
+})
+
+test('admin media: groups list/CRUD, count invariant, uncategorized fallback', async () => {
+  await login()
+
+  const groupsRes = await jsonRequest('/api/media/groups', { useSession: true })
+  assert.equal(groupsRes.res.status, 200)
+  const groups = groupsRes.data
+  assert.ok(Array.isArray(groups), 'groups endpoint returns an array')
+  for (const group of groups) {
+    for (const key of ['slug', 'name', 'count', 'sort']) {
+      assert.ok(key in group, `media group missing "${key}"`)
+    }
+    assert.equal(typeof group.count, 'number')
+  }
+  const uncategorized = groups.find((group) => group.slug === 'uncategorized')
+  assert.ok(uncategorized, 'uncategorized is always present')
+  assert.equal(uncategorized.name, '未分组')
+  const before = await listMedia('?limit=200')
+  assert.equal(
+    groups.reduce((sum, group) => sum + group.count, 0),
+    before.total,
+    'group counts must sum to the media total',
+  )
+
+  const created = await jsonRequest('/api/media/groups', {
+    method: 'POST',
+    useSession: true,
+    json: { slug: 'qa-media-group', name: 'QA 媒体分组', sort: 7 },
+  })
+  assert.equal(created.res.status, 201)
+  assert.equal(created.data.slug, 'qa-media-group')
+  assert.equal(created.data.name, 'QA 媒体分组')
+  assert.equal(created.data.count, 0)
+
+  const duplicate = await jsonRequest('/api/media/groups', {
+    method: 'POST',
+    useSession: true,
+    json: { slug: 'qa-media-group' },
+  })
+  assert.equal(duplicate.res.status, 400)
+  assertErrorBody(assert, duplicate.data, 'validation')
+  assert.equal(duplicate.data.details.slug, 'taken')
+
+  const reserved = await jsonRequest('/api/media/groups', {
+    method: 'POST',
+    useSession: true,
+    json: { slug: 'uncategorized' },
+  })
+  assert.equal(reserved.res.status, 400)
+  assert.equal(reserved.data.details.slug, 'reserved')
+
+  const patched = await jsonRequest('/api/media/groups/qa-media-group', {
+    method: 'PATCH',
+    useSession: true,
+    json: { name: 'QA 媒体分组 2', sort: 8 },
+  })
+  assert.equal(patched.res.status, 200)
+  assert.equal(patched.data.name, 'QA 媒体分组 2')
+  assert.equal(patched.data.sort, 8)
+
+  // Move an image into the group, then verify filtering and fallback.
+  const upload = await uploadImage('grouped.png')
+  const entry = await findMediaByUrl(upload.body.url)
+  assert.ok(entry)
+  const moved = await jsonRequest(`/api/media/${entry.id}`, {
+    method: 'PATCH',
+    useSession: true,
+    json: { group: 'qa-media-group', caption: 'QA 图注', alt: 'QA alt' },
+  })
+  assert.equal(moved.res.status, 200)
+  assert.equal(moved.data.group_slug, 'qa-media-group')
+  assert.equal(moved.data.caption, 'QA 图注')
+  assert.equal(moved.data.alt, 'QA alt')
+  assertMediaShape(moved.data, 'patched media')
+
+  const filtered = await listMedia('?group=qa-media-group')
+  assert.equal(filtered.total, 1)
+  assert.equal(filtered.items[0].url, entry.url)
+
+  const deletedGroup = await request('/api/media/groups/qa-media-group', {
+    method: 'DELETE',
+    useSession: true,
+  })
+  assert.equal(deletedGroup.status, 204)
+
+  const after = await listMedia('?limit=200')
+  const fallenBack = after.items.find((item) => item.id === entry.id)
+  assert.equal(fallenBack.group_slug, 'uncategorized', 'group deletion moves media to uncategorized')
+
+  const groupsAfter = await jsonRequest('/api/media/groups', { useSession: true })
+  assert.ok(!groupsAfter.data.some((group) => group.slug === 'qa-media-group'))
+  assert.equal(
+    groupsAfter.data.reduce((sum, group) => sum + group.count, 0),
+    after.total,
+    'count invariant holds after group deletion',
+  )
+
+  for (const attempt of [
+    { method: 'PATCH', json: { name: 'x' } },
+    { method: 'DELETE' },
+  ]) {
+    const response = await jsonRequest('/api/media/groups/uncategorized', {
+      method: attempt.method,
+      ...(attempt.json ? { json: attempt.json } : {}),
+      useSession: true,
+    })
+    assert.equal(response.res.status, 400, `uncategorized ${attempt.method} must be rejected`)
+    assert.equal(response.data.details.slug, 'reserved')
+  }
+})
+
+test('admin media: PATCH fields; DELETE 204; 409 in_use and ?force=1', async () => {
+  await login()
+
+  const upload = await uploadImage('delete-me.png')
+  const entry = await findMediaByUrl(upload.body.url)
+  assert.ok(entry)
+
+  const unknownGroup = await jsonRequest(`/api/media/${entry.id}`, {
+    method: 'PATCH',
+    useSession: true,
+    json: { group: 'no-such-group' },
+  })
+  assert.equal(unknownGroup.res.status, 400)
+  assert.equal(unknownGroup.data.details.group, 'unknown')
+
+  const emptyPatch = await jsonRequest(`/api/media/${entry.id}`, {
+    method: 'PATCH',
+    useSession: true,
+    json: {},
+  })
+  assert.equal(emptyPatch.res.status, 400)
+  assert.equal(emptyPatch.data.details.body, 'empty')
+
+  const missing = await jsonRequest('/api/media/99999999', {
+    method: 'PATCH',
+    useSession: true,
+    json: { caption: 'x' },
+  })
+  assert.equal(missing.res.status, 404)
+  assertErrorBody(assert, missing.data, 'not_found')
+
+  const patched = await jsonRequest(`/api/media/${entry.id}`, {
+    method: 'PATCH',
+    useSession: true,
+    json: { caption: 'QA 图注', alt: 'QA alt 文本', original_name: 'renamed.png' },
+  })
+  assert.equal(patched.res.status, 200)
+  assert.equal(patched.data.caption, 'QA 图注')
+  assert.equal(patched.data.alt, 'QA alt 文本')
+  assert.equal(patched.data.original_name, 'renamed.png')
+  assertMediaShape(patched.data, 'patched media')
+
+  // A post referencing the URL blocks deletion with 409 in_use.
+  const post = await jsonRequest('/api/posts', {
+    method: 'POST',
+    useSession: true,
+    json: {
+      title: '媒体引用检查',
+      content_md: `正文引用图片：\n\n![alt](${entry.url})`,
+      status: 'draft',
+    },
+  })
+  assert.equal(post.res.status, 201)
+  const postId = post.data.id
+
+  const inUse = await request(`/api/media/${entry.id}`, { method: 'DELETE', useSession: true })
+  assert.equal(inUse.status, 409)
+  const inUseBody = await inUse.json()
+  assertErrorBody(assert, inUseBody, 'in_use')
+  assert.ok(
+    inUseBody.details.posts.some((reference) => reference.id === postId),
+    'in_use details must name the referencing post',
+  )
+
+  const forced = await request(`/api/media/${entry.id}?force=1`, {
+    method: 'DELETE',
+    useSession: true,
+  })
+  assert.equal(forced.status, 204)
+  assert.equal(await findMediaByUrl(entry.url), undefined)
+  const fileGone = await fetch(`${ADMIN_BASE}${entry.url}`)
+  assert.equal(fileGone.status, 404, 'force delete removes the file from disk')
+
+  const deletePost = await request(`/api/posts/${postId}`, { method: 'DELETE', useSession: true })
+  assert.equal(deletePost.status, 204)
+
+  // An unreferenced image deletes without force; a second delete is 404.
+  const plain = await uploadImage('plain-delete.png')
+  const plainEntry = await findMediaByUrl(plain.body.url)
+  assert.ok(plainEntry)
+  const deleted = await request(`/api/media/${plainEntry.id}`, {
+    method: 'DELETE',
+    useSession: true,
+  })
+  assert.equal(deleted.status, 204)
+  const again = await request(`/api/media/${plainEntry.id}`, {
+    method: 'DELETE',
+    useSession: true,
+  })
+  assert.equal(again.status, 404)
 })
 
 test('admin settings: GET shape, PUT partial merge, invalid value 400, restore', async () => {

@@ -92,7 +92,7 @@ test('blog: home renders featured, latest posts and tag cloud from seed data', a
   const { res, text } = await get('/')
   assert.equal(res.status, 200)
   assert.match(res.headers.get('content-type') ?? '', /text\/html/)
-  assert.match(text, /<html lang="zh-CN">/)
+  assert.match(text, /<html lang="zh-CN"/)
   assert.match(text, /你好，Remix 3/)
   assert.match(text, /SQLite 就够用了/)
   assert.match(text, /用 Markdown 写长文/)
@@ -107,8 +107,8 @@ test('blog: every published post renders real content and interactions', async (
   for (const slug of POSTS) {
     const { res, text } = await get(`/posts/${slug}/`)
     assert.equal(res.status, 200, `/posts/${slug}/ should render`)
-    assert.match(text, /<article class="post">/, `${slug}: article markup`)
-    assert.match(text, /<h1 class="post-header__title">/, `${slug}: title`)
+    assert.match(text, /<article class="[^"]*article-card/, `${slug}: article markup`)
+    assert.match(text, /<h1 class="[^"]*article-title/, `${slug}: title`)
     assert.match(text, /分钟阅读/, `${slug}: reading time`)
     assert.match(text, /data-post-actions/, `${slug}: like/view interactions`)
     assert.match(text, /data-comments/, `${slug}: comment section`)
@@ -125,7 +125,7 @@ test('blog: every published post renders real content and interactions', async (
   assert.match(hello, /href="\/tags\/remix"/, 'tag link')
 
   const longform = (await get('/posts/markdown-longform-guide/')).text
-  assert.match(longform, /class="toc"/, 'long post shows a table of contents')
+  assert.match(longform, /class="toc__list"/, 'long post shows a table of contents')
   assert.match(longform, /class="heading-anchor"/, 'headings have stable anchors')
   assert.match(longform, /class="post-nav"/, 'previous/next navigation')
 

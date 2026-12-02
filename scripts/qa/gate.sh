@@ -184,7 +184,7 @@ if [ -d apps/blog/dist ]; then
 
   if wait_http "$SITE_BASE/"; then
     step_pass "3b. built site serves (scripts/qa/serve-dist.mjs)"
-    if SITE_BASE_URL="$SITE_BASE" DIST_DIR="$ROOT/apps/blog/dist" \
+    if SITE_BASE_URL="$SITE_BASE" DIST_DIR="$ROOT/apps/blog/dist" BLOG_API_URL="$ADMIN_BASE" \
         node --test tests/blog.test.mjs >"$ARTIFACTS/blog-tests.log" 2>&1; then
       step_pass "3c. blog output suite (tests/blog.test.mjs)"
     else
