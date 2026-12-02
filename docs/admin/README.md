@@ -41,7 +41,7 @@ apps/admin/
 ```bash
 npm install
 
-# 建库 + 种子数据：3 篇已发布（含代码块/图片/长文 TOC）+ 1 篇草稿 + 2 个标签 + 2 条已审核评论
+# 建库 + 种子数据：3 篇已发布（含代码块/图片/长文 TOC）+ 1 篇草稿 + 2 个标签 + 3 个分类 + 2 条已审核评论
 npm run seed -w apps/admin
 
 # 开发模式（esbuild watch + 服务端），http://127.0.0.1:3000
@@ -95,8 +95,8 @@ npm run test -w apps/admin      # 预览与博客端 marked 配置一致性回�
   启动时会扫描 uploads 目录，把尚未登记的图片回填为 `uncategorized`（幂等）。
 - 重新生成种子：`npm run seed -w apps/admin`（会清空博客业务表后重写，幂等）。
 
-表：`posts`、`tags`、`post_tags`、`comments`、`reactions`、`views`、`settings`、
-`media_groups`、`media`、`theme_config`，字段与 SPEC §2 / §6 一致；
+表：`posts`、`tags`、`post_tags`、`categories`、`comments`、`reactions`、`views`、`settings`、
+`media_groups`、`media`、`theme_config`，字段与 SPEC §2 / §6 / §7 一致；
 另有内部表 `_migrations` 记录迁移执行情况。时间统一为 ISO-8601 UTC 字符串。
 
 ## 管理端页面
@@ -105,8 +105,10 @@ npm run test -w apps/admin      # 预览与博客端 marked 配置一致性回�
 |---|---|
 | `/login` | 口令登录 |
 | `/` | 文章列表：全部/草稿/已发布、搜索、分页、删除 |
-| `/posts/new` | 新建文章（富文本所见即所得 + 源码/预览切换 + 标签 + 封面上传） |
+| `/posts/new` | 新建文章（富文本所见即所得 + 源码/预览切换 + 分类单选 + 标签多选 + 封面上传） |
 | `/posts/:id/edit` | 编辑文章：富文本编辑、发布开关、精选、删除；`Ctrl/Cmd+S` 保存 |
+| `/tags` | 标签管理：新建、行内改名/改 slug、多选合并、删除（占用提示 + 强制摘除） |
+| `/categories` | 分类管理：新建/编辑、删除时选择文章转移目标（默认未分类）；未分类不可删 |
 | `/comments` | 评论审核：通过 / 标为垃圾 / 重新挂起 |
 | `/media` | 媒体库：分组（新建/改名/删除）、搜索、分页、多选、拖拽批量上传、移动、改名、caption/alt、复制 URL/Markdown、删除（引用检测） |
 | `/theme` | 主题配置：7 组表单、媒体库选图（attachment）、保存 / 恢复本组默认 |
@@ -274,6 +276,32 @@ attachment 支持直接粘贴 URL、缩略图预览，或点「媒体库」从 `
 attachment 与媒体库联动：存的是图片 URL（`/uploads/...` 或外链），与文章封面同一套媒体；
 媒体删除的引用检测仍只覆盖文章（SPEC §3），删除主题正在使用的图片前请先在 `/theme` 更换。
 
+## 标签与分类（v1.3）
+
+契约见 SPEC §7；表为 `tags` / `post_tags` / `categories`，`posts.category_id` 指向分类。
+一篇文章一个分类（单选）+ 任意多个标签；`uncategorized`（名称「未分类」）是保留分类，
+不可删、slug 不可改，删除分类时文章默认落到它。
+
+- **迁移 0004**：建 `categories` + `posts.category_id`；回填时每篇文章按其**第一个标签**
+  （`post_tags` 插入顺序）建同名同 slug 的分类并归入，无标签的归 `uncategorized`；
+  回填后 `posts.category_id` 不再有 NULL。种子数据按同一规则生成 3 个分类。
+- **计数口径**：`GET /api/tags` 与 `GET /api/categories` 的 `count` 只统计已发布文章；
+  删除标签的占用检查统计全部文章（草稿也会被摘除，必须提示）。
+- **标签删除**：被文章使用返回 `409 {"error":"in_use","count":N}`；`?force=1` 从所有
+  文章摘除后删除。`POST /api/tags/merge` 把多个标签并入目标标签，重复引用自动去重，
+  返回 `{merged:n}`（被删除的标签数）。
+- **分类删除**：`DELETE /api/categories/:id?reassign=<slug>` 把文章转移到 `reassign`，
+  缺省或未提供时落到 `uncategorized`；未知 `reassign` 返回 400；保留分类不可删。
+- **文章接口**：`POST/PATCH /api/posts` 接受 `category`（分类 slug，缺省 `uncategorized`）
+  与 `tags`（slug 数组）；`Post`/`PostSummary` 增加 `category:{id,slug,name}`；
+  `GET /api/posts?category=<slug>` 过滤，`?tag=` 语义不变。
+- **页面 `/tags`**：表格（名称、slug、已发布文章数）、新建、行内改名/改 slug、
+  多选 → 「合并到…」、删除（占用时提示 N 篇在用并强制摘除）。
+- **页面 `/categories`**：列表（名称、slug、描述、排序、文章数）、新建/行内编辑、
+  删除时选择转移目标（默认未分类）；未分类行不可删、slug 不可编辑。
+- **文章编辑器**：分类为单选下拉（可现场新建），标签为多选复选框（显示每项计数，可现场新建，
+  输入框回车添加）；两页均有空态、搜索与每页 50 条分页。
+
 ## API 速查
 
 统一响应：成功为 JSON；错误为 `{"error":"<code>","details"?:…}`。
@@ -312,9 +340,16 @@ curl -s "$BASE/api/posts?status=published&tag=remix&page=1&limit=10&q=SQLite"
 # 单篇（未知 slug 或未发布 -> 404 {"error":"not_found"}）
 curl -s "$BASE/api/posts/hello-remix-3"
 
-# 标签（count 只统计已发布）
-curl -s "$BASE/api/tags"
-# -> [{"slug":"remix","name":"Remix","count":3}, …]
+# 标签（分页；count 只统计已发布）
+curl -s "$BASE/api/tags?q=&page=1&limit=50"
+# -> {"items":[{"id":1,"slug":"remix","name":"Remix","count":3}, …],"total":2,"page":1,"limit":50}
+
+# 分类（分页；count 只统计已发布）
+curl -s "$BASE/api/categories?page=1&limit=50"
+# -> {"items":[{"id":2,"slug":"remix","name":"Remix","description":null,"sort":0,"count":2}, …],"total":3,"page":1,"limit":50}
+
+# 按分类过滤文章
+curl -s "$BASE/api/posts?status=published&category=remix"
 
 # 已审核评论
 curl -s "$BASE/api/posts/hello-remix-3/comments"
@@ -344,10 +379,10 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST "$BASE/api/posts/hello-remix-3/
 curl -s -b /tmp/blog-cookie "$BASE/api/posts?status=all&limit=20"
 curl -s -b /tmp/blog-cookie "$BASE/api/posts?status=draft"
 
-# 创建（201 + Post）；slug 可省略，自动由标题生成
+# 创建（201 + Post）；slug 可省略，自动由标题生成；category 缺省 uncategorized
 curl -s -b /tmp/blog-cookie -X POST "$BASE/api/posts" \
   -H 'Content-Type: application/json' \
-  -d '{"title":"新文章","content_md":"# 你好\n\n正文","status":"draft","tags":["Remix"],"featured":false}'
+  -d '{"title":"新文章","content_md":"# 你好\n\n正文","status":"draft","category":"remix","tags":["Remix"],"featured":false}'
 
 # 部分更新（200 + Post）；未知字段/空 body -> 400 validation
 curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/posts/1" \
@@ -356,6 +391,35 @@ curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/posts/1" \
 
 # 删除（204，连带 post_tags/comments/reactions/views）
 curl -s -b /tmp/blog-cookie -X DELETE "$BASE/api/posts/1" -o /dev/null -w '%{http_code}\n'
+
+# 标签：新建 / 改名改 slug / 删除（占用 409，?force=1 摘除）
+curl -s -b /tmp/blog-cookie -X POST "$BASE/api/tags" \
+  -H 'Content-Type: application/json' -d '{"name":"笔记"}'
+# -> 201 {"id":3,"slug":"笔记","name":"笔记","count":0}；slug 冲突 -> 409 conflict
+curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/tags/3" \
+  -H 'Content-Type: application/json' -d '{"name":"随笔","slug":"essay"}'
+# -> 200 {"id":3,"slug":"essay","name":"随笔","count":0}
+curl -s -b /tmp/blog-cookie -X DELETE "$BASE/api/tags/3"
+# -> 409 {"error":"in_use","count":1}（被文章使用）
+curl -s -b /tmp/blog-cookie -X DELETE "$BASE/api/tags/3?force=1" -o /dev/null -w '%{http_code}\n'
+# -> 204（从所有文章摘除后删除）
+
+# 标签合并：from 的引用并入 to，重复引用去重
+curl -s -b /tmp/blog-cookie -X POST "$BASE/api/tags/merge" \
+  -H 'Content-Type: application/json' -d '{"from":["remix","sqlite"],"to":"notes"}'
+# -> {"merged":2}
+
+# 分类：新建 / 编辑 / 删除（文章转移到 reassign，缺省 uncategorized）
+curl -s -b /tmp/blog-cookie -X POST "$BASE/api/categories" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"技术","slug":"tech","description":"工程笔记","sort":1}'
+# -> 201 {"id":4,"slug":"tech","name":"技术","description":"工程笔记","sort":1,"count":0}
+curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/categories/4" \
+  -H 'Content-Type: application/json' -d '{"name":"技术笔记","slug":"tech-notes"}'
+# -> 200 Category；改 slug 后文章通过 category_id 自动跟随
+curl -s -b /tmp/blog-cookie -X DELETE "$BASE/api/categories/4?reassign=uncategorized" \
+  -o /dev/null -w '%{http_code}\n'
+# -> 204；DELETE /api/categories/1（uncategorized）-> 400 validation {category:"reserved"}
 
 # 评论列表（status=pending|approved|spam|all，默认 pending）
 curl -s -b /tmp/blog-cookie "$BASE/api/comments?status=pending"
