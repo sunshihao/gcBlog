@@ -221,3 +221,53 @@ media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEG
 - 弹窗通知与离屏标题脚本（`pop_mode`/`pop_delay` 生效）
 - 自定义 JS 注入仅限站点所有者，构建时原样输出并在 README 标注风险
 
+## 7. 标签与分类（v1.3）
+
+博客的常识结构：**一篇文章一个分类（单选，可为未分类）+ 任意多个标签**。分类有层级概念但 v1 只做单层；标签是扁平集合。
+
+### 7.1 数据模型
+
+```sql
+categories(id INTEGER PK, slug TEXT UNIQUE, name TEXT, description TEXT,
+           sort INTEGER DEFAULT 0, created_at TEXT)
+-- posts 增加一列
+ALTER TABLE posts ADD COLUMN category_id INTEGER REFERENCES categories(id);
+```
+`uncategorized`（名称「未分类」）为保留分类：不可删、不可改 slug，文章删除分类时默认落到它。
+
+### 7.2 接口
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/tags?q=&page=&limit=` | 公开 | `{items:[{id,slug,name,count}],total,page,limit}`，`count` 只统计已发布 |
+| POST | `/api/tags` | 管理员 | `{name,slug?}` → 201；slug 冲突 409 |
+| PATCH | `/api/tags/:id` | 管理员 | `{name?,slug?}` → 200；改 slug 连带更新引用 |
+| DELETE | `/api/tags/:id` | 管理员 | 204；被文章使用返回 409 `{error:"in_use",count}`，`?force=1` 从文章上摘除后删除 |
+| POST | `/api/tags/merge` | 管理员 | `{from:[slug],to:slug}` → `{merged:n}`，重复引用去重 |
+| GET | `/api/categories` | 公开 | `{items:[{id,slug,name,description,count,sort}],total}` |
+| POST | `/api/categories` | 管理员 | `{name,slug?,description?,sort?}` → 201 |
+| PATCH | `/api/categories/:id` | 管理员 | `{name?,slug?,description?,sort?}` → 200；改 slug 连带更新文章 |
+| DELETE | `/api/categories/:id?reassign=<slug>` | 管理员 | 204；文章默认转移到 `reassign` 或 `uncategorized`；`uncategorized` 本身不可删 |
+
+文章接口补充：
+- `POST/PATCH /api/posts` 接受 `category`（分类 slug，缺省 `uncategorized`）与 `tags`（标签 slug 数组，缺省 `[]`）
+- `Post` 形状新增 `category:{id,slug,name}`；`tags` 仍是 slug 数组
+- `GET /api/posts?category=<slug>` 过滤；`GET /api/posts?tag=<slug>` 保持原语义
+- 公开列表/详情里出现的分类必须只来自已发布文章（分类计数同理）
+
+### 7.3 管理端 UI
+
+- `/tags`：表格（名称、slug、已发布文章数、操作）；新建；行内改名/改 slug；多选 → 「合并到…」选择目标标签；删除（占用时提示「还有 N 篇在用」，提供强制摘除）
+- `/categories`：列表（名称、slug、描述、排序、文章数）；新建/编辑/删除；删除时选择「转移到哪个分类」，默认「未分类」；`未分类` 行不可删、slug 不可改
+- 文章编辑器：分类改为**单选下拉**（可现场新建），标签保持多选（可现场新建、显示每项文章数）
+- 两页都有空态、搜索、分页（每页 50）
+
+### 7.4 博客端
+
+- 新增 `/categories/[slug]` 列表页（复用归档/标签页版式）与导航项「分类」
+- 文章页的分类标签、侧栏「分类」部件、列表卡片上的分类，全部改用真实 `category`（不再取首个标签）
+- 标签页 `/tags/[slug]`、`/tags` 索引保持，计数与后台一致
+
+### 7.5 迁移与回填
+
+`0004_tags_categories.sql`：建表 → `posts.category_id` → 回填：每篇文章若其**第一个标签**存在，则按该标签建同名同 slug 的分类并归入；无标签的归 `uncategorized`。回填后 `posts` 里不再有 NULL 分类。
