@@ -158,6 +158,75 @@ test('blog: tag archive, paginated archive, about and search pages render', asyn
   assert.match(search.text, /你好，Remix 3/, 'noscript fallback lists posts')
 })
 
+test('blog: category archives, nav, article meta, cards and sidebar use real categories', async () => {
+  const index = await get('/categories/')
+  assert.equal(index.res.status, 200)
+  assert.match(index.text, /class="page-title">分类</)
+  assert.match(index.text, /href="\/categories\/remix"[\s\S]*?Remix[\s\S]*?2 篇/)
+  assert.match(index.text, /href="\/categories\/sqlite"[\s\S]*?SQLite[\s\S]*?1 篇/)
+
+  // Scope archive-list assertions to the page's own <ul class="post-list">:
+  // the sidebar legitimately lists recent posts from every category.
+  const mainList = (html) => html.split('<ul class="post-list')[1]?.split('</ul>')[0] ?? ''
+
+  const remix = await get('/categories/remix/')
+  assert.equal(remix.res.status, 200)
+  assert.match(remix.text, /<h1 class="page-title">Remix<\/h1>/)
+  assert.match(remix.text, /2 篇文章/)
+  assert.match(remix.text, /你好，Remix 3/)
+  assert.match(remix.text, /用 Markdown 写长文/)
+  assert.ok(
+    !mainList(remix.text).includes('SQLite 就够用了'),
+    'the Remix category list must not contain the SQLite-category post',
+  )
+
+  const sqlite = await get('/categories/sqlite/')
+  assert.equal(sqlite.res.status, 200)
+  assert.match(sqlite.text, /SQLite 就够用了/)
+  assert.ok(
+    !mainList(sqlite.text).includes('你好，Remix 3'),
+    'the SQLite category list contains only posts from that category',
+  )
+
+  const uncategorized = await get('/categories/uncategorized/')
+  assert.equal(uncategorized.res.status, 200)
+  assert.match(uncategorized.text, /这个分类下还没有文章/)
+
+  // Header nav exposes 分类 once the API returns categories.
+  const home = await get('/')
+  assert.match(home.text, /href="\/categories"[^>]*>\s*分类/)
+
+  // Article meta, list-card badges and the sidebar widget all link the
+  // post's own category (not the first tag, not the tag archive).
+  const sqlitePost = (await get('/posts/sqlite-is-enough/')).text
+  assert.match(
+    sqlitePost,
+    /class="article-meta__category" href="\/categories\/sqlite">SQLite</,
+    'article meta category',
+  )
+  assert.match(
+    sqlitePost,
+    /class="category-chip post-item__category" href="\/categories\/remix">Remix</,
+    'related cards show their own category',
+  )
+  assert.match(home.text, /href="\/categories\/remix"[^>]*>\s*Remix/)
+  assert.match(home.text, /class="category-chip post-item__category" href="\/categories\/remix"/)
+
+  const sidebar = home.text.split('id="widget-categories"')[1]?.split('</section>')[0] ?? ''
+  assert.ok(sidebar.includes('href="/categories/remix"'), 'sidebar categories widget: Remix')
+  assert.match(sidebar, /Remix<\/span>\s*<span class="widget__count">2</)
+  assert.ok(sidebar.includes('href="/categories/sqlite"'), 'sidebar categories widget: SQLite')
+  assert.match(sidebar, /SQLite<\/span>\s*<span class="widget__count">1</)
+
+  // Tag index counts stay consistent with the published-post counts.
+  const tagsIndex = (await get('/tags/')).text
+  assert.match(tagsIndex, /href="\/tags\/remix">Remix<span class="tag-pill__count">3</)
+  assert.match(tagsIndex, /href="\/tags\/sqlite">SQLite<span class="tag-pill__count">1</)
+  const tagRemix = (await get('/tags/remix/')).text
+  assert.match(tagRemix, /<h1 class="page-title">#Remix<\/h1>/)
+  assert.match(tagRemix, /3 篇文章/)
+})
+
 test('blog: 404 page renders and unknown routes return a real 404', async () => {
   const direct = await get('/404')
   assert.equal(direct.res.status, 200)
@@ -225,6 +294,9 @@ test('blog: sitemap index and sitemap-0 are well-formed and complete', async () 
     assert.match(sitemap.text, new RegExp(`/posts/${slug}<\\/loc>`), `sitemap should list ${slug}`)
   }
   assert.match(sitemap.text, /\/tags\/remix<\/loc>/)
+  assert.match(sitemap.text, /\/categories<\/loc>/)
+  assert.match(sitemap.text, /\/categories\/remix<\/loc>/)
+  assert.match(sitemap.text, /\/categories\/sqlite<\/loc>/)
   assert.ok(!sitemap.text.includes('draft-next-post'), 'sitemap must not include drafts')
 })
 

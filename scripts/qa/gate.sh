@@ -5,7 +5,8 @@
 # What it does, in order:
 #   1. npm install (skip with QA_SKIP_INSTALL=1)
 #   2. build admin + seed a fresh database
-#   3. boot the admin (README's `npm run dev` command) and run tests/api.test.mjs
+#   3. boot the admin (README's `npm run dev` command) and run
+#      tests/taxonomy.test.mjs then tests/api.test.mjs
 #   4. build the blog against that API and run tests/blog.test.mjs on the dist
 #   5. repository hygiene checks
 #   6. print a per-item pass/fail summary; exit non-zero on any failure
@@ -142,17 +143,28 @@ ADMIN_STARTED=1
 
 if wait_http "$ADMIN_BASE/api/auth/me"; then
   step_pass "2a. admin boots with the README command and answers /api/auth/me"
+  # Taxonomy runs first: it needs the pristine seed, cleans up after itself,
+  # and rebuilds the blog once with a fixture post (category ≠ first tag)
+  # before step 3a rebuilds the default site for the blog suite.
+  if ADMIN_BASE_URL="$ADMIN_BASE" ADMIN_PASSWORD=admin \
+      QA_DB_PATH="$ROOT/apps/admin/data/blog.db" \
+      node --test tests/taxonomy.test.mjs >"$ARTIFACTS/taxonomy-tests.log" 2>&1; then
+    step_pass "2b. taxonomy contract suite (tests/taxonomy.test.mjs)"
+  else
+    step_fail "2b. taxonomy contract suite (tests/taxonomy.test.mjs)"
+  fi
   if ADMIN_BASE_URL="$ADMIN_BASE" ADMIN_PASSWORD=admin \
       QA_DB_PATH="$ROOT/apps/admin/data/blog.db" \
       node --test tests/api.test.mjs >"$ARTIFACTS/api-tests.log" 2>&1; then
-    step_pass "2b. API contract suite (tests/api.test.mjs)"
+    step_pass "2c. API contract suite (tests/api.test.mjs)"
   else
-    step_fail "2b. API contract suite (tests/api.test.mjs)"
+    step_fail "2c. API contract suite (tests/api.test.mjs)"
   fi
 else
   step_fail "2a. admin failed to start"
   tail -40 "$ARTIFACTS/admin-dev.log"
-  step_fail "2b. API contract suite (admin unavailable)"
+  step_fail "2b. taxonomy contract suite (admin unavailable)"
+  step_fail "2c. API contract suite (admin unavailable)"
 fi
 
 # ---------------------------------------------------------------------------

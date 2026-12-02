@@ -218,3 +218,70 @@ GATE: PASS
 ## 四、环境说明
 
 最终推送窗口 GitHub HTTPS 连接超时（`curl https://github.com` 15s 无响应；09:47–09:55 UTC 多次重试），因此最终门禁在本地新克隆 `/tmp/qa-0k2`（commit `809458e`，无 node_modules/未提交文件）上执行；网络恢复后按契约 `git push origin main` 补推。GitLab 镜像停留在 `1de7bd6`（无主题/标签分类提交），不可作为本宗谱的推送目标。
+
+---
+
+# 标签与分类 v1.3 端到端验收 — blog-bzp（SPEC §7）
+
+- **日期**：2026-12-02（UTC）
+- **被测 commit**：`905bb55a020ebfed5fa882dfca1193d7ade82c47`（main，含 `blog-agp` admin 侧与 `blog-cl8` 博客侧）
+- **干净克隆**：`/tmp/qa-tax`。开跑时 GitHub HTTPS 不可达，按既有口径从本地仓库 clone 该 commit（`HEAD == origin/main == 905bb55`，克隆不含工作区里其他 worker 的未提交改动）；网络恢复后按契约推送 QA 提交
+- **环境**：macOS (darwin 27.2.0)，Node **v25.9.0**，npm 11.12.1
+- **门禁**：`QA_SKIP_INSTALL=1 QA_ADMIN_PORT=3001 QA_BLOG_PORT=4322 bash scripts/qa/gate.sh`
+  （install 已单独执行 → admin build → 全新 seed → **taxonomy 套件** → API 套件 → 默认博客构建 → 博客套件 → 卫生）
+- **结论**：**PASS（verdict: pass）** — taxonomy **16/16**、API **22/22**、博客 **13/13**；无产品缺陷，未建缺陷 bead
+
+## 一、逐项结论（bead blog-bzp）
+
+| # | 验收项 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | 干净克隆 + install + build + seed；标签/分类 API 全分支 | **PASS** | 干净克隆 `npm install` exit 0（311 packages）；admin/blog build exit 0；seed 输出 `4 posts, 2 tags, 3 categories, 2 approved comments`。`tests/taxonomy.test.mjs`：标签 create 201 / 重复 slug 409 / PATCH 改名改 slug 后文章 `tags` 跟随 / 占用删除 409 `{error:"in_use",count}` / `?force=1` 204 且文章摘除 / merge `{merged:2}` 且重复引用去重；分类 create 201 / 重复 409 / PATCH / 改 slug 后文章 `category` 跟随 / `?reassign=` 204 / 缺省回落 `uncategorized` / 未知 reassign 400 / `uncategorized` 删除与改 slug 均 400；文章 POST/PATCH 接受 `category`+`tags`，`Post.category={id,slug,name}`，未知分类 400，缺省 `uncategorized`，`?category=` 过滤正确 |
+| 2 | 迁移 0004 回填：首个标签→同名分类、无标签→uncategorized、无 NULL `category_id` | **PASS** | 临时库重放 0001→0003、写入 4 篇旧文章（含草稿、无标签、双标签不同顺序）后执行 0004：分类恰为 `sqlite/remix/uncategorized`，名称取自标签；首个标签（`post_tags` 插入顺序）决定分类，草稿同样回填，无标签归「未分类」，`category_id` 无 NULL。种子库只读校验：4 篇文章均有分类，且每篇分类 === 首个标签（§7.5 规则） |
+| 3 | 管理页 `/tags`、`/categories`、编辑器分类单选/标签多选（页面壳 + 关键 DOM，不做浏览器自动化） | **PASS** | `/tags`、`/categories`、`/posts/new`、`/posts/1/edit` 均 200 + `#root` + `/assets/app.js`；bundle 命中 `合并到…`、`一篇文章一个分类`、`转移到`、`新建分类名称`、`新建标签名称`、`标签（多选，计数只统计已发布文章）`、`"select"`、`"checkbox"`、`"/api/tags/merge"`（esbuild 的 `\uXXXX` 转义已还原后断言） |
+| 4 | 博客端分类页/导航/文章 meta/侧栏计数/列表卡片/tags 索引 | **PASS** | `/categories/`、`/categories/remix/`、`/categories/sqlite/`、`/categories/uncategorized/` 均 200；分类列表区只含该分类文章（Remix 2 篇、SQLite 1 篇；侧栏全局 recent 已排除在断言之外）；导航出现「分类」；文章 meta 分类、列表卡片 `category-chip`、侧栏 categories 计数（Remix 2 / SQLite 1）来自真实分类；`/tags` 索引 remix 3 / sqlite 1 与后台计数一致；sitemap 含全部分类页；无死链 |
+| 5 | 断言入库 + QA 报告 + 缺陷回派 | **PASS** | 新增 `tests/taxonomy.test.mjs`（16 用例）并接入 `gate.sh` 为 2b（taxonomy 先于 API 套件、跑在全新 seed 上）；`tests/blog.test.mjs` 新增分类归档用例（13/13）；本报告记录 commit/逐项结果；本轮 **0 缺陷** |
+
+**关键证明（分类不再取首个标签）**：套件临时建一篇 `category=qa-real-category`、首个标签 `qa-first-tag` 的已发布文章并重建博客，断言文章页 `article-meta__category` 指向 `/categories/qa-real-category`、分类标记不指向 `/tags/qa-first-tag`、不生成 `/categories/qa-first-tag` 页、分类归档页只含该分类文章、首页卡片与侧栏均走 `/categories/qa-real-category`。测试在 `finally` 里删除文章/标签/分类，随后 `gate.sh` 用种子数据重建默认站点。
+
+## 二、原始输出（摘要）
+
+```
+PASS  1b. npm run build -w apps/admin (exit 0)             client bundle 382.9 KB
+PASS  1c. npm run seed -w apps/admin (fresh DB migrated + seeded)
+PASS  2a. admin boots with the README command and answers /api/auth/me
+PASS  2b. taxonomy contract suite (tests/taxonomy.test.mjs) → tests 16, pass 16, fail 0
+PASS  2c. API contract suite (tests/api.test.mjs)           → tests 22, pass 22, fail 0
+PASS  3a. BLOG_API_URL=... npm run build -w apps/blog (exit 0) → 16 pages, Complete!
+PASS  3b. built site serves (scripts/qa/serve-dist.mjs)
+PASS  3c. blog output suite (tests/blog.test.mjs)           → tests 13, pass 13, fail 0
+       [qa] article JS payload: 3.82KB gzip（预算 30KB）；dist 23 files / 0.32 MB
+PASS  5. repository hygiene (no db/env/dist/secrets tracked)
+GATE: PASS
+```
+
+复现：
+
+```bash
+rm -rf /tmp/qa-tax && git clone <本仓库> /tmp/qa-tax && cd /tmp/qa-tax
+npm install --cache /tmp/qa-npm-cache
+QA_ADMIN_PORT=3001 QA_BLOG_PORT=4322 bash scripts/qa/gate.sh
+```
+
+## 三、新增/更新门禁
+
+| 文件 | 变更 |
+|---|---|
+| `tests/taxonomy.test.mjs` | 新增：迁移回填（临时库重放 0001→0004）、种子不变量、公开 tags/categories 形状与只统计已发布、401、标签 CRUD/merge、分类 CRUD/reassign/保留分类、文章集成与 `?category=`、草稿不外泄、管理页壳与 bundle 标记、分类≠首个标签时的博客重建证明、收尾复原校验（16 用例） |
+| `tests/blog.test.mjs` | 新增分类归档/导航/meta/卡片/侧栏计数用例；sitemap 断言补 `/categories`、`/categories/remix`、`/categories/sqlite`（13 用例） |
+| `scripts/qa/gate.sh` | 管理端阶段新增 2b taxonomy 套件（先于 API 套件，使用全新 seed），API 顺延为 2c |
+
+环境变量：沿用 `QA_ADMIN_PORT` / `QA_BLOG_PORT` / `QA_SKIP_INSTALL=1`；taxonomy 套件会额外做一次 fixture 博客构建，随后门禁重建默认站点。
+
+## 四、观察与已知限制（非失败项）
+
+1. **taxonomy 套件依赖全新 seed**：它在 `gate.sh` 中紧跟 seed 运行、先于其它会改库的套件；单独运行前需 `npm run seed -w apps/admin`（与 `tests/api.test.mjs` 的前置条件一致）。
+2. **`qa-tag` 测试残留**：`tests/api.test.mjs` 创建文章时隐式建了 `qa-tag`，删文章不会删标签（SPEC 未要求级联删标签），因此门禁用种子构建的 `/tags` 索引还会出现 0 计数的 `QA Tag`。这是测试顺序产生的产物，不是产品缺陷；分类断言不受影响。
+3. **端口**：3000/4321 被其它 worker 的 admin/astro 长驻进程占用，本轮门禁改用 3001/4322；`gate.sh` 的 README preview 冒烟仅在 4321 时执行（本项已在历次报告中覆盖）。
+4. **公开分类列表包含 0 篇分类**：草稿独占的分类会以 `count:0` 出现在公开列表（`uncategorized` 按 §7.2 必须包含）；已断言草稿不进入计数、列表与 `?category=` 结果。
+5. **`GET /api/categories` 返回额外的 `page`/`limit`**：SPEC §7.2 只要求 `{items,total}`；额外字段是向后兼容的扩展，不算违约。
+6. **管理端 UI 无浏览器自动化**：按 bead 口径只做页面壳 + bundle 关键标记断言（既有 QA 口径一致）。
