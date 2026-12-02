@@ -1,0 +1,51 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Sidebar from '../../components/Sidebar.astro';
+import { fetchAllSummaries, fetchTags } from '../../lib/api';
+
+const [tags, summaries] = await Promise.all([fetchTags(), fetchAllSummaries()]);
+const sorted = [...tags].sort(
+  (a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-CN'),
+);
+const total = sorted.reduce((sum, tag) => sum + tag.count, 0);
+---
+
+<BaseLayout
+  title="标签"
+  description={`全部文章标签（${sorted.length} 个）`}
+  canonicalPath="/tags"
+>
+  <div class="container">
+    <div class="page-shell">
+      <div class="page-shell__main">
+        <header class="tag-header">
+          <h1 class="page-title">标签</h1>
+          <span class="tag-header__count">
+            {sorted.length} 个标签 · {total} 次标记
+          </span>
+        </header>
+
+        {sorted.length > 0 ? (
+          <div class="card archive-card">
+            <div class="tag-index">
+              {sorted.map((tag) => (
+                <a class="tag-pill" href={`/tags/${tag.slug}`}>
+                  {tag.name}
+                  <span class="tag-pill__count">{tag.count}</span>
+                </a>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p class="empty-state">还没有标签。</p>
+        )}
+
+        <p class="back-link">
+          <a href="/">← 返回首页</a>
+        </p>
+      </div>
+
+      <Sidebar posts={summaries} tags={tags} />
+    </div>
+  </div>
+</BaseLayout>

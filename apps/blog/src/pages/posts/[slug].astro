@@ -4,7 +4,13 @@ import Comments from '../../components/Comments.astro';
 import PostInteractions from '../../components/PostInteractions.astro';
 import PostItem from '../../components/PostItem.astro';
 import Sidebar from '../../components/Sidebar.astro';
-import { fetchAllSummaries, fetchPost, fetchTags, relatedPosts } from '../../lib/api';
+import {
+  fetchAllSummaries,
+  fetchPost,
+  fetchTags,
+  postCategory,
+  relatedPosts,
+} from '../../lib/api';
 import { estimateReadingMinutes, renderMarkdown, stripMarkdown } from '../../lib/markdown';
 import { formatDate } from '../../lib/format';
 import { mediaUrl, siteUrl } from '../../lib/site';
@@ -53,10 +59,14 @@ const hasAside = showToc || theme.sidebar.sidebar_widgets.length > 0;
 const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
 const canonicalPath = `/posts/${post.slug}`;
 const authorName = post.author || theme.basic.author_name;
-const category = post.tags[0] ?? null;
-// When the category label is already shown, the tag row lists the remaining
-// tags so the primary tag does not appear twice.
-const tagPills = theme.post.meta_category ? post.tags.slice(1) : post.tags;
+const category = postCategory(post, tagNames);
+const showCategory = theme.post.meta_category && Boolean(category);
+// When the category is also present as a tag (the §7.5 backfill copies the
+// first tag), show it once — as the category label — and keep the other tags.
+const tagPills =
+  showCategory && category
+    ? post.tags.filter((tag) => tag !== category.slug)
+    : post.tags;
 
 // Meta row word count: CJK characters + Latin word tokens.
 const plainText = stripMarkdown(post.content_md ?? '');
@@ -77,6 +87,7 @@ const jsonLd = {
   author: { '@type': 'Person', name: authorName },
   image: cover ?? undefined,
   mainEntityOfPage: siteUrl(canonicalPath),
+  articleSection: category?.name,
   keywords: (post.tags ?? []).join(', ') || undefined,
   publisher: { '@type': 'Organization', name: theme.basic.site_title },
 };
@@ -164,9 +175,9 @@ const jsonLd = {
                   <span>{readingMinutes} 分钟</span>
                 </span>
               )}
-              {theme.post.meta_category && category && (
-                <a class="article-meta__category" href={`/tags/${category}`}>
-                  {tagNames[category] ?? category}
+              {showCategory && category && (
+                <a class="article-meta__category" href={category.href}>
+                  {category.name}
                 </a>
               )}
             </div>

@@ -1,4 +1,5 @@
 ---
+import { fetchCategories } from '../lib/api';
 import { mediaUrl, siteUrl } from '../lib/site';
 import { getTheme } from '../lib/theme';
 import '../styles/global.css';
@@ -35,6 +36,7 @@ const {
 } = Astro.props;
 
 const theme = await getTheme();
+const categories = await fetchCategories();
 const siteTitle = theme.basic.site_title;
 const resolvedDescription = description ?? theme.basic.site_description;
 
@@ -57,7 +59,11 @@ const navItems = [
   { href: '/', label: '首页' },
   { href: '/page/1', label: '归档' },
   ...(hasTagsIndex ? [{ href: '/tags', label: '标签' }] : []),
-  ...(hasCategoriesIndex ? [{ href: '/categories', label: '分类' }] : []),
+  // The category nav entry only appears once the API actually returns
+  // categories; an old admin build therefore never links a dead archive.
+  ...(hasCategoriesIndex && categories.length > 0
+    ? [{ href: '/categories', label: '分类' }]
+    : []),
   ...(hasAbout ? [{ href: '/about', label: '关于' }] : []),
   ...(hasFriends ? [{ href: '/friends', label: '友链' }] : []),
   { href: '/rss.xml', label: 'RSS' },

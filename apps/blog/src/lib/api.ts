@@ -7,7 +7,7 @@
  * empty site.
  */
 
-import type { Post, PostListResponse, PostSummary, Tag } from './types';
+import type { Category, Post, PostListResponse, PostSummary, Tag } from './types';
 
 export const PAGE_SIZE = 10;
 
@@ -55,6 +55,7 @@ export async function fetchPostPage(
   page = 1,
   limit = PAGE_SIZE,
   tag?: string,
+  category?: string,
 ): Promise<PostListResponse> {
   const params = new URLSearchParams({
     status: 'published',
@@ -62,6 +63,7 @@ export async function fetchPostPage(
     limit: String(limit),
   });
   if (tag) params.set('tag', tag);
+  if (category) params.set('category', category);
   return normalizePage(await request<PostListResponse>(`/api/posts?${params}`));
 }
 
@@ -102,11 +104,178 @@ export function fetchPost(slug: string): Promise<Post> {
   return promise;
 }
 
+function toTag(raw: unknown): Tag | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Record<string, unknown>;
+  const slug = typeof item.slug === 'string' ? item.slug.trim() : '';
+  if (!slug) return null;
+  const name = typeof item.name === 'string' && item.name.trim() !== '' ? item.name.trim() : slug;
+  const count = Number(item.count);
+  return { slug, name, count: Number.isFinite(count) ? count : 0 };
+}
+
+interface TagPage {
+  items?: unknown[];
+  total?: number;
+  page?: number;
+  limit?: number;
+}
+
+/**
+ * All tags. SPEC §7.2 turns `GET /api/tags` into a paginated `{items,…}`
+ * envelope; the previous API returned a bare array. Accept both and page
+ * through the envelope when the backend caps the default limit.
+ */
+async function loadTags(): Promise<Tag[]> {
+  const first = await request<Tag[] | TagPage>('/api/tags');
+  if (Array.isArray(first)) {
+    return first.map(toTag).filter((tag): tag is Tag => tag !== null);
+  }
+
+  const items: Tag[] = (Array.isArray(first?.items) ? first.items : [])
+    .map(toTag)
+    .filter((tag): tag is Tag => tag !== null);
+  const total = Number(first?.total);
+  const limit = Number(first?.limit);
+
+  if (Number.isFinite(total) && Number.isFinite(limit) && limit > 0) {
+    for (let page = 2; items.length < total && page <= 50; page += 1) {
+      const next = await request<TagPage>(`/api/tags?page=${page}&limit=${limit}`);
+      const nextItems = (Array.isArray(next?.items) ? next.items : [])
+        .map(toTag)
+        .filter((tag): tag is Tag => tag !== null);
+      if (nextItems.length === 0) break;
+      items.push(...nextItems);
+    }
+  }
+
+  // De-duplicate by slug (pagination overlap would otherwise double rows).
+  const unique = new Map(items.map((tag) => [tag.slug, tag]));
+  return [...unique.values()];
+}
+
 let tagsPromise: Promise<Tag[]> | null = null;
 
 export function fetchTags(): Promise<Tag[]> {
-  tagsPromise ??= request<Tag[]>('/api/tags');
+  tagsPromise ??= loadTags();
   return tagsPromise;
+}
+
+function toCategory(raw: unknown): Category | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Record<string, unknown>;
+  const slug = typeof item.slug === 'string' ? item.slug.trim() : '';
+  if (!slug) return null;
+  const id = Number(item.id);
+  const count = Number(item.count);
+  const sort = Number(item.sort);
+  return {
+    id: Number.isFinite(id) ? id : 0,
+    slug,
+    name:
+      typeof item.name === 'string' && item.name.trim() !== '' ? item.name.trim() : slug,
+    description: typeof item.description === 'string' ? item.description : '',
+    count: Number.isFinite(count) ? count : 0,
+    sort: Number.isFinite(sort) ? sort : 0,
+  };
+}
+
+let categoriesPromise: Promise<Category[]> | null = null;
+let categoriesWarned = false;
+
+/**
+ * Categories for this build (docs/SPEC.md §7.2). The endpoint may not exist
+ * yet while the admin side is being upgraded, so failures degrade to an empty
+ * list with one warning instead of aborting the build — every consumer then
+ * falls back to the legacy first-tag behaviour.
+ */
+export function fetchCategories(): Promise<Category[]> {
+  categoriesPromise ??= (async () => {
+    const url = `${API_BASE}/api/categories`;
+    try {
+      const payload = await request<unknown>('/api/categories');
+      const items = Array.isArray(payload)
+        ? payload
+        : payload &&
+            typeof payload === 'object' &&
+            Array.isArray((payload as { items?: unknown }).items)
+          ? (payload as { items: unknown[] }).items
+          : null;
+      if (!items) throw new Error('unexpected payload shape');
+      return items
+        .map(toCategory)
+        .filter((category): category is Category => category !== null);
+    } catch (cause) {
+      if (!categoriesWarned) {
+        categoriesWarned = true;
+        console.warn(
+          `[blog] Categories API unavailable at ${url} (${(cause as Error).message}). ` +
+            'Falling back to first-tag categories; /categories archives will not be generated.',
+        );
+      }
+      return [];
+    }
+  })();
+  return categoriesPromise;
+}
+
+/** The category label to show for a post. */
+export interface PostCategory {
+  slug: string;
+  name: string;
+  href: string;
+  /** `tag` means the API predates categories and this is the first-tag fallback. */
+  source: 'category' | 'tag';
+}
+
+let missingCategoryWarned = false;
+
+/**
+ * A post's category for display. Uses the real `category` from the API when
+ * present; otherwise falls back to the legacy "first tag is the category"
+ * behaviour (one warning per build) so the site keeps working mid-upgrade.
+ */
+export function postCategory(
+  post: Pick<PostSummary, 'tags' | 'category'>,
+  tagNames: Record<string, string> = {},
+): PostCategory | null {
+  const category = post.category;
+  if (category && typeof category.slug === 'string' && category.slug.trim() !== '') {
+    const slug = category.slug.trim();
+    return {
+      slug,
+      name: (category.name || '').trim() || tagNames[slug] || slug,
+      href: `/categories/${slug}`,
+      source: 'category',
+    };
+  }
+
+  const primary = (post.tags ?? [])[0];
+  if (!primary) return null;
+
+  if (!missingCategoryWarned) {
+    missingCategoryWarned = true;
+    console.warn(
+      '[blog] Posts have no `category` field (API not upgraded to SPEC §7 yet?) — ' +
+        'falling back to the first tag as the category label.',
+    );
+  }
+
+  return {
+    slug: primary,
+    name: tagNames[primary] ?? primary,
+    href: `/tags/${primary}`,
+    source: 'tag',
+  };
+}
+
+/** Whether a published summary belongs to the category archive `slug`. */
+export function postInCategory(post: PostSummary, slug: string): boolean {
+  if (post.category && typeof post.category.slug === 'string') {
+    return post.category.slug === slug;
+  }
+  // Legacy payloads acted on the first tag; keep those archives populated.
+  return (post.tags ?? [])[0] === slug;
 }
 
 /** Posts sharing at least one tag with `post`, best match first. */

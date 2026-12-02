@@ -1,0 +1,92 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PostItem from '../../components/PostItem.astro';
+import Sidebar from '../../components/Sidebar.astro';
+import {
+  fetchAllSummaries,
+  fetchCategories,
+  fetchTags,
+  postInCategory,
+} from '../../lib/api';
+import { getTheme } from '../../lib/theme';
+import type { Category, PostSummary } from '../../lib/types';
+
+interface Props {
+  category: Category;
+  posts: PostSummary[];
+  tagNames: Record<string, string>;
+}
+
+export async function getStaticPaths() {
+  const [categories, summaries, tags] = await Promise.all([
+    fetchCategories(),
+    fetchAllSummaries(),
+    fetchTags(),
+  ]);
+  const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
+
+  return categories
+    .filter((category) => category.slug)
+    .map((category) => ({
+      params: { slug: category.slug },
+      props: {
+        category,
+        posts: summaries.filter((post) => postInCategory(post, category.slug)),
+        tagNames,
+      },
+    }));
+}
+
+const { category, posts, tagNames } = Astro.props;
+const [theme, tags, allSummaries] = await Promise.all([
+  getTheme(),
+  fetchTags(),
+  fetchAllSummaries(),
+]);
+---
+
+<BaseLayout
+  title={`分类：${category.name}`}
+  description={
+    category.description ||
+    `${category.name} 分类下的全部文章（${posts.length} 篇）`
+  }
+  canonicalPath={`/categories/${category.slug}`}
+>
+  <div class="container">
+    <div class="page-shell">
+      <div class="page-shell__main">
+        <header class="tag-header">
+          <h1 class="page-title">{category.name}</h1>
+          <span class="tag-header__count">{posts.length} 篇文章</span>
+        </header>
+
+        {category.description && <p class="page-lede">{category.description}</p>}
+
+        {posts.length > 0 ? (
+          <div class="card archive-card">
+            <ul class="post-list post-list--rows">
+              {posts.map((post) => (
+                <PostItem
+                  post={post}
+                  tagNames={tagNames}
+                  variant="row"
+                  coverMode={theme.post.list_cover_mode}
+                  defaultCover={theme.post.default_cover}
+                />
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p class="empty-state">这个分类下还没有文章。</p>
+        )}
+
+        <p class="back-link">
+          <a href="/categories">← 全部分类</a>
+        </p>
+      </div>
+
+      <Sidebar posts={allSummaries} tags={tags} />
+    </div>
+  </div>
+</BaseLayout>

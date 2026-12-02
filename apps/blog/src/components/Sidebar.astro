@@ -7,7 +7,7 @@
  * below 1024px the whole thing collapses into a slide-in drawer opened by a
  * small fixed pill, so the reading column keeps the full width on phones.
  */
-import { fetchPost } from '../lib/api';
+import { fetchPost, postCategory } from '../lib/api';
 import { isoDay } from '../lib/format';
 import { mediaUrl } from '../lib/site';
 import { getTheme } from '../lib/theme';
@@ -25,16 +25,32 @@ const widgets = theme.sidebar.sidebar_widgets;
 
 const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
 
-// Categories mirror the article detail label: the first tag of each post.
-const categoryCounts = new Map<string, number>();
+// Categories come from the post payload (SPEC §7). `postCategory` keeps the
+// legacy "first tag" behaviour for API builds that predate categories, so the
+// widget still renders during the admin upgrade.
+const categoryMap = new Map<
+  string,
+  { slug: string; name: string; count: number; href: string }
+>();
 for (const post of posts) {
-  const primary = (post.tags ?? [])[0];
-  if (!primary) continue;
-  categoryCounts.set(primary, (categoryCounts.get(primary) ?? 0) + 1);
+  const category = postCategory(post, tagNames);
+  if (!category) continue;
+  const key = `${category.source}:${category.slug}`;
+  const existing = categoryMap.get(key);
+  if (existing) {
+    existing.count += 1;
+  } else {
+    categoryMap.set(key, {
+      slug: category.slug,
+      name: category.name,
+      count: 1,
+      href: category.href,
+    });
+  }
 }
-const categories = [...categoryCounts.entries()]
-  .map(([slug, count]) => ({ slug, name: tagNames[slug] ?? slug, count }))
-  .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-CN'));
+const categories = [...categoryMap.values()].sort(
+  (a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-CN'),
+);
 
 const sortedTags = [...tags].sort(
   (a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-CN'),
@@ -144,7 +160,7 @@ if (theme.sidebar.profile_stats === 'posts') {
             <ul class="widget__list">
               {categories.slice(0, 8).map((category) => (
                 <li>
-                  <a href={`/tags/${category.slug}`}>
+                  <a href={category.href}>
                     <span class="widget__list-title">{category.name}</span>
                     <span class="widget__count">{category.count}</span>
                   </a>

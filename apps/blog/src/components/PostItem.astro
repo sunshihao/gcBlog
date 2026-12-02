@@ -1,6 +1,7 @@
 ---
 import type { PostSummary } from '../lib/types';
 import type { CoverMode } from '../lib/theme';
+import { postCategory } from '../lib/api';
 import { formatDate, isoDay, readingLabel } from '../lib/format';
 import { mediaUrl } from '../lib/site';
 
@@ -27,6 +28,12 @@ const href = `/posts/${post.slug}`;
 const day = isoDay(post.published_at);
 const mode = cover ? coverMode : 'none';
 const showCover = Boolean(cover) && mode !== 'none';
+// The post's single category (SPEC §7). When the category is also present as
+// a tag (the backfill copies the first tag), show it once — as the chip.
+const category = postCategory(post, tagNames);
+const visibleTags = category
+  ? post.tags.filter((tag) => tag !== category.slug)
+  : post.tags;
 const classes = [
   'post-item',
   variant === 'row' ? 'post-item--row' : 'post-item--card',
@@ -48,10 +55,13 @@ const classes = [
       <div class="post-item__body">
         <h3 class="post-item__title"><a href={href}>{post.title}</a></h3>
         <div class="post-item__meta">
+          {category && (
+            <a class="category-chip" href={category.href}>{category.name}</a>
+          )}
           <span>{readingLabel(post.reading_minutes)}</span>
-          {post.tags.length > 0 && (
+          {visibleTags.length > 0 && (
             <span class="tag-row">
-              {post.tags.map((tag) => (
+              {visibleTags.map((tag) => (
                 <a class="tag-pill" href={`/tags/${tag}`}>{tagNames[tag] ?? tag}</a>
               ))}
             </span>
@@ -71,12 +81,17 @@ const classes = [
           <time datetime={post.published_at ?? undefined}>{formatDate(post.published_at)}</time>
           <span class="post-meta__dot" aria-hidden="true">·</span>
           <span>{readingLabel(post.reading_minutes)}</span>
+          {category && (
+            <a class="category-chip post-item__category" href={category.href}>
+              {category.name}
+            </a>
+          )}
         </p>
         <h3 class="post-item__title"><a href={href}>{post.title}</a></h3>
         {post.excerpt && <p class="post-item__excerpt">{post.excerpt}</p>}
-        {post.tags.length > 0 && (
+        {visibleTags.length > 0 && (
           <div class="tag-row">
-            {post.tags.map((tag) => (
+            {visibleTags.map((tag) => (
               <a class="tag-pill" href={`/tags/${tag}`}>{tagNames[tag] ?? tag}</a>
             ))}
           </div>

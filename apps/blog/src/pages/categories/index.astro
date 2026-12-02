@@ -1,0 +1,61 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Sidebar from '../../components/Sidebar.astro';
+import { fetchAllSummaries, fetchCategories, fetchTags } from '../../lib/api';
+
+const [categories, summaries, tags] = await Promise.all([
+  fetchCategories(),
+  fetchAllSummaries(),
+  fetchTags(),
+]);
+
+const published = categories.filter((category) => category.slug);
+const total = published.reduce((sum, category) => sum + category.count, 0);
+---
+
+<BaseLayout
+  title="分类"
+  description={`全部文章分类（${published.length} 个）`}
+  canonicalPath="/categories"
+>
+  <div class="container">
+    <div class="page-shell">
+      <div class="page-shell__main">
+        <header class="tag-header">
+          <h1 class="page-title">分类</h1>
+          <span class="tag-header__count">
+            {published.length} 个分类 · {total} 篇文章
+          </span>
+        </header>
+
+        {published.length > 0 ? (
+          <div class="card archive-card">
+            <ul class="category-list">
+              {published.map((category) => (
+                <li class="category-list__item">
+                  <a class="category-list__link" href={`/categories/${category.slug}`}>
+                    <span class="category-list__name">{category.name}</span>
+                    {category.description && (
+                      <span class="category-list__desc">{category.description}</span>
+                    )}
+                    <span class="category-list__count">{category.count} 篇</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p class="empty-state">
+            后台还没有分类数据。管理端升级并回填分类后，这里会列出全部分类。
+          </p>
+        )}
+
+        <p class="back-link">
+          <a href="/">← 返回首页</a>
+        </p>
+      </div>
+
+      <Sidebar posts={summaries} tags={tags} />
+    </div>
+  </div>
+</BaseLayout>

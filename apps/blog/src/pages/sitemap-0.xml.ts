@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { PAGE_SIZE, fetchAllSummaries, fetchTags } from '../lib/api';
+import { PAGE_SIZE, fetchAllSummaries, fetchCategories, fetchTags } from '../lib/api';
 import { isoDay } from '../lib/format';
 import { siteUrl } from '../lib/site';
 
@@ -13,11 +13,17 @@ function escapeXml(value: string): string {
 }
 
 export const GET: APIRoute = async () => {
-  const [posts, tags] = await Promise.all([fetchAllSummaries(), fetchTags()]);
+  const [posts, tags, categories] = await Promise.all([
+    fetchAllSummaries(),
+    fetchTags(),
+    fetchCategories(),
+  ]);
 
   const entries: Array<{ loc: string; lastmod?: string }> = [
     { loc: siteUrl('/') },
     { loc: siteUrl('/about') },
+    { loc: siteUrl('/tags') },
+    ...(categories.length > 0 ? [{ loc: siteUrl('/categories') }] : []),
   ];
 
   for (const post of posts) {
@@ -29,6 +35,10 @@ export const GET: APIRoute = async () => {
 
   for (const tag of tags) {
     if (tag.slug) entries.push({ loc: siteUrl(`/tags/${tag.slug}`) });
+  }
+
+  for (const category of categories) {
+    if (category.slug) entries.push({ loc: siteUrl(`/categories/${category.slug}`) });
   }
 
   const totalPages = Math.ceil(posts.length / PAGE_SIZE);

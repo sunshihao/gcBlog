@@ -46,7 +46,10 @@ BLOG_API_URL=http://127.0.0.1:3000 SITE_URL=https://example.com npm run build -w
 |---|---|
 | `/` | 首页：精选 + 最新 + 标签云 + 分页 |
 | `/posts/[slug]` | 文章页：正文、TOC、点赞、评论、上下篇、相关文章 |
+| `/tags` | 标签索引（全部标签 + 计数） |
 | `/tags/[slug]` | 标签归档 |
+| `/categories` | 分类索引（全部分类 + 计数，分类接口可用时出现在导航） |
+| `/categories/[slug]` | 分类归档（一篇文章一个分类，版式同标签页） |
 | `/page/[n]` | 分页归档（n ≥ 2） |
 | `/about` | 关于 |
 | `/search` | 站内搜索（构建期 `/search-index.json`，前端纯 JS 过滤） |
@@ -61,7 +64,8 @@ BLOG_API_URL=http://127.0.0.1:3000 SITE_URL=https://example.com npm run build -w
 
 - `GET /api/posts?status=published&page=N&limit=10` —— 首页、分页、全量摘要（用于精选/相关/上下篇）
 - `GET /api/posts/:slug` —— 每篇文章的完整 markdown，构建时用 `marked` + `highlight.js` 渲染成 HTML
-- `GET /api/tags` —— 标签云、标签归档与标签名称
+- `GET /api/tags` —— 标签云、标签归档与标签名称（兼容旧的裸数组与 SPEC §7.2 的分页 `{items,…}` 形状）
+- `GET /api/categories` —— 分类索引、分类归档、导航「分类」与侧栏分类部件（见下方回退说明）
 
 API 不可达、返回非 2xx 或超时（15s）时，构建会**立即失败**并打印可操作的错误，例如：
 
@@ -78,6 +82,20 @@ Start apps/admin first (ADMIN_PORT=3000) or point BLOG_API_URL at a running API.
 - `POST /api/posts/:slug/reactions` —— 点赞（`kind: "like"`，服务端按 visitor 幂等；本地 localStorage 记忆状态）
 - `POST /api/posts/:slug/views` —— 每次会话记一次浏览
 - `/search-index.json` —— 构建期生成的标题/摘要/标签/正文索引，搜索页用原生 JS 过滤
+
+### 分类（SPEC §7）
+
+文章带唯一分类 `category:{id,slug,name}`（可为 `uncategorized`）。博客端：
+
+- 文章页 meta 右侧的分类标签、列表卡片的分类徽标、侧栏「分类」部件（计数）全部读
+  `post.category`，链接指向 `/categories/<slug>`；分类每页 `/categories/[slug]` 复用标签页版式。
+- `/categories` 索引页由 `GET /api/categories` 驱动，导航项「分类」仅在接口返回非空时出现。
+- 分类接口不可用（未升级的后台、404、超时）时构建**不失败**：打印一条警告，分类列表按空处理，
+  导航不显示「分类」，文章标签回退到旧的「首个标签即分类」行为（同样只警告一次）。
+  这保证后端升级期间博客始终可构建、可阅读。
+- `/tags` 索引与 `/tags/[slug]` 保持不变；`fetchTags` 同时接受旧的裸数组和新的 `{items,total,…}`
+  分页形状，并在分页时自动取全量，计数与后台一致。
+- sitemap 会带上 `/tags`、`/categories`（有分类时）以及每个标签/分类归档。
 
 ### 交互与部署形态
 

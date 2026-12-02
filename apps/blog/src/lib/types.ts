@@ -4,6 +4,20 @@
  * `packages/shared` so the two apps stay decoupled at runtime.
  */
 
+/** A post's single category (docs/SPEC.md §7.2). */
+export interface CategoryRef {
+  id: number;
+  slug: string;
+  name: string;
+}
+
+/** Category with archive metadata from `GET /api/categories`. */
+export interface Category extends CategoryRef {
+  description: string;
+  count: number;
+  sort: number;
+}
+
 export interface PostSummary {
   id: number;
   slug: string;
@@ -14,6 +28,11 @@ export interface PostSummary {
   tags: string[];
   cover_url: string | null;
   featured: boolean | number;
+  /**
+   * Primary category. Optional because the API may predate SPEC §7.3; the
+   * blog then falls back to the first tag (see `postCategory` in api.ts).
+   */
+  category?: CategoryRef | null;
 }
 
 export interface Post extends PostSummary {

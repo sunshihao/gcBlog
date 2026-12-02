@@ -1119,6 +1119,34 @@ body.has-hero main {
   opacity: 0.7;
 }
 
+/* Category badge — a post has one category (SPEC §7). Reads as a soft accent
+   chip so it stays distinct from the neutral tag pills beside it. */
+.category-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-inner);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.73rem;
+  line-height: 1.55;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.category-chip:hover {
+  color: var(--accent-hover);
+  border-color: var(--accent);
+}
+
+/* On cards the category sits at the far right of the meta line (dhc.ink). */
+.post-item__category {
+  margin-left: auto;
+}
+
 /* Card list (home, related) */
 
 .post-list {
@@ -1315,6 +1343,18 @@ body.has-hero main {
 }
 
 .tag-cloud .tag-pill {
+  padding: 0.24rem 0.65rem;
+  font-size: 0.8rem;
+}
+
+/* Full tag index at /tags — denser than the cloud, same pill language. */
+.tag-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tag-index .tag-pill {
   padding: 0.24rem 0.65rem;
   font-size: 0.8rem;
 }
@@ -2582,6 +2622,67 @@ body.sidebar-open {
   color: var(--faint);
   font-family: var(--font-mono);
   font-size: 0.78rem;
+}
+
+/* Category index at /categories — bordered rows in a responsive grid. */
+.category-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.category-list__item {
+  min-width: 0;
+}
+
+.category-list__link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.2rem 0.75rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-inner);
+  background: transparent;
+  text-decoration: none;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.category-list__link:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.category-list__name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.category-list__desc {
+  grid-column: 1 / 2;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.category-list__count {
+  grid-column: 2 / 3;
+  grid-row: 1 / 2;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  white-space: nowrap;
 }
 
 .archive-card {
