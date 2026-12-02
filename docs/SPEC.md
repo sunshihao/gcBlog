@@ -277,3 +277,53 @@ ALTER TABLE posts ADD COLUMN category_id INTEGER REFERENCES categories(id);
 ### 7.5 迁移与回填
 
 `0004_tags_categories.sql`：建表 → `posts.category_id` → 回填：每篇文章若其**第一个标签**存在，则按该标签建同名同 slug 的分类并归入；无标签的归 `uncategorized`。回填后 `posts` 里不再有 NULL 分类。
+
+### 6.5 v1.4 扩展（对齐 Dream2.0 Plus 的 settings）
+
+在既有 7 组 51 键基础上补 41 键，并新增 1 个分组 `enhance`（增强）。合计 **8 组 92 键**。命名尽量贴主题原字段，便于对照。
+
+| 组 | 键 | 类型 | 默认 | 含义 |
+|---|---|---|---|---|
+| basic_info | favicon | attachment | "" | 站点图标（`<link rel=icon>`） |
+| | time_format | select(YYYY-MM-DD / YYYY年M月D日 / MMM D, YYYY) | YYYY-MM-DD | 全站日期格式 |
+| | police_icp | text | "" | 公安备案号（页脚） |
+| | site_birthday | date | "" | 建站日期（用于「已运行 N 天」） |
+| | copy_notice | text | "" | 复制正文时追加的说明 |
+| | footer_layout | select(simple / two-col) | simple | 页脚版式 |
+| | referrer_policy | select(no-referrer / strict-origin-when-cross-origin / 空) | strict-origin-when-cross-origin | 外链 referrer 策略 |
+| basic_style | accent_night | color | #cbba7d | 暗色强调色 |
+| | font_family | select(system / serif / rounded / mono) | system | 正文字体族 |
+| | bg_image | attachment | "" | 站点背景图（非首页） |
+| | bg_blur | switch | true | 背景图模糊 |
+| | banner_hide_mask | switch | false | 隐藏 Banner 遮罩 |
+| | banner_description | text | "" | Banner 副文案（优先于 site_subtitle） |
+| | toc_style | select(aside / drawer / both) | both | 目录形态 |
+| | sidebar_width | number(220-380) | 300 | 侧栏宽度 px |
+| | show_progress | switch | true | 顶部阅读进度条 |
+| post | top_cover_mode | select(full / small / none) | full | 置顶文章封面模式 |
+| | show_breadcrumb | switch | true | 详情页面包屑 |
+| | show_copyright | switch | true | 版权声明块 |
+| | copyright_text | textarea | "本文作者：{{author}}，转载请注明出处。" | 版权文案，支持 `{{author}}` `{{url}}` |
+| | image_max_height | number(200-800) | 480 | 正文图片最大高度 px |
+| | code_fold | switch | false | 超过 20 行的代码块默认折叠 |
+| | show_share | switch | false | 分享按钮（复制链接/微博） |
+| | list_page_size | number(6-24) | 10 | 首页每页文章数 |
+| sidebar | widget_categories_limit | number(3-20) | 8 | 分类部件条数上限 |
+| | widget_tags_limit | number(3-30) | 15 | 标签部件条数上限 |
+| | widget_recent_limit | number(3-10) | 5 | 最新文章条数上限 |
+| page_config | search_enabled | switch | true | 站内搜索入口 |
+| | message_board_enabled | switch | false | 留言板页开关 |
+| | message_board_intro | textarea | "" | 留言板说明 |
+| | friends_apply_url | text | "" | 友链申请地址 |
+| | tag_colors | switch | false | 标签随机配色徽标 |
+| enhance | back_to_top | switch | true | 回到顶部按钮 |
+| | code_copy | switch | true | 代码块复制按钮 |
+| | lightbox | switch | true | 图片点击放大 |
+| | external_new_tab | switch | true | 外链新窗口打开 |
+| | reading_progress | switch | true | 段落阅读进度（与 show_progress 独立，按滚动比例显示） |
+| | smooth_scroll | switch | true | 锚点平滑滚动 |
+| custom | external_js_head | text | "" | 外链 JS（head） |
+| | inline_js_head | code | "" | 内联 JS（head） |
+| | head_extra_html | code | "" | 追加到 `</head>` 前的原始 HTML（如统计脚本） |
+
+约束：新增键必须由 schema 驱动（`/api/theme/schema` 自动带出，管理端零硬编码）；非法枚举值 400；`enhance` 组在管理端显示为「增强」。
