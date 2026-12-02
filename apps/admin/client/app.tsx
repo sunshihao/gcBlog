@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { api, onUnauthorized } from './api.ts'
 import { Spinner } from './components.tsx'
 import { Link, navigate, usePath } from './router.tsx'
+import { CategoriesPage } from './pages/categories.tsx'
 import { CommentsPage } from './pages/comments.tsx'
 import { EditorPage } from './pages/editor.tsx'
 import { ExportPage } from './pages/export.tsx'
@@ -10,10 +11,13 @@ import { LoginPage } from './pages/login.tsx'
 import { MediaPage } from './pages/media.tsx'
 import { PostsPage } from './pages/posts.tsx'
 import { SettingsPage } from './pages/settings.tsx'
+import { TagsPage } from './pages/tags.tsx'
 import { ThemePage } from './pages/theme.tsx'
 
 const NAV_ITEMS = [
   { href: '/', label: '文章' },
+  { href: '/tags', label: '标签' },
+  { href: '/categories', label: '分类' },
   { href: '/comments', label: '评论' },
   { href: '/media', label: '媒体' },
   { href: '/theme', label: '主题' },
@@ -90,6 +94,8 @@ function Shell({
 function renderRoute(path: string) {
   if (path === '/') return <PostsPage />
   if (path === '/posts/new') return <EditorPage id={null} />
+  if (path === '/tags') return <TagsPage />
+  if (path === '/categories') return <CategoriesPage />
   if (path === '/comments') return <CommentsPage />
   if (path === '/media') return <MediaPage />
   if (path === '/theme') return <ThemePage />

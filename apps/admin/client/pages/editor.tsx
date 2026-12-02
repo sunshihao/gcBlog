@@ -1,5 +1,5 @@
-import type { Post, PostStatus } from '@gascity/shared'
-import { formatDate } from '@gascity/shared'
+import type { Category, Paginated, Post, PostStatus, Tag } from '@gascity/shared'
+import { formatDate, slugify, UNCATEGORIZED_CATEGORY } from '@gascity/shared'
 import { useEffect, useRef, useState } from 'react'
 
 import { api, errorMessage, uploadMedia } from '../api.ts'
@@ -17,7 +17,8 @@ interface Draft {
   status: PostStatus
   featured: boolean
   author: string
-  tagsText: string
+  category: string
+  tags: string[]
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -29,7 +30,8 @@ const EMPTY_DRAFT: Draft = {
   status: 'draft',
   featured: false,
   author: '',
-  tagsText: '',
+  category: UNCATEGORIZED_CATEGORY,
+  tags: [],
 }
 
 function draftFromPost(post: Post): Draft {
@@ -42,17 +44,9 @@ function draftFromPost(post: Post): Draft {
     status: post.status,
     featured: post.featured,
     author: post.author ?? '',
-    tagsText: post.tags.join(', '),
+    category: post.category?.slug ?? UNCATEGORIZED_CATEGORY,
+    tags: post.tags,
   }
-}
-
-function parseTags(value: string): string[] {
-  const seen = new Set<string>()
-  for (const part of value.split(/[,，]/)) {
-    const tag = part.trim()
-    if (tag) seen.add(tag)
-  }
-  return [...seen]
 }
 
 export function EditorPage({ id }: { id: string | null }) {
@@ -63,9 +57,32 @@ export function EditorPage({ id }: { id: string | null }) {
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [tagOptions, setTagOptions] = useState<Tag[]>([])
+  const [categoryOptions, setCategoryOptions] = useState<Category[]>([])
+  const [newTagName, setNewTagName] = useState('')
+  const [newCategoryName, setNewCategoryName] = useState('')
+  const [creatingCategory, setCreatingCategory] = useState(false)
 
   const saveRef = useRef<() => void>(() => {})
   const editorRef = useRef<RichTextEditorHandle>(null)
+
+  // 标签/分类候选（文章编辑器：分类单选可现场新建，标签多选显示计数）。
+  useEffect(() => {
+    let alive = true
+    api<Paginated<Tag>>('/api/tags?limit=200')
+      .then((result) => {
+        if (alive) setTagOptions(result.items)
+      })
+      .catch(() => undefined)
+    api<Paginated<Category>>('/api/categories?limit=200')
+      .then((result) => {
+        if (alive) setCategoryOptions(result.items)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
 
   useEffect(() => {
     if (!id) {
@@ -100,6 +117,47 @@ export function EditorPage({ id }: { id: string | null }) {
     setDraft((current) => ({ ...current, [key]: value }))
   }
 
+  function toggleTag(slugOrName: string) {
+    setDraft((current) =>
+      current.tags.includes(slugOrName)
+        ? { ...current, tags: current.tags.filter((tag) => tag !== slugOrName) }
+        : { ...current, tags: [...current.tags, slugOrName] },
+    )
+  }
+
+  function addNewTag() {
+    const name = newTagName.trim()
+    if (!name) return
+    const slug = slugify(name)
+    const existing = tagOptions.find((tag) => tag.slug === slug || tag.name === name)
+    const value = existing ? existing.slug : name
+    if (!draft.tags.includes(value)) {
+      setDraft((current) => ({ ...current, tags: [...current.tags, value] }))
+    }
+    setNewTagName('')
+  }
+
+  async function createCategory() {
+    const name = newCategoryName.trim()
+    if (!name || creatingCategory) return
+    setCreatingCategory(true)
+    setError('')
+    try {
+      const created = await api<Category>('/api/categories', {
+        method: 'POST',
+        json: { name },
+      })
+      setCategoryOptions((current) => [...current, created])
+      update('category', created.slug)
+      setNewCategoryName('')
+      setNotice(`已创建分类「${created.name}」`)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setCreatingCategory(false)
+    }
+  }
+
   async function save() {
     if (saving) return
 
@@ -128,7 +186,8 @@ export function EditorPage({ id }: { id: string | null }) {
       status: draft.status,
       featured: draft.featured,
       author: draft.author.trim() || null,
-      tags: parseTags(draft.tagsText),
+      category: draft.category,
+      tags: draft.tags,
     }
 
     try {
@@ -244,13 +303,108 @@ export function EditorPage({ id }: { id: string | null }) {
               />
             </label>
             <label className="field">
-              <span>标签（逗号分隔）</span>
-              <input
-                value={draft.tagsText}
-                onChange={(event) => update('tagsText', event.target.value)}
-                placeholder="Remix, SQLite"
-              />
+              <span>分类</span>
+              <select
+                value={draft.category}
+                onChange={(event) => update('category', event.target.value)}
+              >
+                {categoryOptions.map((category) => (
+                  <option key={category.id} value={category.slug}>
+                    {category.name}（{category.count}）
+                  </option>
+                ))}
+                {categoryOptions.some((category) => category.slug === draft.category) ? null : (
+                  <option value={draft.category}>{draft.category}</option>
+                )}
+              </select>
             </label>
+          </div>
+
+          <div className="inline-create category-inline">
+            <input
+              value={newCategoryName}
+              onChange={(event) => setNewCategoryName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  void createCategory()
+                }
+              }}
+              placeholder="新建分类名称，回车创建"
+              aria-label="新建分类名称"
+            />
+            <button
+              className="btn btn-ghost btn-small"
+              type="button"
+              onClick={createCategory}
+              disabled={creatingCategory || !newCategoryName.trim()}
+            >
+              {creatingCategory ? '创建中…' : '新建分类'}
+            </button>
+          </div>
+
+          <div className="field field-tags">
+            <span>标签（多选，计数只统计已发布文章）</span>
+            <div className="tag-selected">
+              {draft.tags.length === 0 ? (
+                <span className="muted">未选择标签</span>
+              ) : (
+                draft.tags.map((tag) => {
+                  const option = tagOptions.find((item) => item.slug === tag)
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      className="chip chip-removable"
+                      onClick={() => toggleTag(tag)}
+                      title="点击移除"
+                    >
+                      #{option?.name ?? tag} ×
+                    </button>
+                  )
+                })
+              )}
+            </div>
+            <div className="tag-options">
+              {tagOptions.map((tag) => (
+                <label
+                  key={tag.id}
+                  className={
+                    draft.tags.includes(tag.slug) ? 'tag-option is-selected' : 'tag-option'
+                  }
+                >
+                  <input
+                    type="checkbox"
+                    checked={draft.tags.includes(tag.slug)}
+                    onChange={() => toggleTag(tag.slug)}
+                  />
+                  <span className="tag-name">{tag.name}</span>
+                  <span className="tag-count">{tag.count}</span>
+                </label>
+              ))}
+            </div>
+            <div className="inline-create">
+              <input
+                value={newTagName}
+                onChange={(event) => setNewTagName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    addNewTag()
+                  }
+                }}
+                placeholder="新建标签，回车添加"
+                aria-label="新建标签名称"
+              />
+              <button
+                className="btn btn-ghost btn-small"
+                type="button"
+                onClick={addNewTag}
+                disabled={!newTagName.trim()}
+              >
+                添加
+              </button>
+            </div>
           </div>
 
           <div className="field field-content">
