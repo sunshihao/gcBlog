@@ -10,7 +10,7 @@ interface ExportDump {
   comments: unknown[]
 }
 
-export function ExportPage() {
+export function ExportPanel() {
   const [dump, setDump] = useState<ExportDump | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -43,10 +43,10 @@ export function ExportPage() {
   }
 
   return (
-    <section className="page">
-      <header className="page-header">
+    <div className="settings-section">
+      <header className="section-head">
         <div>
-          <h1>导出</h1>
+          <h2>导出</h2>
           <p className="muted">全量导出 posts / tags / post_tags / comments。</p>
         </div>
         <div className="editor-actions">
@@ -87,6 +87,6 @@ export function ExportPage() {
           <pre className="json-preview">{JSON.stringify(dump, null, 2)}</pre>
         </>
       ) : null}
-    </section>
+    </div>
   )
 }

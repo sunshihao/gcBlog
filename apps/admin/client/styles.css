@@ -187,6 +187,49 @@ textarea {
   font-weight: 600;
 }
 
+/* 「文章」下的二级导航：下划线样式，与顶部胶囊 nav 区分 */
+
+.subnav {
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.subnav::-webkit-scrollbar {
+  display: none;
+}
+
+.subnav-inner {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.15rem;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 clamp(1rem, 3vw, 2rem);
+}
+
+.subnav-link {
+  flex: none;
+  padding: 0.62rem 0.7rem 0.52rem;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.subnav-link:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.subnav-link.is-active {
+  color: var(--accent-strong);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
 .topbar-actions {
   display: flex;
   gap: 0.5rem;
@@ -2089,6 +2132,34 @@ textarea {
 }
 
 /* ---------- Settings / export ---------- */
+
+.settings-tabs {
+  margin-bottom: 1.1rem;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  letter-spacing: -0.01em;
+}
+
+.section-head p {
+  margin: 0.2rem 0 0;
+}
 
 .form-card {
   background: var(--bg-elevated);

@@ -3,13 +3,21 @@ import { useEffect, useState } from 'react'
 
 import { api, errorMessage } from '../api.ts'
 import { ErrorBox, Spinner, Toast } from '../components.tsx'
+import { ExportPanel } from './export.tsx'
+
+type SettingsTab = 'general' | 'export'
+
+const SETTINGS_TABS: Array<{ value: SettingsTab; label: string }> = [
+  { value: 'general', label: '站点设置' },
+  { value: 'export', label: '导出' },
+]
 
 interface SocialRow {
   key: string
   value: string
 }
 
-export function SettingsPage() {
+function SiteSettingsForm() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [links, setLinks] = useState<SocialRow[]>([])
@@ -72,21 +80,14 @@ export function SettingsPage() {
 
   if (loading) {
     return (
-      <section className="page">
+      <div className="settings-section">
         <Spinner label="加载设置…" />
-      </section>
+      </div>
     )
   }
 
   return (
-    <section className="page page-narrow">
-      <header className="page-header">
-        <div>
-          <h1>站点设置</h1>
-          <p className="muted">保存到 settings 表，博客端通过 API 读取。</p>
-        </div>
-      </header>
-
+    <div className="settings-section">
       {notice ? <Toast message={notice} /> : null}
       {error ? <ErrorBox message={error} /> : null}
 
@@ -156,6 +157,59 @@ export function SettingsPage() {
           </button>
         </div>
       </form>
+    </div>
+  )
+}
+
+function initialTab(forced?: SettingsTab): SettingsTab {
+  if (forced) return forced
+  return window.location.hash === '#export' ? 'export' : 'general'
+}
+
+export function SettingsPage({ initialTab: forcedTab }: { initialTab?: SettingsTab } = {}) {
+  const [tab, setTab] = useState<SettingsTab>(() => initialTab(forcedTab))
+
+  // `/export` 归入设置分区：直达时把地址换成 /settings#export。
+  useEffect(() => {
+    if (window.location.pathname === '/export') {
+      window.history.replaceState(null, '', '/settings#export')
+    }
+  }, [])
+
+  function selectTab(next: SettingsTab) {
+    setTab(next)
+    window.history.replaceState(
+      null,
+      '',
+      next === 'export' ? '/settings#export' : '/settings',
+    )
+  }
+
+  return (
+    <section className="page page-narrow">
+      <header className="page-header">
+        <div>
+          <h1>设置</h1>
+          <p className="muted">站点信息与数据导出。</p>
+        </div>
+      </header>
+
+      <div className="settings-tabs segmented" role="tablist" aria-label="设置分区">
+        {SETTINGS_TABS.map((item) => (
+          <button
+            key={item.value}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.value}
+            className={tab === item.value ? 'segment is-active' : 'segment'}
+            onClick={() => selectTab(item.value)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'general' ? <SiteSettingsForm /> : <ExportPanel />}
     </section>
   )
 }

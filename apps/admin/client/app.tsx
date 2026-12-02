@@ -6,7 +6,6 @@ import { Link, navigate, usePath } from './router.tsx'
 import { CategoriesPage } from './pages/categories.tsx'
 import { CommentsPage } from './pages/comments.tsx'
 import { EditorPage } from './pages/editor.tsx'
-import { ExportPage } from './pages/export.tsx'
 import { LoginPage } from './pages/login.tsx'
 import { MediaPage } from './pages/media.tsx'
 import { PostsPage } from './pages/posts.tsx'
@@ -16,16 +15,31 @@ import { ThemePage } from './pages/theme.tsx'
 
 const NAV_ITEMS = [
   { href: '/', label: '文章' },
-  { href: '/tags', label: '标签' },
-  { href: '/categories', label: '分类' },
   { href: '/comments', label: '评论' },
   { href: '/media', label: '媒体' },
   { href: '/theme', label: '主题' },
   { href: '/settings', label: '设置' },
-  { href: '/export', label: '导出' },
 ]
 
+const POSTS_SECTION_PATHS = ['/', '/tags', '/categories']
+
+const POSTS_SUBNAV = [
+  { href: '/', label: '文章列表' },
+  { href: '/tags', label: '标签' },
+  { href: '/categories', label: '分类' },
+]
+
+function isPostsSection(path: string): boolean {
+  return path.startsWith('/posts/') || POSTS_SECTION_PATHS.includes(path)
+}
+
 function isActive(path: string, href: string): boolean {
+  if (href === '/') return isPostsSection(path)
+  if (href === '/settings') return path === '/settings' || path === '/export'
+  return path === href
+}
+
+function isSubActive(path: string, href: string): boolean {
   if (href === '/') return path === '/' || path.startsWith('/posts/')
   return path === href
 }
@@ -86,6 +100,22 @@ function Shell({
         </div>
       </header>
 
+      {isPostsSection(path) ? (
+        <nav className="subnav" aria-label="文章导航">
+          <div className="subnav-inner">
+            {POSTS_SUBNAV.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={isSubActive(path, item.href) ? 'subnav-link is-active' : 'subnav-link'}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </div>
+        </nav>
+      ) : null}
+
       <main className="content">{children}</main>
     </div>
   )
@@ -100,7 +130,7 @@ function renderRoute(path: string) {
   if (path === '/media') return <MediaPage />
   if (path === '/theme') return <ThemePage />
   if (path === '/settings') return <SettingsPage />
-  if (path === '/export') return <ExportPage />
+  if (path === '/export') return <SettingsPage initialTab="export" />
 
   const editMatch = /^\/posts\/(\d+)\/edit$/.exec(path)
   if (editMatch) return <EditorPage key={editMatch[1]} id={editMatch[1]} />
