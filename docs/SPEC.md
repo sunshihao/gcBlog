@@ -88,6 +88,12 @@ media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEG
 
 ## 4. 管理端 UI（React）
 
+**信息架构（固定）**：顶部只有 5 个 tab —— **文章 / 评论 / 媒体 / 主题 / 设置**。新增能力一律挂到既有 tab 下的二级导航或分区，**不要新增顶部 tab**。
+
+- 「文章」下的二级导航：**文章列表 / 标签 / 分类**（`/`、`/tags`、`/categories` 都高亮「文章」）
+- 「设置」下的分区：**站点设置 / 导出**（`/export` 归这里，直达时重定向到设置页导出分区）
+- 其余：评论（`/comments`）、媒体（`/media`）、主题（`/theme`）各自单页
+
 `/login` → `/`（列表：草稿/已发布/搜索/分页）→ `/posts/new`、`/posts/:id/edit`（markdown 编辑器 + 实时预览 + 标签输入 + 封面上传 + 发布开关 + 删除）→ `/comments`（审核：通过/垃圾）→ `/media` → `/settings` → `/export`。
 预览必须与博客端渲染一致（同一个 `marked` 配置）。`Ctrl/Cmd+S` 保存。
 
