@@ -327,3 +327,39 @@ ALTER TABLE posts ADD COLUMN category_id INTEGER REFERENCES categories(id);
 | | head_extra_html | code | "" | 追加到 `</head>` 前的原始 HTML（如统计脚本） |
 
 约束：新增键必须由 schema 驱动（`/api/theme/schema` 自动带出，管理端零硬编码）；非法枚举值 400；`enhance` 组在管理端显示为「增强」。
+
+## 8. 留言板（Guestbook，v1.5）
+
+与文章评论分开：留言不属于任何文章，按时间倒序展示，管理员可回复。
+
+### 8.1 数据模型
+
+```sql
+guestbook(id INTEGER PK, author TEXT, email TEXT, body TEXT,
+          status TEXT CHECK(status IN ('pending','approved','spam')) DEFAULT 'pending',
+          created_at TEXT, ip_hash TEXT, reply_body TEXT, reply_at TEXT)
+```
+
+### 8.2 接口
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/guestbook?page=1&limit=20` | 公开 | 仅 `approved`，按 `created_at DESC` → `{items:[{id,author,body,created_at,reply_body,reply_at}],total,page,limit}`（**不回 email**） |
+| POST | `/api/guestbook` | 公开 | `{author,email?,body,website?}` → 201 `{id,status:"pending"}`；`website` 是蜜罐，非空直接 400；同 IP 10 分钟 > 3 条 → 429 |
+| GET | `/api/guestbook?status=pending\|approved\|spam\|all` | 管理员 | 含 `email`，分页同公开 |
+| PATCH | `/api/guestbook/:id` | 管理员 | `{status?, reply_body?}` → 200；`reply_body` 非空时写 `reply_at` |
+| DELETE | `/api/guestbook/:id` | 管理员 | 204 |
+
+校验：`author` 1–30 字、`body` 2–2000 字、`email` 可选但格式要合法；错误统一 `{error,details}`。
+
+### 8.3 管理端
+
+评论页（`/comments`）加二级 tab：**文章评论 / 留言板**（不新增顶部 tab）。留言板 tab：待审核/已通过/垃圾筛选、列表显示作者+email+内容+时间、通过/拒绝、回复输入框（内联保存）、删除。
+
+### 8.4 博客端
+
+`/message-board`（受主题键 `page_config.message_board_enabled` 控制；关闭时该路由 404 且导航不显示）：
+- 顶部说明 `message_board_intro`（支持纯文本换行）
+- 表单：昵称、邮箱（可不填）、内容、隐藏蜜罐 `website`；提交成功提示「已提交，审核后展示」
+- 列表：倒序分页（每页 20）、显示管理员回复块、相对时间
+- 空态、加载态、错误态齐全；不引入客户端框架
