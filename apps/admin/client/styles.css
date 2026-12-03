@@ -1207,6 +1207,43 @@ textarea {
   color: var(--accent);
 }
 
+/* ---------- Guestbook ---------- */
+
+.guestbook-reply {
+  border-left: 3px solid var(--accent);
+  background: var(--bg-subtle);
+  border-radius: var(--radius-small);
+  padding: 0.55rem 0.75rem;
+  margin: 0.55rem 0;
+}
+
+.guestbook-reply .comment-body {
+  margin-bottom: 0;
+}
+
+.guestbook-reply-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+}
+
+.guestbook-reply-form textarea {
+  flex: 1;
+  min-height: 3.4rem;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  border-radius: var(--radius-small);
+  padding: 0.5rem 0.7rem;
+  outline: none;
+  resize: vertical;
+}
+
+.guestbook-reply-form textarea:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
 /* ---------- Media ---------- */
 
 .media-layout {

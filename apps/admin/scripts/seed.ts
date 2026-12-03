@@ -219,6 +219,7 @@ db.transaction(() => {
   db.exec(`
     DELETE FROM post_tags;
     DELETE FROM comments;
+    DELETE FROM guestbook;
     DELETE FROM reactions;
     DELETE FROM views;
     DELETE FROM posts;

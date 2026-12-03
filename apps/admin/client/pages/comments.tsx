@@ -1,10 +1,17 @@
-import type { AdminComment, CommentStatus } from '@gascity/shared'
+import type {
+  AdminComment,
+  AdminGuestbookEntry,
+  CommentStatus,
+  GuestbookStatus,
+  Paginated,
+} from '@gascity/shared'
 import { formatDate } from '@gascity/shared'
 import { useEffect, useState } from 'react'
 
 import { api, errorMessage } from '../api.ts'
 import {
   CommentStatusBadge,
+  ConfirmButton,
   EmptyState,
   ErrorBox,
   Spinner,
@@ -21,7 +28,20 @@ const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: 'all', label: '全部' },
 ]
 
-export function CommentsPage() {
+const GUESTBOOK_PAGE_SIZE = 20
+
+type CommentsTab = 'post' | 'guestbook'
+
+const COMMENTS_TABS: Array<{ value: CommentsTab; label: string }> = [
+  { value: 'post', label: '文章评论' },
+  { value: 'guestbook', label: '留言板' },
+]
+
+function initialTab(): CommentsTab {
+  return window.location.hash === '#guestbook' ? 'guestbook' : 'post'
+}
+
+function ArticleCommentsPanel() {
   const [filter, setFilter] = useState<Filter>('pending')
   const [items, setItems] = useState<AdminComment[] | null>(null)
   const [loading, setLoading] = useState(true)
@@ -61,14 +81,7 @@ export function CommentsPage() {
   }
 
   return (
-    <section className="page">
-      <header className="page-header">
-        <div>
-          <h1>评论审核</h1>
-          <p className="muted">待审核的评论不会出现在博客端。</p>
-        </div>
-      </header>
-
+    <>
       <div className="toolbar">
         <div className="segmented" role="tablist" aria-label="筛选评论状态">
           {FILTERS.map((item) => (
@@ -141,6 +154,288 @@ export function CommentsPage() {
           ))}
         </ul>
       )}
+    </>
+  )
+}
+
+function GuestbookCard({
+  entry,
+  onPatch,
+  onDelete,
+}: {
+  entry: AdminGuestbookEntry
+  onPatch: (entry: AdminGuestbookEntry, patch: { status?: GuestbookStatus; reply_body?: string }) => Promise<void>
+  onDelete: (entry: AdminGuestbookEntry) => void
+}) {
+  const [reply, setReply] = useState(entry.reply_body ?? '')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    setReply(entry.reply_body ?? '')
+  }, [entry.reply_body])
+
+  async function saveReply() {
+    setSaving(true)
+    try {
+      await onPatch(entry, { reply_body: reply })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <li className="comment-card">
+      <div className="comment-head">
+        <strong>{entry.author}</strong>
+        <CommentStatusBadge status={entry.status} />
+        <span className="muted">{formatDate(entry.created_at)}</span>
+        <span className="muted">{entry.email ?? '未留邮箱'}</span>
+        <span className="muted">IP {entry.ip_hash ? entry.ip_hash.slice(0, 8) : '—'}</span>
+      </div>
+
+      <p className="comment-body">{entry.body}</p>
+
+      {entry.reply_body ? (
+        <div className="guestbook-reply">
+          <div className="muted">
+            管理员回复{entry.reply_at ? ` · ${formatDate(entry.reply_at)}` : ''}
+          </div>
+          <p className="comment-body">{entry.reply_body}</p>
+        </div>
+      ) : null}
+
+      <div className="comment-actions">
+        {entry.status !== 'approved' ? (
+          <button
+            className="btn btn-ghost"
+            type="button"
+            onClick={() => onPatch(entry, { status: 'approved' })}
+          >
+            通过
+          </button>
+        ) : null}
+        {entry.status !== 'spam' ? (
+          <button
+            className="btn btn-ghost"
+            type="button"
+            onClick={() => onPatch(entry, { status: 'spam' })}
+          >
+            标为垃圾
+          </button>
+        ) : null}
+        {entry.status !== 'pending' ? (
+          <button
+            className="btn btn-ghost"
+            type="button"
+            onClick={() => onPatch(entry, { status: 'pending' })}
+          >
+            重新挂起
+          </button>
+        ) : null}
+        <ConfirmButton
+          onConfirm={() => onDelete(entry)}
+          confirmText={`删除 ${entry.author} 的留言及其回复？`}
+        >
+          删除
+        </ConfirmButton>
+      </div>
+
+      <div className="guestbook-reply-form">
+        <textarea
+          className="textarea-small"
+          placeholder="回复这条留言…（留空保存可清除回复）"
+          value={reply}
+          onChange={(event) => setReply(event.target.value)}
+        />
+        <button
+          className="btn btn-ghost"
+          type="button"
+          disabled={saving || reply === (entry.reply_body ?? '')}
+          onClick={saveReply}
+        >
+          {saving ? '保存中…' : '保存回复'}
+        </button>
+      </div>
+    </li>
+  )
+}
+
+function GuestbookPanel() {
+  const [filter, setFilter] = useState<Filter>('pending')
+  const [page, setPage] = useState(1)
+  const [data, setData] = useState<Paginated<AdminGuestbookEntry> | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [version, setVersion] = useState(0)
+
+  useEffect(() => {
+    let alive = true
+    setLoading(true)
+    setError('')
+
+    api<Paginated<AdminGuestbookEntry>>(
+      `/api/guestbook?status=${filter}&page=${page}&limit=${GUESTBOOK_PAGE_SIZE}`,
+    )
+      .then((result) => {
+        if (alive) setData(result)
+      })
+      .catch((err) => {
+        if (alive) setError(errorMessage(err))
+      })
+      .finally(() => {
+        if (alive) setLoading(false)
+      })
+
+    return () => {
+      alive = false
+    }
+  }, [filter, page, version])
+
+  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.limit ?? GUESTBOOK_PAGE_SIZE)))
+
+  // 删除最后一页的最后一条后回落到有效页。
+  useEffect(() => {
+    if (data && page > totalPages) setPage(totalPages)
+  }, [data, page, totalPages])
+
+  function changeFilter(next: Filter) {
+    setFilter(next)
+    setPage(1)
+  }
+
+  async function patchEntry(
+    entry: AdminGuestbookEntry,
+    patch: { status?: GuestbookStatus; reply_body?: string },
+  ) {
+    try {
+      await api(`/api/guestbook/${entry.id}`, { method: 'PATCH', json: patch })
+      setNotice(
+        patch.status
+          ? `已将 ${entry.author} 的留言标记为「${patch.status}」`
+          : `已保存对 ${entry.author} 的回复`,
+      )
+      setVersion((value) => value + 1)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function removeEntry(entry: AdminGuestbookEntry) {
+    try {
+      await api(`/api/guestbook/${entry.id}`, { method: 'DELETE' })
+      setNotice(`已删除 ${entry.author} 的留言`)
+      setVersion((value) => value + 1)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  return (
+    <>
+      <div className="toolbar">
+        <div className="segmented" role="tablist" aria-label="筛选留言状态">
+          {FILTERS.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              role="tab"
+              aria-selected={filter === item.value}
+              className={filter === item.value ? 'segment is-active' : 'segment'}
+              onClick={() => changeFilter(item.value)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {notice ? <Toast message={notice} /> : null}
+      {error ? <ErrorBox message={error} /> : null}
+
+      {loading && !data ? (
+        <Spinner />
+      ) : data && data.items.length === 0 ? (
+        <EmptyState title="没有留言" hint="这个筛选条件下暂时没有内容。" />
+      ) : (
+        <>
+          <ul className="comment-list">
+            {data?.items.map((entry) => (
+              <GuestbookCard
+                key={entry.id}
+                entry={entry}
+                onPatch={patchEntry}
+                onDelete={removeEntry}
+              />
+            ))}
+          </ul>
+
+          {data && data.total > 0 ? (
+            <nav className="pagination" aria-label="留言分页">
+              <button
+                className="btn btn-ghost"
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((value) => Math.max(1, value - 1))}
+              >
+                ← 上一页
+              </button>
+              <span className="muted">
+                第 {page} / {totalPages} 页 · 共 {data.total} 条
+              </span>
+              <button
+                className="btn btn-ghost"
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((value) => value + 1)}
+              >
+                下一页 →
+              </button>
+            </nav>
+          ) : null}
+        </>
+      )}
+    </>
+  )
+}
+
+export function CommentsPage() {
+  const [tab, setTab] = useState<CommentsTab>(initialTab)
+
+  function selectTab(next: CommentsTab) {
+    setTab(next)
+    window.history.replaceState(
+      null,
+      '',
+      next === 'guestbook' ? '/comments#guestbook' : '/comments',
+    )
+  }
+
+  return (
+    <section className="page">
+      <header className="page-header">
+        <div>
+          <h1>评论</h1>
+          <p className="muted">文章评论与留言板审核；待审核内容不会出现在博客端。</p>
+        </div>
+      </header>
+
+      <div className="settings-tabs segmented" role="tablist" aria-label="评论分区">
+        {COMMENTS_TABS.map((item) => (
+          <button
+            key={item.value}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.value}
+            className={tab === item.value ? 'segment is-active' : 'segment'}
+            onClick={() => selectTab(item.value)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'post' ? <ArticleCommentsPanel /> : <GuestbookPanel />}
     </section>
   )
 }

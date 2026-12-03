@@ -3,6 +3,12 @@ import { createRouter } from 'remix/router'
 import { getMe, postLogin, postLogout } from './actions/auth.ts'
 import { getAdminComments, getPostComments, patchComment, postComment } from './actions/comments.ts'
 import {
+  deleteGuestbook,
+  getGuestbook,
+  patchGuestbook,
+  postGuestbook,
+} from './actions/guestbook.ts'
+import {
   deleteMediaAction,
   deleteMediaGroup,
   getMedia,
@@ -65,6 +71,8 @@ router.get('/api/posts/:slug/comments', getPostComments)
 router.post('/api/posts/:slug/comments', postComment)
 router.post('/api/posts/:slug/reactions', postReaction)
 router.post('/api/posts/:slug/views', postView)
+router.get('/api/guestbook', getGuestbook)
+router.post('/api/guestbook', postGuestbook)
 router.get('/api/theme', getTheme)
 
 // --- 认证 ------------------------------------------------------------------
@@ -87,6 +95,8 @@ router.patch('/api/categories/:id', patchCategory)
 router.delete('/api/categories/:id', deleteCategoryAction)
 router.get('/api/comments', getAdminComments)
 router.patch('/api/comments/:id', patchComment)
+router.patch('/api/guestbook/:id', patchGuestbook)
+router.delete('/api/guestbook/:id', deleteGuestbook)
 router.get('/api/media/groups', getMediaGroups)
 router.post('/api/media/groups', postMediaGroup)
 router.patch('/api/media/groups/:slug', patchMediaGroup)

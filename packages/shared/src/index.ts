@@ -48,6 +48,26 @@ export interface PublicComment {
   created_at: string
 }
 
+/** 留言板状态（SPEC §8；取值与评论相同）。 */
+export type GuestbookStatus = 'pending' | 'approved' | 'spam'
+
+/** 公开留言（SPEC §8.2：仅 approved，不回 email）。 */
+export interface PublicGuestbookEntry {
+  id: number
+  author: string
+  body: string
+  created_at: string
+  reply_body: string | null
+  reply_at: string | null
+}
+
+/** 管理端留言（SPEC §8.2：含 email / status / ip_hash）。 */
+export interface AdminGuestbookEntry extends PublicGuestbookEntry {
+  email: string | null
+  status: GuestbookStatus
+  ip_hash: string | null
+}
+
 /** 管理端评论（SPEC §3）。 */
 export interface AdminComment {
   id: number

@@ -95,8 +95,8 @@ npm run test -w apps/admin      # 预览与博客端 marked 配置一致性回�
   启动时会扫描 uploads 目录，把尚未登记的图片回填为 `uncategorized`（幂等）。
 - 重新生成种子：`npm run seed -w apps/admin`（会清空博客业务表后重写，幂等）。
 
-表：`posts`、`tags`、`post_tags`、`categories`、`comments`、`reactions`、`views`、`settings`、
-`media_groups`、`media`、`theme_config`，字段与 SPEC §2 / §6 / §7 一致；
+表：`posts`、`tags`、`post_tags`、`categories`、`comments`、`guestbook`、`reactions`、`views`、`settings`、
+`media_groups`、`media`、`theme_config`，字段与 SPEC §2 / §6 / §7 / §8 一致；
 另有内部表 `_migrations` 记录迁移执行情况。时间统一为 ISO-8601 UTC 字符串。
 
 ## 管理端页面
@@ -114,7 +114,7 @@ npm run test -w apps/admin      # 预览与博客端 marked 配置一致性回�
 | `/posts/:id/edit` | 编辑文章：富文本编辑、发布开关、精选、删除；`Ctrl/Cmd+S` 保存 |
 | `/tags` | 标签管理：「文章」二级导航；新建、行内改名/改 slug、多选合并、删除（占用提示 + 强制摘除） |
 | `/categories` | 分类管理：「文章」二级导航；新建/编辑、删除时选择文章转移目标（默认未分类）；未分类不可删 |
-| `/comments` | 评论审核：通过 / 标为垃圾 / 重新挂起 |
+| `/comments` | 评论：二级 tab「文章评论 / 留言板」；文章评论通过 / 标为垃圾 / 重新挂起；留言板筛选、通过 / 垃圾 / 重新挂起、删除、内联回复（分页每页 20） |
 | `/media` | 媒体库：分组（新建/改名/删除）、搜索、分页、多选、拖拽批量上传、移动、改名、caption/alt、复制 URL/Markdown、删除（引用检测） |
 | `/theme` | 主题配置：8 组表单、媒体库选图（attachment）、保存 / 恢复本组默认 |
 | `/settings` | 「设置」分区：站点设置（标题、描述、社交链接）/ 导出（全量 JSON 导出与下载） |
@@ -320,6 +320,30 @@ attachment 与媒体库联动：存的是图片 URL（`/uploads/...` 或外链�
 - **文章编辑器**：分类为单选下拉（可现场新建），标签为多选复选框（显示每项计数，可现场新建，
   输入框回车添加）；两页均有空态、搜索与每页 50 条分页。
 
+## 留言板（v1.5）
+
+契约见 SPEC §8；表为 `guestbook`（迁移 `0005_guestbook.sql`）。
+与文章评论分开：留言不属于任何文章，按 `created_at` 倒序展示，管理员可回复。
+
+- **公开读**：`GET /api/guestbook?page=1&limit=20` 只返回 `approved`，
+  shape `{items:[{id,author,body,created_at,reply_body,reply_at}],total,page,limit}`，**不含 email**。
+- **公开写**：`POST /api/guestbook`，body `{author,email?,body,website?}`：
+  `author` 1–30 字、`body` 2–2000 字、`email` 可选但须合法；`website` 是隐藏蜜罐，
+  非空直接 400 `{"error":"validation","details":{"website":"spam"}}`；
+  同 IP 10 分钟最多 3 条，超限 429 `rate_limited`；成功 201 `{id,status:"pending"}`。
+  与评论一样只存 `sha256(ip + 每站 salt)`（`ip_hash`），不落原始 IP。
+- **管理员**：`GET /api/guestbook?status=pending|approved|spam|all`（默认 `pending`）含
+  `email`、`status`、`ip_hash`，分页同公开。`PATCH /api/guestbook/:id` 接受
+  `{status?,reply_body?}`：`reply_body` 非空时写 `reply_at`，显式清空（`""`/`null`）
+  同时清掉 `reply_at`；`DELETE /api/guestbook/:id` 204（未知 id 404）。
+- **页面 `/comments`**：顶部二级 tab「文章评论 / 留言板」（不新增顶部 tab，地址分别为
+  `/comments` 与 `/comments#guestbook`）。留言板 tab 支持待审核/已通过/垃圾/全部筛选、
+  每页 20 条分页；列表显示作者、邮箱、IP 哈希前 8 位、时间、内容与管理员回复；
+  操作有通过 / 标为垃圾 / 重新挂起 / 删除，每条留言下方是内联回复框，
+  保存后立即写回 `reply_body` / `reply_at`。
+- **种子**：`npm run seed -w apps/admin` 会一并清空 `guestbook`（与其他业务表一致），
+  不写入示例留言。
+
 ## API 速查
 
 统一响应：成功为 JSON；错误为 `{"error":"<code>","details"?:…}`。
@@ -377,6 +401,15 @@ curl -s "$BASE/api/posts/hello-remix-3/comments"
 curl -i -X POST "$BASE/api/posts/hello-remix-3/comments" \
   -H 'Content-Type: application/json' \
   -d '{"author":"访客","email":"visitor@example.com","body":"写得好！"}'
+
+# 留言板：公开列表（仅 approved、倒序分页，不回 email）
+curl -s "$BASE/api/guestbook?page=1&limit=20"
+# -> {"items":[{"id":1,"author":"…","body":"…","created_at":"…","reply_body":null,"reply_at":null}],"total":N,"page":1,"limit":20}
+
+# 留言板：投稿（201 {"id":N,"status":"pending"}；website 蜜罐非空 -> 400；同 IP 10 分钟 >3 条 -> 429）
+curl -i -X POST "$BASE/api/guestbook" \
+  -H 'Content-Type: application/json' \
+  -d '{"author":"访客","email":"visitor@example.com","body":"你好，留言板！"}'
 
 # 点赞（同一 visitor 幂等）
 curl -s -X POST "$BASE/api/posts/hello-remix-3/reactions" \
@@ -445,6 +478,16 @@ curl -s -b /tmp/blog-cookie "$BASE/api/comments?status=pending"
 # 审核评论（200 + 评论对象）
 curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/comments/1" \
   -H 'Content-Type: application/json' -d '{"status":"approved"}'
+
+# 留言板管理：列表含 email / ip_hash（status=pending|approved|spam|all，默认 pending）
+curl -s -b /tmp/blog-cookie "$BASE/api/guestbook?status=pending&page=1&limit=20"
+
+# 留言审核 / 回复（200 + 留言对象；reply_body 非空写 reply_at，空串清除回复）
+curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/guestbook/1" \
+  -H 'Content-Type: application/json' -d '{"status":"approved","reply_body":"谢谢留言！"}'
+
+# 删除留言（204；未知 id -> 404）
+curl -s -b /tmp/blog-cookie -X DELETE "$BASE/api/guestbook/1" -o /dev/null -w '%{http_code}\n'
 
 # 上传图片（multipart 字段 file，可选 group；png/jpg/jpeg/webp/gif/ico/svg ≤5MB）
 curl -s -b /tmp/blog-cookie -F 'file=@cover.webp;type=image/webp' "$BASE/api/media"
@@ -525,6 +568,8 @@ curl -s -b /tmp/blog-cookie "$BASE/api/export"
 - 管理端列表在 `PostSummary` 基础上额外返回 `status`、`updated_at`，公开列表不带。
 - `GET /api/posts/:slug` 在已登录且 `:slug` 为纯数字时按 id 查询，供 `/posts/:id/edit` 刷新使用；
   未登录访问草稿一律 404。
+- `PublicGuestbookEntry`：`{id,author,body,created_at,reply_body,reply_at}`（公开，不含 email）。
+- `AdminGuestbookEntry`：上面 + `{email,status,ip_hash}`（管理端列表）。
 
 ## 构建与验证（本次交付记录）
 
@@ -550,6 +595,20 @@ curl -s -b /tmp/blog-cookie -X POST "$BASE/api/theme/reset" \
   -H 'Content-Type: application/json' -d '{"group":"basic_info"}'
 # -> {"reset":1}
 curl -s "$BASE/api/theme" | jq -r '.values.site_title'   # Gas City Blog
+```
+
+留言板（2026-12-03，SPEC v1.5）自测（临时库 + 独立端口）：
+
+```bash
+npm run build -w apps/admin      # exit 0
+npm run typecheck -w apps/admin  # exit 0
+# 公开投稿 -> 201 {"id":1,"status":"pending"}；公开列表 total 0（待审不可见）
+# 未登录 GET /api/guestbook?status=pending -> 401 unauthorized
+# 登录 -> PATCH approved -> 公开列表 total 1，且响应不含 email/status
+# PATCH {"reply_body":"…"} -> 公开条目带 reply_body + reply_at
+# website 蜜罐 / author 31 字 / 非法 email / body 1 字 -> 400 validation（字段级 details）
+# 同 IP 连续第 4 条 -> 429 rate_limited；PATCH/DELETE 未登录 -> 401；未知 id -> 404
+# 删除 -> 204，再删同一条 -> 404
 ```
 
 富文本编辑器（2026-12-01）另做了 headless Chromium 端到端检查，覆盖：
