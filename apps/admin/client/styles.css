@@ -1757,6 +1757,10 @@ textarea {
   font-size: 0.82rem;
 }
 
+.theme-field .segmented {
+  align-self: flex-start;
+}
+
 .theme-textarea {
   min-height: 4.5rem;
   resize: vertical;

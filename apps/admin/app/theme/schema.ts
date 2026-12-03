@@ -1,8 +1,8 @@
 /**
- * 主题配置 schema（docs/SPEC.md §6.1 + §6.5，binding）。
+ * 主题配置 schema（docs/SPEC.md §6.1 + §6.5 + §6.6，binding）。
  *
  * 8 组键：basic_info / basic_style / post / sidebar / page_config / pop_notice /
- * enhance / custom，合计 92 个键（v1.2 的 51 键 + v1.4 的 41 键）。
+ * enhance / custom，合计 98 个键（v1.2 的 51 键 + v1.4 的 41 键 + v1.6 的 6 键）。
  * 缺省值只存在代码里；数据库 `theme_config` 只存被改过的键（SPEC §6）。
  * 参考 halo-theme-dream2.0-plus（MIT）的设置结构，字段与文案按本项目重写。
  */
@@ -33,12 +33,30 @@ export interface ThemeField {
   help?: string
   min?: number
   max?: number
+  /**
+   * 服务端专用：入库前归一化字符串值，返回 null 表示非法。
+   * 不随 `/api/theme/schema` 下发（`themeSchemaGroups()` 只挑选公开属性）。
+   */
+  normalize?: (value: string) => string | null
 }
 
 export interface ThemeGroup {
   id: string
   label: string
   fields: ThemeField[]
+}
+
+/**
+ * 网易云 ID 归一化（SPEC §6.6）：纯数字原样返回；完整链接从 `id=` 提取数字；
+ * 空串表示未设置；其余视为非法（返回 null）。
+ * 例：`https://music.163.com/song?id=1824045033` → `1824045033`。
+ */
+export function parseMusicId(input: string): string | null {
+  const value = input.trim()
+  if (value === '') return ''
+  if (/^\d+$/.test(value)) return value
+  const match = /(?:^|[?&#])id=(\d+)/.exec(value)
+  return match ? match[1] : null
 }
 
 export const THEME_GROUPS: ThemeGroup[] = [
@@ -421,12 +439,20 @@ export const THEME_GROUPS: ThemeGroup[] = [
     label: '侧栏',
     fields: [
       {
+        key: 'sidebar_position',
+        label: '侧栏位置',
+        type: 'select',
+        options: ['left', 'right'],
+        default: 'right',
+        help: '部件侧栏停靠在左侧还是右侧；选「左侧」时与左栏导航同列，目录仍留在右侧。',
+      },
+      {
         key: 'sidebar_widgets',
         label: '侧栏部件',
         type: 'list',
         default: ['profile', 'categories', 'tags', 'recent', 'random', 'notice'],
-        options: ['profile', 'categories', 'tags', 'recent', 'random', 'notice'],
-        help: '展示哪些部件及顺序（可拖动排序）：资料卡、分类、标签、最近文章、随机文章、公告。',
+        options: ['profile', 'categories', 'tags', 'recent', 'random', 'notice', 'music'],
+        help: '展示哪些部件及顺序（可拖动或用 ↑/↓ 调整）：资料卡、分类、标签、最近文章、随机文章、公告、网易云音乐。',
       },
       {
         key: 'sidebar_sticky',
@@ -476,6 +502,45 @@ export const THEME_GROUPS: ThemeGroup[] = [
         max: 10,
         default: 5,
         help: '侧栏最近文章部件列出的文章数。',
+      },
+      {
+        key: 'music_enabled',
+        label: '网易云音乐部件',
+        type: 'switch',
+        default: false,
+        help: '在侧栏显示网易云音乐播放器；关闭时即使「侧栏部件」里包含音乐也不渲染、不占位。',
+      },
+      {
+        key: 'music_type',
+        label: '音乐类型',
+        type: 'select',
+        options: ['song', 'playlist'],
+        default: 'song',
+        help: '单曲或歌单（对应外链播放器的 type=2 / type=0）。',
+      },
+      {
+        key: 'music_id',
+        label: '网易云歌曲/歌单 ID',
+        type: 'text',
+        default: '',
+        help: '需在网易云网页版复制歌曲/歌单链接；可直接粘贴完整链接（自动提取 id= 后的数字），也可只填纯数字 ID。',
+        normalize: parseMusicId,
+      },
+      {
+        key: 'music_autoplay',
+        label: '自动播放',
+        type: 'switch',
+        default: false,
+        help: '浏览器通常拦截自动播放，仅作尝试。',
+      },
+      {
+        key: 'music_height',
+        label: '播放器高度',
+        type: 'number',
+        min: 66,
+        max: 430,
+        default: 66,
+        help: '播放器高度（px）：单曲建议 66，歌单建议 430。',
       },
     ],
   },
@@ -829,6 +894,11 @@ export function validateThemeValue(field: ThemeField, value: unknown): ThemeVali
       if (value.length > limit) return { ok: false, error: 'too_long' }
       if (field.type === 'color' && value !== '' && !COLOR_PATTERN.test(value)) {
         return { ok: false, error: 'expected_color' }
+      }
+      if (field.normalize) {
+        const normalized = field.normalize(value)
+        if (normalized === null) return { ok: false, error: 'expected_music_id' }
+        return { ok: true, value: normalized }
       }
       return { ok: true, value }
     }

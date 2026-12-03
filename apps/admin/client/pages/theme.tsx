@@ -31,6 +31,11 @@ const OPTION_LABELS: Record<string, string> = {
   recent: '最近文章',
   random: '随机文章',
   notice: '公告',
+  music: '网易云音乐',
+  'sidebar_position:left': '左侧',
+  'sidebar_position:right': '右侧',
+  'music_type:song': '单曲',
+  'music_type:playlist': '歌单',
   'font_size:15': '15 px',
   'font_size:16': '16 px',
   'font_size:17': '17 px',
@@ -61,6 +66,7 @@ const FIELD_ERROR_LABELS: Record<string, string> = {
   expected_string_item: '数组项应为字符串',
   expected_color: '应为十六进制颜色，例如 #89a876',
   expected_date: '应为合法日期（YYYY-MM-DD）',
+  expected_music_id: '应为网易云歌曲/歌单 ID（纯数字，或包含 id= 数字的链接）',
   invalid_item: '包含不允许的条目',
   duplicate_item: '不允许重复条目',
   too_small: '小于允许的最小值',
@@ -74,6 +80,9 @@ function optionLabel(field: ThemeField, option: string | number): string {
   const text = String(option)
   return OPTION_LABELS[`${field.key}:${text}`] ?? OPTION_LABELS[text] ?? text
 }
+
+/** 用两段式选择器渲染的 select 字段（选项仍由 schema 下发）。 */
+const SEGMENTED_SELECT_KEYS = new Set(['sidebar_position'])
 
 function errorText(code: string): string {
   if (code.startsWith('expected_one_of:')) {
@@ -458,24 +467,47 @@ function renderControl(
         />
       )
 
-    case 'select':
+    case 'select': {
+      const options = field.options ?? []
+      if (SEGMENTED_SELECT_KEYS.has(field.key)) {
+        return (
+          <div className="segmented" role="radiogroup" aria-label={field.label}>
+            {options.map((option) => {
+              const active = String(value) === String(option)
+              return (
+                <button
+                  key={String(option)}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={active ? 'segment is-active' : 'segment'}
+                  onClick={() => onChange(option)}
+                >
+                  {optionLabel(field, option)}
+                </button>
+              )
+            })}
+          </div>
+        )
+      }
       return (
         <select
           value={String(value ?? '')}
           aria-label={field.label}
           onChange={(event) => {
             const raw = event.target.value
-            const option = field.options?.find((item) => String(item) === raw)
+            const option = options.find((item) => String(item) === raw)
             onChange(option ?? raw)
           }}
         >
-          {(field.options ?? []).map((option) => (
+          {options.map((option) => (
             <option key={String(option)} value={String(option)}>
               {optionLabel(field, option)}
             </option>
           ))}
         </select>
       )
+    }
 
     case 'color': {
       const text = typeof value === 'string' ? value : ''
