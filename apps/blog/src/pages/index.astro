@@ -1,12 +1,18 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import FeaturedCard from '../components/FeaturedCard.astro';
 import PostItem from '../components/PostItem.astro';
 import Pagination from '../components/Pagination.astro';
 import Sidebar from '../components/Sidebar.astro';
-import { PAGE_SIZE, fetchAllSummaries, fetchPostPage, fetchTags } from '../lib/api';
+import {
+  PAGE_SIZE,
+  fetchAllSummaries,
+  fetchPost,
+  fetchPostPage,
+  fetchTags,
+} from '../lib/api';
 import { mediaUrl, siteUrl } from '../lib/site';
 import { getTheme } from '../lib/theme';
+import type { PostSummary } from '../lib/types';
 
 const [firstPage, allPosts, tags, theme] = await Promise.all([
   fetchPostPage(1, PAGE_SIZE),
@@ -16,16 +22,51 @@ const [firstPage, allPosts, tags, theme] = await Promise.all([
 ]);
 
 const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
-const featured = allPosts.filter((post) => Boolean(post.featured)).slice(0, 3);
 const totalPages = Math.max(1, Math.ceil(firstPage.total / firstPage.limit));
 
-// The configured cover wins; otherwise a featured post photo, and finally
-// the hand-built night-sky artwork below carries the page (seed data ships
-// without uploads).
-const heroPost = [...featured, ...allPosts].find((post) => Boolean(post.cover_url));
-const heroCover = mediaUrl(theme.style.hero_image) ?? mediaUrl(heroPost?.cover_url);
+// The list API returns summaries; the card meta wants a real view count, so
+// enrich just the posts on this page (fetchPost is cached for the build).
+const viewEntries = await Promise.all(
+  firstPage.items.map(async (post) => {
+    try {
+      return [post.slug, (await fetchPost(post.slug)).views ?? 0] as const;
+    } catch {
+      return [post.slug, 0] as const;
+    }
+  }),
+);
+const views: Record<string, number> = Object.fromEntries(viewEntries);
+
+const [coverPost, ...restPosts] = firstPage.items;
+
+// The configured cover wins; otherwise the first post with a photo, and
+// finally the hand-built night-sky artwork below carries the page.
+const heroPost = [...firstPage.items, ...allPosts].find((post) => Boolean(post.cover_url));
+const heroCover =
+  mediaUrl(theme.style.hero_image) ??
+  mediaUrl(heroPost?.cover_url) ??
+  mediaUrl(theme.post.default_cover);
 const heroTitle = theme.basic.site_title;
 const heroSubtitle = theme.basic.site_subtitle || theme.basic.site_description;
+
+const socialLinks = [
+  ...(theme.basic.social_github
+    ? [{ key: 'github', label: 'GitHub', href: theme.basic.social_github }]
+    : []),
+  ...(theme.basic.social_x
+    ? [{ key: 'x', label: 'X', href: theme.basic.social_x }]
+    : []),
+  ...(theme.basic.social_email
+    ? [
+        {
+          key: 'email',
+          label: '邮箱',
+          href: `mailto:${theme.basic.social_email.replace(/^mailto:/i, '')}`,
+        },
+      ]
+    : []),
+  { key: 'rss', label: 'RSS', href: '/rss.xml' },
+];
 
 // Deterministic decorative skyline — generated once at build time.
 let seed = 20261201;
@@ -75,51 +116,11 @@ const jsonLd = {
 ---
 
 <BaseLayout jsonLd={jsonLd} overHero>
-  {theme.basic.index_notice && (
-    <div class="index-notice" data-index-notice hidden>
-      <div class="container index-notice__inner">
-        <svg class="index-notice__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 3.2 21 8v8l-9 4.8L3 16V8l9-4.8Z"></path>
-          <path d="M12 12.2v4.4M12 8.4h.01"></path>
-        </svg>
-        <p class="index-notice__text">{theme.basic.index_notice}</p>
-        <button class="index-notice__close" type="button" data-notice-close aria-label="关闭通知">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <path d="m6 6 12 12M18 6 6 18"></path>
-          </svg>
-        </button>
-      </div>
-    </div>
-    <script is:inline>
-      (function () {
-        var notice = document.querySelector('[data-index-notice]');
-        if (!notice) return;
-        try {
-          if (sessionStorage.getItem('gascity:notice-dismissed') === '1') {
-            notice.remove();
-            return;
-          }
-        } catch (error) {
-          /* treat as not dismissed */
-        }
-        notice.hidden = false;
-        var close = notice.querySelector('[data-notice-close]');
-        if (close) {
-          close.addEventListener('click', function () {
-            notice.remove();
-            try {
-              sessionStorage.setItem('gascity:notice-dismissed', '1');
-            } catch (error) {
-              /* ignore */
-            }
-          });
-        }
-      })();
-    </script>
-  )}
-
-  <section class:list={['home-hero', { 'home-hero--compact': !theme.style.hero_full }]} aria-labelledby="hero-title">
-    <div class="home-hero__media" aria-hidden="true">
+  <section
+    class:list={['home-hero', 'banner', { 'banner--compact': !theme.style.hero_full }]}
+    aria-labelledby="hero-title"
+  >
+    <div class="home-hero__media banner__media" aria-hidden="true">
       {heroCover ? (
         <img src={heroCover} alt="" decoding="async" />
       ) : (
@@ -184,60 +185,143 @@ const jsonLd = {
         </svg>
       )}
     </div>
-    <div class="home-hero__scrim" aria-hidden="true"></div>
+    <div class="home-hero__scrim banner__scrim" aria-hidden="true"></div>
 
-    <div class="home-hero__content">
-      <p class="home-hero__eyebrow">Writings · Notes</p>
-      <h1 class="home-hero__title" id="hero-title">{heroTitle}</h1>
-      {heroSubtitle && <p class="home-hero__desc">{heroSubtitle}</p>}
+    <div class="home-hero__content banner-info">
+      <h1 class="home-hero__title banner-info-title" id="hero-title">{heroTitle}</h1>
+      {heroSubtitle && <p class="home-hero__desc banner-info-desc">{heroSubtitle}</p>}
+      {socialLinks.length > 0 && (
+        <div class="banner-info-social" aria-label="社交链接">
+          {socialLinks.map((social) => (
+            <a
+              class={`banner-social banner-social--${social.key}`}
+              href={social.href}
+              aria-label={social.label}
+              title={social.label}
+              target={social.key === 'rss' ? undefined : '_blank'}
+              rel={social.key === 'rss' ? undefined : 'noopener noreferrer me'}
+            >
+              {social.key === 'github' && (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9.5 20.5c-4.5 1.4-4.5-2.3-6.3-2.8m12.6 5.6v-3.6c0-1 .1-1.4-.5-2 2.8-.3 5.7-1.4 5.7-6.4 0-1.4-.5-2.5-1.3-3.4.1-.3.6-1.6-.1-3.3 0 0-1.1-.3-3.6 1.3a12.4 12.4 0 0 0-6.5 0C7.9 3.3 6.8 3.6 6.8 3.6c-.7 1.7-.2 3-.1 3.3-.8.9-1.3 2-1.3 3.4 0 5 2.9 6.1 5.7 6.4-.6.6-.5 1-.5 2v3.6"></path>
+                </svg>
+              )}
+              {social.key === 'x' && (
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.3-8.3L2.8 2h6.4l4.4 5.9L18.9 2Zm-1.1 18h1.7L8.1 3.9H6.3L17.8 20Z"></path>
+                </svg>
+              )}
+              {social.key === 'email' && (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                  <path d="m3.5 6.5 8.5 6 8.5-6"></path>
+                </svg>
+              )}
+              {social.key === 'rss' && (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 11a9 9 0 0 1 9 9"></path>
+                  <path d="M4 4a16 16 0 0 1 16 16"></path>
+                  <circle cx="5" cy="19" r="1.6" fill="currentColor" stroke="none"></circle>
+                </svg>
+              )}
+            </a>
+          ))}
+        </div>
+      )}
     </div>
 
-    <a class="home-hero__scroll" href="#latest" aria-label="向下滚动到最新文章">
+    <a class="home-hero__scroll banner-slide" href="#latest" aria-label="向下滚动到最新文章">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="m6 9 6 6 6-6"></path>
       </svg>
     </a>
   </section>
 
+  {theme.basic.index_notice && (
+    <>
+      <div class="index-notice" data-index-notice>
+        <div class="container index-notice__inner">
+          <svg class="index-notice__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3.2 21 8v8l-9 4.8L3 16V8l9-4.8Z"></path>
+            <path d="M12 12.2v4.4M12 8.4h.01"></path>
+          </svg>
+          <p class="index-notice__text">{theme.basic.index_notice}</p>
+          <button class="index-notice__close" type="button" data-notice-close aria-label="关闭通知">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <script is:inline>
+        (function () {
+          var notice = document.querySelector('[data-index-notice]');
+          if (!notice) return;
+          try {
+            if (sessionStorage.getItem('gascity:notice-dismissed') === '1') {
+              notice.remove();
+              return;
+            }
+          } catch (error) {
+            /* treat as not dismissed */
+          }
+          var close = notice.querySelector('[data-notice-close]');
+          if (close) {
+            close.addEventListener('click', function () {
+              notice.remove();
+              try {
+                sessionStorage.setItem('gascity:notice-dismissed', '1');
+              } catch (error) {
+                /* ignore */
+              }
+            });
+          }
+        })();
+      </script>
+    </>
+  )}
+
   <div class="container home-body">
     <div class="page-shell">
       <div class="page-shell__main">
-        {featured.length > 0 && (
-          <section class="home-section" aria-labelledby="featured-heading">
-            <div class="section-heading">
-              <h2 id="featured-heading">精选</h2>
-            </div>
-            <div class="featured-grid">
-              {featured.map((post) => (
-                <FeaturedCard post={post} defaultCover={theme.post.default_cover} />
-              ))}
-            </div>
-          </section>
-        )}
-
         <section class="home-section" id="latest" aria-labelledby="latest-heading">
           <div class="section-heading">
             <h2 id="latest-heading">最新文章</h2>
-            {totalPages > 1 && <a class="section-link" href="/page/2">浏览全部 →</a>}
+            <span class="section-heading__meta">
+              {firstPage.total} 篇 · 第 1 / {totalPages} 页
+            </span>
           </div>
 
           {firstPage.items.length > 0 ? (
-            <ul class="post-list post-list--cards">
-              {firstPage.items.map((post) => (
-                <PostItem
-                  post={post}
-                  tagNames={tagNames}
-                  variant="card"
-                  coverMode={theme.post.list_cover_mode}
-                  defaultCover={theme.post.default_cover}
-                />
-              ))}
-            </ul>
+            <>
+              <ul class="post-list post-list--home">
+                {coverPost && (
+                  <PostItem
+                    post={coverPost}
+                    tagNames={tagNames}
+                    variant="cover"
+                    defaultCover={theme.post.default_cover}
+                    views={views[coverPost.slug]}
+                    headingLevel={3}
+                  />
+                )}
+                {restPosts.map((post) => (
+                  <PostItem
+                    post={post}
+                    tagNames={tagNames}
+                    variant="small"
+                    coverMode={theme.post.list_cover_mode}
+                    defaultCover={theme.post.default_cover}
+                    views={views[post.slug]}
+                    headingLevel={3}
+                  />
+                ))}
+              </ul>
+              <Pagination current={1} total={totalPages} />
+            </>
           ) : (
             <p class="empty-state">还没有文章，去管理端发布第一篇吧。</p>
           )}
-
-          <Pagination current={1} total={totalPages} />
         </section>
 
         {tags.length > 0 && (

@@ -5,6 +5,7 @@ import Sidebar from '../../components/Sidebar.astro';
 import {
   fetchAllSummaries,
   fetchCategories,
+  fetchPost,
   fetchTags,
   postInCategory,
 } from '../../lib/api';
@@ -43,6 +44,17 @@ const [theme, tags, allSummaries] = await Promise.all([
   fetchTags(),
   fetchAllSummaries(),
 ]);
+
+const viewEntries = await Promise.all(
+  posts.map(async (post) => {
+    try {
+      return [post.slug, (await fetchPost(post.slug)).views ?? 0] as const;
+    } catch {
+      return [post.slug, 0] as const;
+    }
+  }),
+);
+const views: Record<string, number> = Object.fromEntries(viewEntries);
 ---
 
 <BaseLayout
@@ -64,19 +76,18 @@ const [theme, tags, allSummaries] = await Promise.all([
         {category.description && <p class="page-lede">{category.description}</p>}
 
         {posts.length > 0 ? (
-          <div class="card archive-card">
-            <ul class="post-list post-list--rows">
-              {posts.map((post) => (
-                <PostItem
-                  post={post}
-                  tagNames={tagNames}
-                  variant="row"
-                  coverMode={theme.post.list_cover_mode}
-                  defaultCover={theme.post.default_cover}
-                />
-              ))}
-            </ul>
-          </div>
+          <ul class="post-list post-list--home">
+            {posts.map((post) => (
+              <PostItem
+                post={post}
+                tagNames={tagNames}
+                variant="small"
+                coverMode={theme.post.list_cover_mode}
+                defaultCover={theme.post.default_cover}
+                views={views[post.slug]}
+              />
+            ))}
+          </ul>
         ) : (
           <p class="empty-state">这个分类下还没有文章。</p>
         )}

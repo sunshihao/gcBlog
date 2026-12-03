@@ -21,6 +21,7 @@ export const GET: APIRoute = async () => {
 
   const entries: Array<{ loc: string; lastmod?: string }> = [
     { loc: siteUrl('/') },
+    { loc: siteUrl('/archives') },
     { loc: siteUrl('/about') },
     { loc: siteUrl('/tags') },
     ...(categories.length > 0 ? [{ loc: siteUrl('/categories') }] : []),

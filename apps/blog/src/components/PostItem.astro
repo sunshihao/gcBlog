@@ -1,19 +1,35 @@
 ---
+/**
+ * Post card in the halo-theme-dream2.0-plus language (docs/style-restore-dream2.md §2).
+ *
+ * Variants:
+ *   cover — the first card on the home feed: full-width cover with the title
+ *           and meta overlaid on a bottom gradient (`.card-cover`).
+ *   small — the rest of the home feed: left cover, right text (`.card-small`).
+ *   card  — a compact cover-on-top card for related posts and grids.
+ *
+ * Categories come from SPEC §7 (`post.category`, with the legacy first-tag
+ * fallback in `postCategory`). `views` is filled by pages that already have
+ * the full post (the summaries API does not carry a view count).
+ */
 import type { PostSummary } from '../lib/types';
 import type { CoverMode } from '../lib/theme';
 import { postCategory } from '../lib/api';
-import { formatDate, isoDay, readingLabel } from '../lib/format';
+import { formatDate, readingLabel } from '../lib/format';
 import { mediaUrl } from '../lib/site';
 
 interface Props {
   post: PostSummary;
   tagNames?: Record<string, string>;
-  /** `card` for the home grid, `row` for dense tag/archive listings. */
-  variant?: 'card' | 'row';
+  variant?: 'cover' | 'small' | 'card';
   /** Theme `post.list_cover_mode`: full banner, left thumbnail or no cover. */
   coverMode?: CoverMode;
   /** Theme `post.default_cover`, used when the post has no cover of its own. */
   defaultCover?: string | null;
+  /** View count from the full post, when the page has it. */
+  views?: number;
+  /** 3 when the card sits under an h2 section heading, 2 otherwise. */
+  headingLevel?: 2 | 3;
 }
 
 const {
@@ -22,78 +38,144 @@ const {
   variant = 'card',
   coverMode = 'left',
   defaultCover = null,
+  views,
+  headingLevel = 2,
 } = Astro.props;
+
 const cover = mediaUrl(post.cover_url || defaultCover);
 const href = `/posts/${post.slug}`;
-const day = isoDay(post.published_at);
-const mode = cover ? coverMode : 'none';
-const showCover = Boolean(cover) && mode !== 'none';
-// The post's single category (SPEC §7). When the category is also present as
-// a tag (the backfill copies the first tag), show it once — as the chip.
 const category = postCategory(post, tagNames);
+// The category is usually also the first tag after the §7.5 backfill; show
+// it once as the category badge, never twice.
 const visibleTags = category
   ? post.tags.filter((tag) => tag !== category.slug)
   : post.tags;
+const hasCover = Boolean(cover) && coverMode !== 'none';
+const Heading = `h${headingLevel}` as 'h2' | 'h3';
+const date = formatDate(post.published_at);
+const viewLabel =
+  typeof views === 'number' && Number.isFinite(views)
+    ? `${views.toLocaleString('zh-CN')} 阅读`
+    : null;
+const featured = Boolean(post.featured);
 const classes = [
+  'card',
   'post-item',
-  variant === 'row' ? 'post-item--row' : 'post-item--card',
-  `post-item--cover-${mode}`,
-];
+  `post-item--${variant}`,
+  variant === 'cover'
+    ? 'card-cover'
+    : variant === 'small'
+      ? 'card-small'
+      : 'card-grid',
+  variant === 'small' && !hasCover ? 'post-item--no-thumb' : '',
+  variant === 'card' && !hasCover ? 'post-item--no-cover' : '',
+].filter(Boolean);
 ---
 
 <li class="post-list__item">
-  {variant === 'row' ? (
+  {variant === 'cover' ? (
     <article class:list={classes}>
-      {showCover && (
+      <a class="post-item__cover" href={href} tabindex="-1" aria-hidden="true">
+        {cover ? (
+          <img class="cover-image" src={cover} alt="" loading="eager" decoding="async" />
+        ) : (
+          <span class="post-item__cover-art"></span>
+        )}
+      </a>
+      {category && (
+        <div class="category">
+          <a href={category.href}>{category.name}</a>
+        </div>
+      )}
+      <div class="details">
+        {featured && <span class="post-item__featured">精选</span>}
+        <Heading class="title"><a href={href}>{post.title}</a></Heading>
+        {post.excerpt && <p class="details__excerpt">{post.excerpt}</p>}
+        <div class="meta post-meta">
+          <time datetime={post.published_at ?? undefined}>{date}</time>
+          {viewLabel && (
+            <>
+              <span class="post-meta__sep" aria-hidden="true">·</span>
+              <span>{viewLabel}</span>
+            </>
+          )}
+          <span class="post-meta__sep" aria-hidden="true">·</span>
+          <span>{readingLabel(post.reading_minutes)}</span>
+        </div>
+      </div>
+    </article>
+  ) : variant === 'small' ? (
+    <article class:list={classes}>
+      {hasCover && (
         <a class="post-item__thumb" href={href} tabindex="-1" aria-hidden="true">
-          <img src={cover} alt="" loading="lazy" decoding="async" />
+          <img class="small-image" src={cover!} alt="" loading="lazy" decoding="async" />
         </a>
       )}
-      <time class="post-item__date" datetime={post.published_at ?? undefined}>
-        {day ?? formatDate(post.published_at)}
-      </time>
-      <div class="post-item__body">
-        <h3 class="post-item__title"><a href={href}>{post.title}</a></h3>
-        <div class="post-item__meta">
+      <div class="card-content main">
+        <Heading class="title">
+          {featured && <span class="post-item__featured">精选</span>}
+          <a href={href}>{post.title}</a>
+        </Heading>
+        {post.excerpt && <p class="main-content post-item__excerpt">{post.excerpt}</p>}
+        <hr />
+        <div class="meta post-meta">
+          <div class="meta__left">
+            <time datetime={post.published_at ?? undefined}>{date}</time>
+            {viewLabel && (
+              <>
+                <span class="post-meta__sep" aria-hidden="true">·</span>
+                <span>{viewLabel}</span>
+              </>
+            )}
+            <span class="post-meta__sep" aria-hidden="true">·</span>
+            <span>{readingLabel(post.reading_minutes)}</span>
+          </div>
           {category && (
-            <a class="category-chip" href={category.href}>{category.name}</a>
-          )}
-          <span>{readingLabel(post.reading_minutes)}</span>
-          {visibleTags.length > 0 && (
-            <span class="tag-row">
-              {visibleTags.map((tag) => (
-                <a class="tag-pill" href={`/tags/${tag}`}>{tagNames[tag] ?? tag}</a>
-              ))}
-            </span>
+            <a class="category-chip post-item__category" href={category.href}>
+              {category.name}
+            </a>
           )}
         </div>
       </div>
     </article>
   ) : (
     <article class:list={classes}>
-      {showCover && (
+      {hasCover && (
         <a class="post-item__thumb" href={href} tabindex="-1" aria-hidden="true">
-          <img src={cover} alt="" loading="lazy" decoding="async" />
+          <img class="thumbnail-image" src={cover!} alt="" loading="lazy" decoding="async" />
         </a>
       )}
-      <div class="post-item__body">
-        <p class="post-meta">
-          <time datetime={post.published_at ?? undefined}>{formatDate(post.published_at)}</time>
-          <span class="post-meta__dot" aria-hidden="true">·</span>
-          <span>{readingLabel(post.reading_minutes)}</span>
-          {category && (
-            <a class="category-chip post-item__category" href={category.href}>
-              {category.name}
-            </a>
+      <div class="card-content main">
+        <div class="meta post-meta">
+          <time datetime={post.published_at ?? undefined}>{date}</time>
+          {viewLabel && (
+            <>
+              <span class="post-meta__sep" aria-hidden="true">·</span>
+              <span>{viewLabel}</span>
+            </>
           )}
-        </p>
-        <h3 class="post-item__title"><a href={href}>{post.title}</a></h3>
+        </div>
+        <Heading class="title">
+          {featured && <span class="post-item__featured">精选</span>}
+          <a href={href}>{post.title}</a>
+        </Heading>
         {post.excerpt && <p class="post-item__excerpt">{post.excerpt}</p>}
-        {visibleTags.length > 0 && (
-          <div class="tag-row">
-            {visibleTags.map((tag) => (
-              <a class="tag-pill" href={`/tags/${tag}`}>{tagNames[tag] ?? tag}</a>
-            ))}
+        {(category || visibleTags.length > 0) && (
+          <div class="meta post-item__footer">
+            {category ? (
+              <a class="category-chip post-item__category" href={category.href}>
+                {category.name}
+              </a>
+            ) : (
+              <span />
+            )}
+            {visibleTags.length > 0 && (
+              <span class="tag-row">
+                {visibleTags.map((tag) => (
+                  <a class="tag-pill" href={`/tags/${tag}`}>{tagNames[tag] ?? tag}</a>
+                ))}
+              </span>
+            )}
           </div>
         )}
       </div>

@@ -27,9 +27,9 @@ const total = sorted.reduce((sum, tag) => sum + tag.count, 0);
 
         {sorted.length > 0 ? (
           <div class="card archive-card">
-            <div class="tag-index">
+            <div class="tags-field">
               {sorted.map((tag) => (
-                <a class="tag-pill" href={`/tags/${tag.slug}`}>
+                <a class="tag-pill tag-card" href={`/tags/${tag.slug}`}>
                   {tag.name}
                   <span class="tag-pill__count">{tag.count}</span>
                 </a>

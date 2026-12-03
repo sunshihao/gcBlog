@@ -29,21 +29,21 @@ const total = published.reduce((sum, category) => sum + category.count, 0);
         </header>
 
         {published.length > 0 ? (
-          <div class="card archive-card">
-            <ul class="category-list">
-              {published.map((category) => (
-                <li class="category-list__item">
-                  <a class="category-list__link" href={`/categories/${category.slug}`}>
-                    <span class="category-list__name">{category.name}</span>
-                    {category.description && (
-                      <span class="category-list__desc">{category.description}</span>
-                    )}
-                    <span class="category-list__count">{category.count} 篇</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <ul class="category-grid">
+            {published.map((category) => (
+              <li class="category-grid__item">
+                <a class="card category-card" href={`/categories/${category.slug}`}>
+                  <span class="category-card__head">
+                    <span class="category-card__name">{category.name}</span>
+                    <span class="category-card__count">{category.count} 篇</span>
+                  </span>
+                  {category.description && (
+                    <span class="category-card__desc">{category.description}</span>
+                  )}
+                </a>
+              </li>
+            ))}
+          </ul>
         ) : (
           <p class="empty-state">
             后台还没有分类数据。管理端升级并回填分类后，这里会列出全部分类。

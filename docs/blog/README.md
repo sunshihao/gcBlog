@@ -44,18 +44,19 @@ BLOG_API_URL=http://127.0.0.1:3000 SITE_URL=https://example.com npm run build -w
 
 | 路由 | 说明 |
 |---|---|
-| `/` | 首页：精选 + 最新 + 标签云 + 分页 |
-| `/posts/[slug]` | 文章页：正文、TOC、点赞、评论、上下篇、相关文章 |
-| `/tags` | 标签索引（全部标签 + 计数） |
-| `/tags/[slug]` | 标签归档 |
-| `/categories` | 分类索引（全部分类 + 计数，分类接口可用时出现在导航） |
+| `/` | 首页：Banner + 通知条 + 首篇封面卡 + 左图小卡 + 标签云 + 分页 |
+| `/posts/[slug]` | 文章页：面包屑、元信息、封面、正文、版权、上下篇、相关、评论、TOC |
+| `/archives` | 归档时间轴：按年分组（`page.archives_group=month` 时按月），年份计数 + 月份小节 |
+| `/tags` | 标签索引（网格卡片 + 计数） |
+| `/tags/[slug]` | 标签归档（复用首页小卡版式） |
+| `/categories` | 分类索引（网格卡片 + 计数，分类接口可用时出现在导航） |
 | `/categories/[slug]` | 分类归档（一篇文章一个分类，版式同标签页） |
-| `/page/[n]` | 分页归档（n ≥ 2） |
+| `/page/[n]` | 分页归档（n ≥ 2，时间轴版式同 `/archives`） |
 | `/about` | 关于 |
 | `/search` | 站内搜索（构建期 `/search-index.json`，前端纯 JS 过滤） |
 | `404` | 未找到 |
 | `/rss.xml` | RSS 2.0 |
-| `/sitemap-index.xml`、`/sitemap-0.xml` | 站点地图 |
+| `/sitemap-index.xml`、`/sitemap-0.xml` | 站点地图（含 `/archives`） |
 | `/robots.txt` | 爬虫协议 |
 
 ## API 如何被消费
@@ -132,7 +133,7 @@ apps/blog/
 ├─ astro.config.mjs      # site、静态输出、envDir/envPrefix
 ├─ public/favicon.svg
 └─ src/
-   ├─ components/        # PostItem、FeaturedCard、Pagination、Sidebar、Comments、PostInteractions
+   ├─ components/        # PostItem（cover/small/card）、ArchiveTimeline、Toc、Pagination、Sidebar、Comments、PostInteractions
    ├─ layouts/BaseLayout.astro  # head/meta/OG/JSON-LD、导航、主题切换、页脚、弹窗/注入
    ├─ lib/
    │  ├─ api.ts          # 构建期 API 客户端（fail-fast、缓存）
@@ -191,43 +192,69 @@ apps/blog/
 - `external_js` / `inline_js` —— 在 `</body>` 前执行任意脚本，可读取访客 localStorage、发起请求。
 - `pop_content` —— 以 HTML（`set:html`）注入弹窗内容，可包含任意标记。
 
-## 视觉设计（dhc.ink 博客观感）
+## 视觉设计（Dream2.0 Plus 版面）
 
-深藏青夜底色、1px 描边卡片、灰绿链接的博客视觉语言。所有样式集中在
-`src/styles/global.css`，无 Tailwind / UI 库 / 客户端框架，也不加载网络字体。
+基线是 halo-theme-dream2.0-plus（MIT，逐条口径见 `docs/style-restore-dream2.md`）。
+所有样式集中在 `src/styles/global.css`，无 Tailwind / UI 库 / 客户端框架，也不加载网络字体。
 
 ### 设计令牌
 
 | 令牌 | 深色（默认） | 亮色变体 | 用途 |
 |---|---|---|---|
-| `--bg` | `#080c28` | `#f5f4ef` | 页面底色 |
-| `--surface` | `rgba(20,26,58,.52)` | `rgba(255,253,248,.74)` | 卡片/面板表面 |
-| `--border` | `#414243` | `#c9c3b6` | 卡片 1px 描边 |
-| `--text` | `#e8e8ea` | `#232838` | 正文 |
-| `--text-strong` | `#ffffff` | `#0f1424` | 标题 |
-| `--muted` | `#9aa0b5` | `#545b6e` | 摘要/次要信息 |
-| `--faint` | `#7d84a0` | `#646b7e` | 日期、元信息（≥4.5:1） |
-| `--accent` | `#89a876` | `#47663a` | 链接、强调 |
+| `--bg` | `#080c28` | `#ffffff` | 页面底色 |
+| `--surface` | `rgba(40,44,52,.6)` | `rgba(255,255,255,.94)` | 卡片/面板表面 |
+| `--border` | `#414243` | `#ebeef5` | 卡片 1px 描边 |
+| `--text` | `#d6d6d6` | `#1f1f1f` | 正文 |
+| `--text-strong` | `#e9e9e9` | `#111111` | 标题 |
+| `--muted` | `#a6a8ad` | `#4f4f4f` | 摘要/次要信息 |
+| `--faint` | `#8e9196` | `#5f5f5f` | 日期、元信息（≥4.5:1） |
+| `--accent` | 主题 `accent_color`（默认 `#89a876`） | 向墨色混合的同色（默认约 `#566b51`） | 链接、强调 |
+| `--radius-card` | `8px` | `8px` | 卡片圆角 |
+| `--radius-inner` | `4px` | `4px` | 内嵌元素 |
+| `--radius-img` | `5px` | `5px` | 图片圆角 |
+| `--shadow-card` | `1px 1px 3px 1px #1b1b1b` | `0 0 10px -5px #949494` | 卡片阴影 |
 | `--header-height` | `49px` | 同左 | 固定顶栏高度 |
 | `--page-max` | `67.5rem` (1080px) | 同左 | 列表/归档容器 |
-| `--reading-max` | `45.875rem` (734px) | 同左 | 正文卡片宽度 |
+| `--reading-max` | 主题 `content_width`（默认 734px） | 同左 | 正文卡片宽度 |
 
-圆角 8px（卡片）/ 5px（内嵌元素），不使用阴影——层次来自 1px 描边与
-半透明表面色。字体只用系统栈（`PingFang SC` / `Segoe UI` / system-ui），
-标题 700、正文行高 1.8–1.9。
+亮色是同一套语言的白昼变体：白底、白色卡片、`#ebeef5` 描边、墨色文字；强调色
+仍取主题 `accent_color`，亮色下向墨色混合保证 ≥4.5:1。强调色、字号、正文列宽、
+默认明暗、颗粒遮罩均来自 `GET /api/theme`（SPEC §6）。
+
+### 版面
+
+- **首页**：全屏 Banner（封面、站点标题、副标题、社交/RSS 图标、下箭头）→ 可关闭
+  通知条 → 最新文章。列表首个是 `card-cover`（大封面，标题/摘要/元信息压在底部
+  渐变上，分类徽标右上角），其余是 `card-small`（左图右文，无图时自动变成整宽
+  文字卡）；卡片含分类徽标、日期、阅读量、摘要，底部统一分页；标签云保留。
+- **详情**：734px 正文卡 + 17rem 侧栏。卡内顺序：面包屑 → 标题 → 元信息行
+  （作者头像/日期/字数/阅读量/分钟，分类右对齐）→ 封面 → 正文 → 标签 → 版权块
+  （作者/链接/许可，文案在 `posts/[slug].astro` 顶部常量里改）→ 点赞/浏览 →
+  上下篇 → 相关 → 评论。TOC ≥1024px 是 sticky 侧栏，窄屏是左下角「目录」抽屉
+  （`<details>`，无 JS 也能开）。
+- **归档**：`/archives` 按 `page.archives_group` 分组，年份标签带计数、月份是
+  小节；`/page/[n]` 复用同一时间轴组件。
+- **分类/标签**：索引页是网格卡片 + 计数徽标；单页复用首页 `card-small` 列表。
+- **侧栏**：`sidebar_widgets` 决定 profile / categories / tags / recent / random /
+  notice 的顺序与子集；≥1024px 吸顶，窄屏收进右侧抽屉。
+- **页脚**：版权、备案、社交、RSS/关于/站点地图，右下角「回到顶部」滚动后出现。
+- **列表阅读量**：列表接口只返回摘要，首页/标签页/分类页会对可见文章补一次
+  `GET /api/posts/:slug`（构建期有缓存）拿 `views`，卡片上的「N 阅读」是真实值。
 
 ### 取舍与实现
 
-- **默认深色**：dhc.ink 的身份就是夜色；`html` 不设 `data-theme` 时为深色，
-  切换按钮写入 `localStorage.theme`，亮色是同一套语言的白天变体。
-- **首页封面**：优先使用精选文章的上传封面；种子数据没有图片时，回退到构建期
-  生成的内联 SVG 夜空/城市天际线（纯装饰、`aria-hidden`、不含文字）。
+- **默认深色**：`html` 不设 `data-theme` 时就是夜色；切换按钮写入
+  `localStorage.theme`，亮色是同一套语言的白昼变体。
+- **卡片**：1px 描边 + 8px 圆角 + 主题的轻阴影；悬停只加深表面并轻微放大图片，
+  不做位移动画。
+- **封面兜底**：主题没传 `hero_image`、文章也没有封面时，首页 Banner 使用构建期
+  生成的内联 SVG 夜空/城市天际线；首页首卡在没有封面时使用 CSS 网格 + 光晕的
+  装饰面板（纯装饰、`aria-hidden`、不含文字）。
 - **顶栏**：`position: fixed`，首页浮在封面上时透明、白字；滚动 16px 后变为
   半透明藏青 + 模糊。窄屏是汉堡按钮 + 圆形徽标 + 搜索的 49px 三栏布局。
-- **文章卡片**：标题 700 白色，meta 行内联 SVG 图标（日期 / 字数 / 浏览 / 分钟），
-  分类右对齐；正文卡片内 734px，行高 1.9。
-- **目录**：`<details>` 在手机默认折叠，≥1024px 由极小的内联脚本展开为 sticky 侧栏。
-- **交互**：评论、点赞、浏览量的挂载点与请求逻辑未改动，只换皮；文章页内联
-  JS 合计约 3KB gzip。
-- **对比度**：正文 13–15:1、次要文字 ≥4.9:1、绿色链接 ≥5.9:1（两种主题实测）；
-  `prefers-reduced-motion` 下关闭滚动动画与 hover 位移。
+- **TOC**：正文 h2/h3 自动注入稳定 id；宽屏 sticky 侧栏，手机是
+  `<details>` 抽屉（默认收起，点击左下角「目录」展开）。
+- **交互**：评论、点赞、浏览量的挂载点与请求逻辑未改动，只换皮；文章页客户端
+  JS 合计约 4KB gzip。
+- **无障碍**：正文/次要文字/链接两套主题实测 ≥4.5:1；可见焦点环、跳过导航、
+  连续标题层级；`prefers-reduced-motion` 下关闭滚动动画与 hover 位移。

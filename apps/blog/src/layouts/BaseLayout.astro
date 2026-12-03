@@ -54,10 +54,11 @@ const hasTagsIndex = hasPage('tags/index.astro');
 const hasCategoriesIndex = hasPage('categories/index.astro');
 const hasAbout = hasPage('about.astro');
 const hasFriends = hasPage('friends.astro') || hasPage('friends/index.astro');
+const hasArchives = hasPage('archives.astro');
 
 const navItems = [
   { href: '/', label: '首页' },
-  { href: '/page/1', label: '归档' },
+  { href: hasArchives ? '/archives' : '/page/1', label: '归档' },
   ...(hasTagsIndex ? [{ href: '/tags', label: '标签' }] : []),
   // The category nav entry only appears once the API actually returns
   // categories; an old admin build therefore never links a dead archive.
@@ -72,6 +73,9 @@ const navItems = [
 const currentPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
 const isActive = (href: string) => {
   if (href === '/') return currentPath === '/';
+  if (href === '/archives') {
+    return currentPath === '/archives' || currentPath.startsWith('/page/');
+  }
   if (href === '/page/1') return currentPath === '/page/1' || currentPath.startsWith('/page/');
   return currentPath === href || currentPath.startsWith(`${href}/`);
 };
@@ -112,7 +116,7 @@ const htmlStyle = [
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="alternate" type="application/rss+xml" title={`${siteTitle} RSS`} href={siteUrl('/rss.xml')} />
     <link rel="sitemap" type="application/xml" href={siteUrl('/sitemap-index.xml')} />
-    <meta name="theme-color" content="#f5f4ef" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#080c28" media="(prefers-color-scheme: dark)" />
 
     <meta property="og:site_name" content={siteTitle} />
@@ -295,6 +299,18 @@ const htmlStyle = [
       </div>
     </footer>
 
+    <button
+      class="back-to-top"
+      type="button"
+      data-back-to-top
+      aria-label="回到顶部"
+      title="回到顶部"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m6 14 6-6 6 6"></path>
+      </svg>
+    </button>
+
     {showPopup && (
       <div
         class="pop-notice"
@@ -359,6 +375,23 @@ const htmlStyle = [
         }
         onScroll();
         window.addEventListener('scroll', onScroll, { passive: true });
+
+        // Back to top — appears after the first screen, honours reduced motion.
+        var backToTop = document.querySelector('[data-back-to-top]');
+        if (backToTop) {
+          var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+          var syncBackToTop = function () {
+            backToTop.classList.toggle('is-visible', window.scrollY > 480);
+          };
+          syncBackToTop();
+          window.addEventListener('scroll', syncBackToTop, { passive: true });
+          backToTop.addEventListener('click', function () {
+            window.scrollTo({
+              top: 0,
+              behavior: reducedMotion.matches ? 'auto' : 'smooth',
+            });
+          });
+        }
 
         // TOC card is collapsed on phones, open when there is a sticky aside.
         var tocs = document.querySelectorAll('.toc-card');

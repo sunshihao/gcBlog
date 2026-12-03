@@ -4,6 +4,7 @@ import Comments from '../../components/Comments.astro';
 import PostInteractions from '../../components/PostInteractions.astro';
 import PostItem from '../../components/PostItem.astro';
 import Sidebar from '../../components/Sidebar.astro';
+import Toc from '../../components/Toc.astro';
 import {
   fetchAllSummaries,
   fetchPost,
@@ -58,7 +59,9 @@ const showToc = theme.post.show_toc && headings.length >= 3;
 const hasAside = showToc || theme.sidebar.sidebar_widgets.length > 0;
 const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
 const canonicalPath = `/posts/${post.slug}`;
+const permalink = siteUrl(canonicalPath);
 const authorName = post.author || theme.basic.author_name;
+const authorAvatar = mediaUrl(theme.basic.author_avatar);
 const category = postCategory(post, tagNames);
 const showCategory = theme.post.meta_category && Boolean(category);
 // When the category is also present as a tag (the §7.5 backfill copies the
@@ -77,6 +80,15 @@ const latinCount = (
 const wordCount = cjkCount + latinCount;
 const views = post.views ?? 0;
 
+// Copyright block copy (docs/style-restore-dream2.md §2: author / link /
+// license, text configurable at the site level). Edit these constants to
+// change the notice without touching the layout.
+const COPYRIGHT_NOTE = '版权归作者所有，转载请注明出处。';
+const COPYRIGHT_LICENSE = {
+  name: 'CC BY-NC-SA 4.0',
+  href: 'https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans',
+};
+
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'BlogPosting',
@@ -86,7 +98,7 @@ const jsonLd = {
   dateModified: post.updated_at ?? post.published_at ?? undefined,
   author: { '@type': 'Person', name: authorName },
   image: cover ?? undefined,
-  mainEntityOfPage: siteUrl(canonicalPath),
+  mainEntityOfPage: permalink,
   articleSection: category?.name,
   keywords: (post.tags ?? []).join(', ') || undefined,
   publisher: { '@type': 'Organization', name: theme.basic.site_title },
@@ -108,36 +120,41 @@ const jsonLd = {
   <div class="container post-page">
     <div class:list={['post-layout', { 'has-aside': hasAside }]}>
       <div class="post-layout__main">
-        {showToc && (
-          <details class="toc-card toc-card--inline">
-            <summary class="toc-card__summary">
-              <span>目录</span>
-              <svg class="toc-card__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m6 9 6 6 6-6"></path>
-              </svg>
-            </summary>
-            <nav aria-label="文章目录">
-              <ol class="toc__list">
-                {headings.map((heading) => (
-                  <li class:list={['toc__item', { 'toc__item--3': heading.level === 3 }]}>
-                    <a href={`#${heading.id}`}>{heading.text}</a>
-                  </li>
-                ))}
-              </ol>
-            </nav>
-          </details>
-        )}
+        {showToc && <Toc headings={headings} variant="drawer" />}
 
         <article class="card article-card">
           <header class="article-header">
+            <nav class="breadcrumb" aria-label="面包屑">
+              <a href="/">首页</a>
+              {category && (
+                <>
+                  <span class="breadcrumb__sep" aria-hidden="true">/</span>
+                  <a href={category.href}>{category.name}</a>
+                </>
+              )}
+              <span class="breadcrumb__sep" aria-hidden="true">/</span>
+              <span class="breadcrumb__current" aria-current="page">{post.title}</span>
+            </nav>
+
             <h1 class="article-title">{post.title}</h1>
+
             <div class="article-meta">
               {theme.post.meta_author && (
-                <span class="article-meta__item">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="8" r="3.4"></circle>
-                    <path d="M5.5 20a6.5 6.5 0 0 1 13 0"></path>
-                  </svg>
+                <span class="article-meta__item article-meta__author">
+                  {authorAvatar ? (
+                    <img
+                      class="article-meta__avatar"
+                      src={authorAvatar}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  ) : (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="8" r="3.4"></circle>
+                      <path d="M5.5 20a6.5 6.5 0 0 1 13 0"></path>
+                    </svg>
+                  )}
                   <span>{authorName}</span>
                 </span>
               )}
@@ -172,7 +189,7 @@ const jsonLd = {
                     <circle cx="12" cy="12" r="8.5"></circle>
                     <path d="M12 7.5V12l3 1.8"></path>
                   </svg>
-                  <span>{readingMinutes} 分钟</span>
+                  <span>{readingMinutes} 分钟阅读</span>
                 </span>
               )}
               {showCategory && category && (
@@ -181,13 +198,6 @@ const jsonLd = {
                 </a>
               )}
             </div>
-            {theme.post.meta_tags && tagPills.length > 0 && (
-              <div class="article-tags tag-row">
-                {tagPills.map((tag) => (
-                  <a class="tag-pill" href={`/tags/${tag}`}>{tagNames[tag] ?? tag}</a>
-                ))}
-              </div>
-            )}
           </header>
 
           {cover && (
@@ -198,35 +208,69 @@ const jsonLd = {
 
           <div class="prose" set:html={html} />
 
+          {theme.post.meta_tags && tagPills.length > 0 && (
+            <div class="article-operation article-tags tag-row">
+              {tagPills.map((tag) => (
+                <a class="tag-pill" href={`/tags/${tag}`}>{tagNames[tag] ?? tag}</a>
+              ))}
+            </div>
+          )}
+
+          <aside class="copyright" aria-label="版权声明">
+            <p class="copyright-title">{post.title}</p>
+            <a class="copyright-link" href={permalink}>{permalink}</a>
+            <div class="copyright-meta">
+              <span class="copyright-meta__item">
+                <span class="copyright-meta__label">作者</span>
+                <span>{authorName}</span>
+              </span>
+              {post.published_at && (
+                <span class="copyright-meta__item">
+                  <span class="copyright-meta__label">发布</span>
+                  <time datetime={post.published_at}>{formatDate(post.published_at)}</time>
+                </span>
+              )}
+              <span class="copyright-meta__item">
+                <span class="copyright-meta__label">许可</span>
+                <a href={COPYRIGHT_LICENSE.href} rel="license noopener" target="_blank">
+                  {COPYRIGHT_LICENSE.name}
+                </a>
+              </span>
+              <span class="copyright-meta__note">{COPYRIGHT_NOTE}</span>
+            </div>
+          </aside>
+
           <PostInteractions slug={post.slug} likes={post.likes ?? 0} views={views} />
         </article>
 
         {theme.post.show_prev_next && (prev || next) && (
-          <nav class="post-nav" aria-label="上一篇和下一篇">
-            {prev ? (
-              <a class="post-nav__link" href={`/posts/${prev.slug}`} rel="prev">
-                <span class="post-nav__label">上一篇</span>
-                <span class="post-nav__title">{prev.title}</span>
-              </a>
-            ) : (
-              <span />
-            )}
-            {next ? (
-              <a class="post-nav__link post-nav__link--next" href={`/posts/${next.slug}`} rel="next">
-                <span class="post-nav__label">下一篇</span>
-                <span class="post-nav__title">{next.title}</span>
-              </a>
-            ) : (
-              <span />
-            )}
-          </nav>
+          <div class="card post-navigation">
+            <nav class="post-nav" aria-label="上一篇和下一篇">
+              {prev ? (
+                <a class="post-nav__link" href={`/posts/${prev.slug}`} rel="prev">
+                  <span class="post-nav__label">← 上一篇</span>
+                  <span class="post-nav__title">{prev.title}</span>
+                </a>
+              ) : (
+                <span class="post-nav__placeholder" aria-hidden="true"></span>
+              )}
+              {next ? (
+                <a class="post-nav__link post-nav__link--next" href={`/posts/${next.slug}`} rel="next">
+                  <span class="post-nav__label">下一篇 →</span>
+                  <span class="post-nav__title">{next.title}</span>
+                </a>
+              ) : (
+                <span class="post-nav__placeholder" aria-hidden="true"></span>
+              )}
+            </nav>
+          </div>
         )}
-
-        <Comments slug={post.slug} />
 
         {theme.post.show_related && related.length > 0 && (
           <section class="related-posts" aria-labelledby="related-heading">
-            <h2 id="related-heading">相关文章</h2>
+            <div class="section-heading">
+              <h2 id="related-heading">相关文章</h2>
+            </div>
             <ul class="post-list post-list--cards">
               {related.map((item) => (
                 <PostItem
@@ -235,33 +279,18 @@ const jsonLd = {
                   variant="card"
                   coverMode={theme.post.list_cover_mode}
                   defaultCover={theme.post.default_cover}
+                  headingLevel={3}
                 />
               ))}
             </ul>
           </section>
         )}
+
+        <Comments slug={post.slug} />
       </div>
 
       <div class:list={['post-aside', { 'post-aside--sticky': theme.sidebar.sidebar_sticky }]}>
-        {showToc && (
-          <details class="toc-card toc-card--aside" open>
-            <summary class="toc-card__summary">
-              <span>目录</span>
-              <svg class="toc-card__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m6 9 6 6 6-6"></path>
-              </svg>
-            </summary>
-            <nav aria-label="文章目录">
-              <ol class="toc__list">
-                {headings.map((heading) => (
-                  <li class:list={['toc__item', { 'toc__item--3': heading.level === 3 }]}>
-                    <a href={`#${heading.id}`}>{heading.text}</a>
-                  </li>
-                ))}
-              </ol>
-            </nav>
-          </details>
-        )}
+        {showToc && <Toc headings={headings} variant="aside" />}
         <Sidebar posts={allSummaries} tags={tags} />
       </div>
     </div>

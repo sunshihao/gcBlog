@@ -1,0 +1,58 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ArchiveTimeline from '../components/ArchiveTimeline.astro';
+import Sidebar from '../components/Sidebar.astro';
+import { fetchAllSummaries, fetchTags } from '../lib/api';
+import { getTheme } from '../lib/theme';
+
+const [posts, tags, theme] = await Promise.all([
+  fetchAllSummaries(),
+  fetchTags(),
+  getTheme(),
+]);
+const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: '归档',
+  description: `${theme.basic.site_title}的全部文章，按时间排序。`,
+};
+---
+
+<BaseLayout
+  title="归档"
+  description={`${theme.basic.site_title}的全部文章归档`}
+  canonicalPath="/archives"
+  jsonLd={jsonLd}
+>
+  <div class="container">
+    <div class="page-shell">
+      <div class="page-shell__main">
+        <div class="section-heading">
+          <h1 class="page-title page-title--compact">归档</h1>
+          <span class="tag-header__count">
+            {posts.length} 篇文章 · {theme.page.archives_group === 'month' ? '按月' : '按年'}分组
+          </span>
+        </div>
+
+        {posts.length > 0 ? (
+          <ArchiveTimeline
+            posts={posts}
+            tagNames={tagNames}
+            group={theme.page.archives_group}
+            defaultCover={theme.post.default_cover}
+          />
+        ) : (
+          <p class="empty-state">还没有文章。</p>
+        )}
+
+        <p class="back-link">
+          <a href="/">← 返回首页</a>
+        </p>
+      </div>
+
+      <Sidebar posts={posts} tags={tags} />
+    </div>
+  </div>
+</BaseLayout>
