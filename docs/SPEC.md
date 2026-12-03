@@ -363,3 +363,24 @@ guestbook(id INTEGER PK, author TEXT, email TEXT, body TEXT,
 - 表单：昵称、邮箱（可不填）、内容、隐藏蜜罐 `website`；提交成功提示「已提交，审核后展示」
 - 列表：倒序分页（每页 20）、显示管理员回复块、相对时间
 - 空态、加载态、错误态齐全；不引入客户端框架
+
+### 6.6 v1.6：侧栏位置/排序 + 网易云音乐部件
+
+在 `sidebar` 组补 6 个键，并把 `music` 加入部件白名单。合计 **8 组 98 键**。
+
+| 键 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `sidebar_position` | select(left / right) | right | 部件侧栏停靠在哪一侧；`left` 时与左栏导航同列，TOC 仍留在右侧 |
+| `sidebar_order_hint` | — | — | 顺序由既有 `sidebar_widgets` 数组决定（前端按数组顺序渲染，管理端支持上移/下移/拖拽） |
+| `music_enabled` | switch | false | 是否显示音乐部件 |
+| `music_type` | select(song / playlist) | song | 单曲或歌单 |
+| `music_id` | text | "" | 网易云 ID；也接受完整链接（`id=123456` 自动提取） |
+| `music_autoplay` | switch | false | 自动播放（浏览器通常拦截，仅作尝试） |
+| `music_height` | number(66-430) | 66 | 播放器高度 px（单曲 66，歌单建议 430） |
+
+实现约定：
+- 渲染：`<iframe src="https://music.163.com/outchain/player?type=<2|0>&id=<id>&auto=<0|1>&height=<h>" loading="lazy" allow="autoplay">`，`type=2` 单曲、`type=0` 歌单；宽度 100%。
+- 部件白名单：`sidebar_widgets` 的 options 增加 `music`；顺序即数组顺序。
+- 校验：`music_id` 必须能解析出纯数字（URL 里取 `id=`），否则 400；`music_height` 越界 400。
+- 管理端：`list` 字段提供上移/下移（可选拖拽），改动即保存；`sidebar_position` 用分段选择器。
+- 关闭时（`music_enabled=false`）即使 `music` 在数组里也不渲染，且不占位。
