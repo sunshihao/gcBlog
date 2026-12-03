@@ -16,6 +16,7 @@ interface ThemeResponse {
 const OPTION_LABELS: Record<string, string> = {
   full: '大图',
   left: '左图',
+  small: '小图',
   none: '无',
   posts: '文章数',
   visits: '访问量',
@@ -34,6 +35,21 @@ const OPTION_LABELS: Record<string, string> = {
   'font_size:16': '16 px',
   'font_size:17': '17 px',
   'font_size:18': '18 px',
+  'font_family:system': '系统默认',
+  'font_family:serif': '衬线体',
+  'font_family:rounded': '圆体',
+  'font_family:mono': '等宽',
+  'toc_style:aside': '侧栏目录',
+  'toc_style:drawer': '抽屉目录',
+  'toc_style:both': '侧栏 + 抽屉',
+  'footer_layout:simple': '简洁',
+  'footer_layout:two-col': '双栏',
+  'top_cover_mode:full': '大图',
+  'top_cover_mode:small': '小图',
+  'top_cover_mode:none': '无',
+  'referrer_policy:no-referrer': '不发送 Referer',
+  'referrer_policy:strict-origin-when-cross-origin': '仅发送来源',
+  'referrer_policy:': '空（不设置）',
 }
 
 const FIELD_ERROR_LABELS: Record<string, string> = {
@@ -44,6 +60,7 @@ const FIELD_ERROR_LABELS: Record<string, string> = {
   expected_array: '应为数组',
   expected_string_item: '数组项应为字符串',
   expected_color: '应为十六进制颜色，例如 #89a876',
+  expected_date: '应为合法日期（YYYY-MM-DD）',
   invalid_item: '包含不允许的条目',
   duplicate_item: '不允许重复条目',
   too_small: '小于允许的最小值',
@@ -129,7 +146,7 @@ export function ThemePage() {
 
   const activeGroup = groups?.find((group) => group.id === activeGroupId) ?? groups?.[0] ?? null
   const totalKeys = groups?.reduce((sum, group) => sum + group.fields.length, 0) ?? 0
-  const activeModified = activeGroup ? groupModified(activeGroup, values) : false
+  const activeModifiedCount = activeGroup ? groupModifiedCount(activeGroup, values) : 0
 
   function updateValue(key: string, value: ThemeValue) {
     setValues((current) => (current ? { ...current, [key]: value } : current))
@@ -239,7 +256,7 @@ export function ThemePage() {
         <div>
           <h1>主题配置</h1>
           <p className="muted">
-            7 组、{totalKeys} 个站点外观键；博客端构建时通过 <code>GET /api/theme</code> 读取。
+            {groups.length} 组、{totalKeys} 个站点外观键；博客端构建时通过 <code>GET /api/theme</code> 读取。
             当前版本 v{version}
             {dirtyKeys.size > 0 ? ` · ${dirtyKeys.size} 项未保存` : ''}。
           </p>
@@ -255,7 +272,7 @@ export function ThemePage() {
             <h2>分组</h2>
             <div className="theme-group-list">
               {groups.map((group) => {
-                const modified = groupModified(group, values)
+                const modifiedCount = groupModifiedCount(group, values)
                 return (
                   <button
                     key={group.id}
@@ -272,8 +289,13 @@ export function ThemePage() {
                   >
                     <span className="theme-group-name">{group.label}</span>
                     <span className="theme-group-meta">
-                      {modified ? <span className="badge badge-amber">已改</span> : null}
-                      <span className="group-count">{group.fields.length}</span>
+                      {modifiedCount > 0 ? (
+                        <span className="badge badge-amber">
+                          已改 {modifiedCount}/{group.fields.length}
+                        </span>
+                      ) : (
+                        <span className="group-count">{group.fields.length}</span>
+                      )}
                     </span>
                   </button>
                 )
@@ -289,7 +311,11 @@ export function ThemePage() {
               <div>
                 <h2>
                   {activeGroup.label}
-                  {activeModified ? <span className="badge badge-amber">已改</span> : null}
+                  {activeModifiedCount > 0 ? (
+                    <span className="badge badge-amber">
+                      已改 {activeModifiedCount}/{activeGroup.fields.length}
+                    </span>
+                  ) : null}
                 </h2>
                 <p className="muted">{activeGroup.fields.length} 个字段</p>
               </div>
@@ -346,9 +372,11 @@ export function ThemePage() {
   )
 }
 
-function groupModified(group: ThemeGroup, values: ThemeValues | null): boolean {
-  if (!values) return false
-  return group.fields.some((field) => serialize(values[field.key]) !== serialize(field.default))
+function groupModifiedCount(group: ThemeGroup, values: ThemeValues | null): number {
+  if (!values) return 0
+  return group.fields.filter(
+    (field) => serialize(values[field.key]) !== serialize(field.default),
+  ).length
 }
 
 function ThemeFieldRow({
@@ -414,6 +442,16 @@ function renderControl(
           className="theme-code"
           rows={6}
           spellCheck={false}
+          aria-label={field.label}
+          value={typeof value === 'string' ? value : ''}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )
+
+    case 'date':
+      return (
+        <input
+          type="date"
           aria-label={field.label}
           value={typeof value === 'string' ? value : ''}
           onChange={(event) => onChange(event.target.value)}

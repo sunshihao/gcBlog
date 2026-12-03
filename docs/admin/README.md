@@ -116,7 +116,7 @@ npm run test -w apps/admin      # 预览与博客端 marked 配置一致性回�
 | `/categories` | 分类管理：「文章」二级导航；新建/编辑、删除时选择文章转移目标（默认未分类）；未分类不可删 |
 | `/comments` | 评论审核：通过 / 标为垃圾 / 重新挂起 |
 | `/media` | 媒体库：分组（新建/改名/删除）、搜索、分页、多选、拖拽批量上传、移动、改名、caption/alt、复制 URL/Markdown、删除（引用检测） |
-| `/theme` | 主题配置：7 组表单、媒体库选图（attachment）、保存 / 恢复本组默认 |
+| `/theme` | 主题配置：8 组表单、媒体库选图（attachment）、保存 / 恢复本组默认 |
 | `/settings` | 「设置」分区：站点设置（标题、描述、社交链接）/ 导出（全量 JSON 导出与下载） |
 | `/export` | 保留入口，直达时重定向到 `/settings#export`（顶部仍高亮「设置」） |
 
@@ -249,34 +249,47 @@ npm run import-media -w apps/admin -- --dir /absolute/path/to/photos --dry-run
 尺寸与体积。支持多选、拖拽或选择文件批量上传到当前分组、批量移动、批量删除、单张改名/
 分组/caption/alt、复制 URL / Markdown；删除被引用图片时提示占用并可选强制删除。
 
-## 主题配置（v1.2）
+## 主题配置（v1.2 / v1.4）
 
 契约见 SPEC §6；表为 `theme_config(id, key UNIQUE, value TEXT, updated_at TEXT)`。
-schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**7 组、51 个键**
-（SPEC §6.1 表格逐项落地；SPEC 引言的「约 46」是约数）。
+schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**8 组、92 个键**
+（SPEC §6.1 的 51 键 + §6.5 的 41 键；SPEC 引言的「约 46」是约数）。
 每个字段带 `key / label / type / default / options? / help? / min? / max?`。
 数据库只存**被改过**的键，`value` 统一 `JSON.stringify`；GET `/api/theme` 时在默认值上合并。
 保存的值与默认值相同会删除该行（回落到 schema 默认值）。
 
 - **公开读**：`GET /api/theme` → `{version, values:{key:value}, updated_at}`。
-  `values` 已合并默认值（51 个键齐全）。`version` 是配置 revision：首次为 1，
+  `values` 已合并默认值（92 个键齐全）。`version` 是配置 revision：首次为 1，
   每次成功保存/重置 +1，存于 `settings` 的保留键 `_theme_version`（`/api/settings` 会忽略 `_` 前缀）。
   `updated_at` 为最近一次写入时间，从未改过任何键时为 `null`。
 - **管理员**：`GET /api/theme/schema`、`PUT /api/theme`、`POST /api/theme/reset`（见下方 curl）。
 - **校验**：未知键 400；类型不符 400（`switch` 必须布尔；`number/range` 必须在 `min–max`；
-  `color` 必须是 `#RGB` / `#RRGGBB` / `#RRGGBBAA`；`select` 必须命中 `options`；
-  `list` 必须是无重复的字符串数组且命中 `options`）。
+  `color` 必须是 `#RGB` / `#RRGGBB` / `#RRGGBBAA`；`date` 必须是 `YYYY-MM-DD` 或空串；
+  `select` 必须命中 `options`；`list` 必须是无重复的字符串数组且命中 `options`）。
   错误统一 `{error:"validation",details:{<key>:"<code>"}}`；数字型 select 接受 `"17"` 并归一化为 `17`。
 - **reset**：body `{"group":"basic_info"}` 只重置该组；`{}` 或空 body 重置全部；未知组 400。响应 `{reset:n}`。
 
+v1.4 扩展（SPEC §6.5）在原 7 组上补 41 键，并新增 `enhance`（「增强」）组：
+basic_info 补 favicon / time_format / police_icp / site_birthday / copy_notice /
+footer_layout / referrer_policy；basic_style 补 accent_night / font_family / bg_image /
+bg_blur / banner_hide_mask / banner_description / toc_style / sidebar_width / show_progress；
+post 补 top_cover_mode / show_breadcrumb / show_copyright / copyright_text / image_max_height /
+code_fold / show_share / list_page_size；sidebar 补三个部件条数上限；page_config 补
+search_enabled / message_board_enabled / message_board_intro / friends_apply_url / tag_colors；
+custom 补 external_js_head / inline_js_head / head_extra_html；enhance 组 6 个开关
+（back_to_top / code_copy / lightbox / external_new_tab / reading_progress / smooth_scroll）。
+新增 `date` 字段类型（HTML date input，存 ISO 日期字符串，空串表示未设置）。
+`copyright_text` 里的 `{{author}}` / `{{url}}` 只做存储，由博客端替换。
+
 ### 页面 `/theme`
 
-左侧 7 个分组（字段数 + 「已改」标记：与默认值不同即标记）；右侧按 `type` 渲染控件：
-text / textarea / switch / select / color（取色器 + 文本）/ number / range / attachment /
-code（等宽字体）/ list（可拖动排序，也可用 ↑/↓ 按钮）。
+左侧 8 个分组（字段数 + 「已改 n/m」徽标：与默认值不同的字段数 / 字段总数）；右侧按 `type` 渲染控件：
+text / textarea / switch / select / color（取色器 + 文本）/ number / range / date（HTML 日期选择器）/
+attachment / code（等宽字体）/ list（可拖动排序，也可用 ↑/↓ 按钮）。
 attachment 支持直接粘贴 URL、缩略图预览，或点「媒体库」从 `/api/media` 选图（分组筛选 + 搜索）。
 底部固定「保存」「恢复本组默认」；保存只提交相对上次加载/保存有变化的键，成功显示 toast，
 校验失败按字段标红并给出错误。页头同时显示当前配置版本与未保存数量。
+分组与控件全部由 schema 驱动：新增键不需要改前端代码。
 
 attachment 与媒体库联动：存的是图片 URL（`/uploads/...` 或外链），与文章封面同一套媒体；
 媒体删除的引用检测仍只覆盖文章（SPEC §3），删除主题正在使用的图片前请先在 `/theme` 更换。
@@ -483,7 +496,17 @@ curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
   -d '{"values":{"site_title":"Gas City Blog","accent_color":"#89a876","default_dark":true}}'
 # -> {"updated":3}
 
-# 主题：恢复某一组 / 全部默认（响应 {reset:n}）
+# 主题 v1.4：enhance 组、date 与新增 select；非法枚举/日期 -> 400 validation
+curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
+  -H 'Content-Type: application/json' \
+  -d '{"values":{"back_to_top":false,"site_birthday":"2026-12-03","time_format":"YYYY年M月D日"}}'
+# -> {"updated":3}
+curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
+  -H 'Content-Type: application/json' \
+  -d '{"values":{"toc_style":"sideways"}}'
+# -> 400 {"error":"validation","details":{"toc_style":"expected_one_of:aside|drawer|both"}}
+
+# 主题：恢复某一组 / 全部默认（响应 {reset:n}；enhance 组同样支持）
 curl -s -b /tmp/blog-cookie -X POST "$BASE/api/theme/reset" \
   -H 'Content-Type: application/json' -d '{"group":"basic_info"}'
 curl -s -b /tmp/blog-cookie -X POST "$BASE/api/theme/reset" \

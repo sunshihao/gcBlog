@@ -1,7 +1,8 @@
 /**
- * 主题配置 schema（docs/SPEC.md §6.1，binding）。
+ * 主题配置 schema（docs/SPEC.md §6.1 + §6.5，binding）。
  *
- * 7 组键：basic_info / basic_style / post / sidebar / page_config / pop_notice / custom。
+ * 8 组键：basic_info / basic_style / post / sidebar / page_config / pop_notice /
+ * enhance / custom，合计 92 个键（v1.2 的 51 键 + v1.4 的 41 键）。
  * 缺省值只存在代码里；数据库 `theme_config` 只存被改过的键（SPEC §6）。
  * 参考 halo-theme-dream2.0-plus（MIT）的设置结构，字段与文案按本项目重写。
  */
@@ -17,6 +18,7 @@ export type ThemeFieldType =
   | 'attachment'
   | 'code'
   | 'list'
+  | 'date'
 
 /** 配置值：JSON 标量或字符串数组（SPEC §6：value 统一 JSON.stringify）。 */
 export type ThemeValue = string | number | boolean | string[]
@@ -137,6 +139,58 @@ export const THEME_GROUPS: ThemeGroup[] = [
         default: '',
         help: '回到页面时恢复的标题；留空使用站点标题。',
       },
+      {
+        key: 'favicon',
+        label: '站点图标',
+        type: 'attachment',
+        default: '',
+        help: '浏览器标签图标（<link rel="icon">）；留空使用默认图标。',
+      },
+      {
+        key: 'time_format',
+        label: '日期格式',
+        type: 'select',
+        options: ['YYYY-MM-DD', 'YYYY年M月D日', 'MMM D, YYYY'],
+        default: 'YYYY-MM-DD',
+        help: '全站文章日期与归档日期的显示格式。',
+      },
+      {
+        key: 'police_icp',
+        label: '公安备案号',
+        type: 'text',
+        default: '',
+        help: '显示在页脚，例如「京公网安备…号」；留空隐藏。',
+      },
+      {
+        key: 'site_birthday',
+        label: '建站日期',
+        type: 'date',
+        default: '',
+        help: '用于页脚「已运行 N 天」；留空不显示。',
+      },
+      {
+        key: 'copy_notice',
+        label: '复制提示',
+        type: 'text',
+        default: '',
+        help: '复制正文时追加的说明；留空不追加。',
+      },
+      {
+        key: 'footer_layout',
+        label: '页脚版式',
+        type: 'select',
+        options: ['simple', 'two-col'],
+        default: 'simple',
+        help: '页脚单栏简洁版式或双栏版式。',
+      },
+      {
+        key: 'referrer_policy',
+        label: '外链 Referrer 策略',
+        type: 'select',
+        options: ['no-referrer', 'strict-origin-when-cross-origin', ''],
+        default: 'strict-origin-when-cross-origin',
+        help: '写入页面的 referrer meta；选「空」不设置。',
+      },
     ],
   },
   {
@@ -202,6 +256,73 @@ export const THEME_GROUPS: ThemeGroup[] = [
         default: true,
         help: '在页面背景叠加细微颗粒纹理。',
       },
+      {
+        key: 'accent_night',
+        label: '暗色强调色',
+        type: 'color',
+        default: '#cbba7d',
+        help: '暗色模式下链接、按钮等强调元素的颜色。',
+      },
+      {
+        key: 'font_family',
+        label: '正文字体族',
+        type: 'select',
+        options: ['system', 'serif', 'rounded', 'mono'],
+        default: 'system',
+        help: '正文使用的字体类型。',
+      },
+      {
+        key: 'bg_image',
+        label: '站点背景图',
+        type: 'attachment',
+        default: '',
+        help: '非首页使用的站点背景图；留空使用默认背景。',
+      },
+      {
+        key: 'bg_blur',
+        label: '背景图模糊',
+        type: 'switch',
+        default: true,
+        help: '对背景图应用模糊效果。',
+      },
+      {
+        key: 'banner_hide_mask',
+        label: '隐藏 Banner 遮罩',
+        type: 'switch',
+        default: false,
+        help: '关闭首页 Banner 上的渐变遮罩。',
+      },
+      {
+        key: 'banner_description',
+        label: 'Banner 副文案',
+        type: 'text',
+        default: '',
+        help: '首页 Banner 的副标题；留空使用站点副标题。',
+      },
+      {
+        key: 'toc_style',
+        label: '目录形态',
+        type: 'select',
+        options: ['aside', 'drawer', 'both'],
+        default: 'both',
+        help: '侧栏目录、移动端抽屉目录或两者都启用。',
+      },
+      {
+        key: 'sidebar_width',
+        label: '侧栏宽度',
+        type: 'number',
+        min: 220,
+        max: 380,
+        default: 300,
+        help: '桌面端侧栏宽度（px）。',
+      },
+      {
+        key: 'show_progress',
+        label: '顶部阅读进度条',
+        type: 'switch',
+        default: true,
+        help: '文章页顶部显示阅读进度条。',
+      },
     ],
   },
   {
@@ -232,6 +353,67 @@ export const THEME_GROUPS: ThemeGroup[] = [
       { key: 'show_toc', label: '显示目录', type: 'switch', default: true },
       { key: 'show_related', label: '显示相关文章', type: 'switch', default: true },
       { key: 'show_prev_next', label: '显示上下篇', type: 'switch', default: true },
+      {
+        key: 'top_cover_mode',
+        label: '置顶封面模式',
+        type: 'select',
+        options: ['full', 'small', 'none'],
+        default: 'full',
+        help: '置顶文章封面的展示方式。',
+      },
+      {
+        key: 'show_breadcrumb',
+        label: '显示面包屑',
+        type: 'switch',
+        default: true,
+        help: '文章详情页顶部显示面包屑导航。',
+      },
+      {
+        key: 'show_copyright',
+        label: '显示版权声明',
+        type: 'switch',
+        default: true,
+        help: '文章末尾显示版权声明块。',
+      },
+      {
+        key: 'copyright_text',
+        label: '版权文案',
+        type: 'textarea',
+        default: '本文作者：{{author}}，转载请注明出处。',
+        help: '支持 {{author}} 与 {{url}} 占位符；仅存储，由博客端替换。',
+      },
+      {
+        key: 'image_max_height',
+        label: '正文图片最大高度',
+        type: 'number',
+        min: 200,
+        max: 800,
+        default: 480,
+        help: '正文图片的最大高度（px）。',
+      },
+      {
+        key: 'code_fold',
+        label: '代码块折叠',
+        type: 'switch',
+        default: false,
+        help: '超过 20 行的代码块默认折叠。',
+      },
+      {
+        key: 'show_share',
+        label: '显示分享按钮',
+        type: 'switch',
+        default: false,
+        help: '文章页显示复制链接 / 微博分享按钮。',
+      },
+      {
+        key: 'list_page_size',
+        label: '首页每页文章数',
+        type: 'number',
+        min: 6,
+        max: 24,
+        default: 10,
+        help: '首页与列表分页每页的文章数量。',
+      },
     ],
   },
   {
@@ -268,6 +450,33 @@ export const THEME_GROUPS: ThemeGroup[] = [
         default: 'posts',
         help: '资料卡显示文章数、访问量或不显示。',
       },
+      {
+        key: 'widget_categories_limit',
+        label: '分类部件条数',
+        type: 'number',
+        min: 3,
+        max: 20,
+        default: 8,
+        help: '侧栏分类部件最多列出的分类数。',
+      },
+      {
+        key: 'widget_tags_limit',
+        label: '标签部件条数',
+        type: 'number',
+        min: 3,
+        max: 30,
+        default: 15,
+        help: '侧栏标签部件最多列出的标签数。',
+      },
+      {
+        key: 'widget_recent_limit',
+        label: '最新文章条数',
+        type: 'number',
+        min: 3,
+        max: 10,
+        default: 5,
+        help: '侧栏最近文章部件列出的文章数。',
+      },
     ],
   },
   {
@@ -295,6 +504,41 @@ export const THEME_GROUPS: ThemeGroup[] = [
         options: ['year', 'month'],
         default: 'year',
         help: '归档页按年或按月分组。',
+      },
+      {
+        key: 'search_enabled',
+        label: '站内搜索',
+        type: 'switch',
+        default: true,
+        help: '显示搜索入口与 /search 页面。',
+      },
+      {
+        key: 'message_board_enabled',
+        label: '留言板页',
+        type: 'switch',
+        default: false,
+        help: '启用独立留言板页面。',
+      },
+      {
+        key: 'message_board_intro',
+        label: '留言板说明',
+        type: 'textarea',
+        default: '',
+        help: '留言板页顶部的介绍文案。',
+      },
+      {
+        key: 'friends_apply_url',
+        label: '友链申请地址',
+        type: 'text',
+        default: '',
+        help: '友链页「申请友链」按钮的链接；留空隐藏按钮。',
+      },
+      {
+        key: 'tag_colors',
+        label: '标签随机配色',
+        type: 'switch',
+        default: false,
+        help: '为标签徽标启用随机配色。',
       },
     ],
   },
@@ -332,6 +576,54 @@ export const THEME_GROUPS: ThemeGroup[] = [
     ],
   },
   {
+    id: 'enhance',
+    label: '增强',
+    fields: [
+      {
+        key: 'back_to_top',
+        label: '回到顶部',
+        type: 'switch',
+        default: true,
+        help: '页面右下角显示回到顶部按钮。',
+      },
+      {
+        key: 'code_copy',
+        label: '代码块复制',
+        type: 'switch',
+        default: true,
+        help: '代码块右上角显示复制按钮。',
+      },
+      {
+        key: 'lightbox',
+        label: '图片点击放大',
+        type: 'switch',
+        default: true,
+        help: '点击正文图片打开大图浏览。',
+      },
+      {
+        key: 'external_new_tab',
+        label: '外链新窗口打开',
+        type: 'switch',
+        default: true,
+        help: '站外链接使用新窗口打开。',
+      },
+      {
+        key: 'reading_progress',
+        label: '段落阅读进度',
+        type: 'switch',
+        default: true,
+        help: '按滚动比例显示段落阅读进度（与顶部进度条独立）。',
+      },
+      {
+        key: 'smooth_scroll',
+        label: '锚点平滑滚动',
+        type: 'switch',
+        default: true,
+        help: '锚点跳转使用平滑滚动。',
+      },
+    ],
+  },
+  {
     id: 'custom',
     label: '自定义代码',
     fields: [
@@ -362,6 +654,27 @@ export const THEME_GROUPS: ThemeGroup[] = [
         type: 'code',
         default: '',
         help: '原样注入 body 尾部的 JS。仅站点所有者可编辑，构建时原样输出，注意风险。',
+      },
+      {
+        key: 'external_js_head',
+        label: '外链 JS（head）',
+        type: 'text',
+        default: '',
+        help: '注入 <head> 的 JS 地址（如统计脚本）。',
+      },
+      {
+        key: 'inline_js_head',
+        label: '内联 JS（head）',
+        type: 'code',
+        default: '',
+        help: '原样注入 <head> 的 JS；构建时原样输出，注意风险。',
+      },
+      {
+        key: 'head_extra_html',
+        label: '额外 head HTML',
+        type: 'code',
+        default: '',
+        help: '追加到 </head> 前的原始 HTML（如统计脚本）；构建时原样输出，注意风险。',
       },
     ],
   },
@@ -420,6 +733,24 @@ export type ThemeValidation =
   | { ok: false; error: string }
 
 const COLOR_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
+
+/** `date` 只接受 HTML date input 的 ISO 日期（YYYY-MM-DD），空串表示未设置。 */
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
+
+function isIsoDate(value: string): boolean {
+  const match = ISO_DATE_PATTERN.exec(value)
+  if (!match) return false
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  )
+}
 
 const STRING_LIMITS: Partial<Record<ThemeFieldType, number>> = {
   text: 5_000,
@@ -483,6 +814,12 @@ export function validateThemeValue(field: ThemeField, value: unknown): ThemeVali
         items.push(entry)
       }
       return { ok: true, value: items }
+    }
+
+    case 'date': {
+      if (typeof value !== 'string') return { ok: false, error: 'expected_string' }
+      if (value === '') return { ok: true, value }
+      return isIsoDate(value) ? { ok: true, value } : { ok: false, error: 'expected_date' }
     }
 
     default: {
