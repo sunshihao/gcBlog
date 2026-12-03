@@ -4432,7 +4432,7 @@ body.noise-overlay::after {
   }
 
   .prose h2 {
-    font-size: 1.25rem;
+    font-size: var(--type-h2);
   }
 
   .post-nav__link--next {
