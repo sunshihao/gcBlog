@@ -18,6 +18,8 @@ interface Props {
   jsonLd?: Record<string, unknown>;
   /** Full-bleed cover on the home page: the header floats transparent above it. */
   overHero?: boolean;
+  /** Post pages with a TOC: the floating tool dock offers a 目录 button. */
+  dockToc?: boolean;
 }
 
 const {
@@ -33,6 +35,7 @@ const {
   canonicalPath,
   jsonLd,
   overHero = false,
+  dockToc = false,
 } = Astro.props;
 
 const theme = await getTheme();
@@ -117,6 +120,10 @@ const htmlStyle = [
   `--reading-max:${theme.style.content_width}px`,
   `--sidebar-width:${theme.style.sidebar_width}px`,
   `--image-max-height:${theme.post.image_max_height}px`,
+  // Round 2 scale: the configured font size stays the root scale, while the
+  // Dream2.0 body/title ladder (15.5 / 22 / 18 / 16 at the 17px default)
+  // moves proportionally with it.
+  `--font-scale:${(theme.style.font_size / 17).toFixed(4)}`,
   `font-size:${theme.style.font_size}px`,
 ].join(';');
 ---
@@ -401,6 +408,57 @@ const htmlStyle = [
       </button>
     )}
 
+    {/*
+      Round 2 floating tools (docs/style-restore-dream2.md §5): a vertical
+      dock at the lower right on desktop (目录 / 侧栏 / 回顶). It replaces the
+      bottom pills there; phones keep the existing drawer pills and hide
+      this dock entirely.
+    */}
+    {(dockToc || theme.sidebar.sidebar_widgets.length > 0) && (
+      <div class="float-tools" data-float-tools role="group" aria-label="页面工具">
+        {dockToc && (
+          <button
+            class="float-tools__button"
+            type="button"
+            data-float-toc
+            aria-label="目录"
+            title="目录"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 6h10M4 12h16M4 18h13"></path>
+            </svg>
+          </button>
+        )}
+        {theme.sidebar.sidebar_widgets.length > 0 && (
+          <button
+            class="float-tools__button"
+            type="button"
+            data-float-sidebar
+            aria-label="侧栏"
+            title="侧栏"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3.5" y="4.5" width="17" height="15" rx="2"></rect>
+              <path d="M15 4.5v15"></path>
+            </svg>
+          </button>
+        )}
+        {theme.enhance.back_to_top && (
+          <button
+            class="float-tools__button"
+            type="button"
+            data-float-top
+            aria-label="回到顶部"
+            title="回到顶部"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 14 6-6 6 6"></path>
+            </svg>
+          </button>
+        )}
+      </div>
+    )}
+
     {showPopup && (
       <div
         class="pop-notice"
@@ -467,20 +525,62 @@ const htmlStyle = [
         window.addEventListener('scroll', onScroll, { passive: true });
 
         // Back to top — appears after the first screen, honours reduced motion.
+        var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+        var scrollToTop = function () {
+          window.scrollTo({
+            top: 0,
+            behavior: reducedMotion.matches ? 'auto' : 'smooth',
+          });
+        };
         var backToTop = document.querySelector('[data-back-to-top]');
         if (backToTop) {
-          var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
           var syncBackToTop = function () {
             backToTop.classList.toggle('is-visible', window.scrollY > 480);
           };
           syncBackToTop();
           window.addEventListener('scroll', syncBackToTop, { passive: true });
-          backToTop.addEventListener('click', function () {
-            window.scrollTo({
-              top: 0,
-              behavior: reducedMotion.matches ? 'auto' : 'smooth',
+          backToTop.addEventListener('click', scrollToTop);
+        }
+
+        // Round 2 floating dock: 目录 opens the drawer TOC (or jumps to the
+        // aside TOC when there is no drawer), 侧栏 reuses the sidebar toggle,
+        // 回顶 mirrors the back-to-top button.
+        var floatTools = document.querySelector('[data-float-tools]');
+        if (floatTools) {
+          var floatToc = floatTools.querySelector('[data-float-toc]');
+          if (floatToc) {
+            floatToc.addEventListener('click', function () {
+              var drawer = document.querySelector('.toc-card--drawer');
+              if (drawer) {
+                drawer.open = !drawer.open;
+                if (drawer.open && drawer.scrollIntoView) {
+                  var tocNav = drawer.querySelector('nav');
+                  if (tocNav && tocNav.getBoundingClientRect().top < 0) {
+                    tocNav.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+                  }
+                }
+              } else {
+                var asideToc = document.querySelector('.toc-card--aside');
+                if (asideToc) asideToc.scrollIntoView({ behavior: 'auto', block: 'start' });
+              }
             });
-          });
+          }
+          var floatSidebar = floatTools.querySelector('[data-float-sidebar]');
+          if (floatSidebar) {
+            // Pages without a sidebar (about, search, 404, …) hide the button.
+            if (!document.querySelector('[data-sidebar]')) {
+              floatSidebar.hidden = true;
+            } else {
+              floatSidebar.addEventListener('click', function () {
+                var toggle = document.querySelector('[data-sidebar-toggle]');
+                if (toggle) toggle.click();
+              });
+            }
+          }
+          var floatTop = floatTools.querySelector('[data-float-top]');
+          if (floatTop) {
+            floatTop.addEventListener('click', scrollToTop);
+          }
         }
 
         // Reading progress — top bar (show_progress) and the scroll-ratio
@@ -545,40 +645,120 @@ const htmlStyle = [
           });
         }
 
-        // Code blocks — copy button and >20-line folding.
-        if (proseRoot && (docRoot.dataset.codeCopy === 'true' || docRoot.dataset.codeFold === 'true')) {
+        // Code windows — macOS dots, language badge, per-line spans for CSS
+        // counters, copy button and >20-line folding (docs/style-restore-
+        // dream2.md §5 item 3).
+        if (proseRoot) {
+          var codeCopy = docRoot.dataset.codeCopy === 'true';
+          var codeFold = docRoot.dataset.codeFold === 'true';
           var preBlocks = proseRoot.querySelectorAll('pre');
           for (var blockIndex = 0; blockIndex < preBlocks.length; blockIndex += 1) {
             (function (pre) {
               var code = pre.querySelector('code');
               if (!code) return;
-              var block = document.createElement('div');
-              block.className = 'code-block';
-              pre.parentNode.insertBefore(block, pre);
-              block.appendChild(pre);
+              var rawText = code.textContent || '';
 
-              if (docRoot.dataset.codeFold === 'true' && code.textContent.split('\n').length > 20) {
-                block.classList.add('code-block--foldable', 'is-folded');
+              // Language badge from highlight.js `class="hljs language-x"`.
+              var language = '';
+              var langMatch = (code.className || '').match(/language-([\w+#.-]+)/);
+              if (langMatch) language = langMatch[1];
+
+              // Split the highlighted markup into one block-level span per
+              // visual line, re-opening any element that spans a newline.
+              var lines = (function splitLines(codeEl) {
+                var out = [];
+                var current;
+                var stack = [];
+                function newLine() {
+                  current = document.createElement('span');
+                  current.className = 'code-line';
+                  out.push(current);
+                  for (var i = 0; i < stack.length; i += 1) {
+                    var clone = stack[i].cloneNode(false);
+                    current.appendChild(clone);
+                    current = clone;
+                  }
+                }
+                function emitText(text) {
+                  var parts = text.split('\n');
+                  for (var i = 0; i < parts.length; i += 1) {
+                    if (i > 0) newLine();
+                    if (parts[i]) current.appendChild(document.createTextNode(parts[i]));
+                  }
+                }
+                function emit(node) {
+                  if (node.nodeType === 3) {
+                    emitText(node.nodeValue);
+                    return;
+                  }
+                  if (node.nodeType !== 1) return;
+                  stack.push(node);
+                  var clone = node.cloneNode(false);
+                  current.appendChild(clone);
+                  var parent = current;
+                  current = clone;
+                  for (var child = node.firstChild; child; child = child.nextSibling) emit(child);
+                  current = parent;
+                  stack.pop();
+                }
+                newLine();
+                for (var child = codeEl.firstChild; child; child = child.nextSibling) emit(child);
+                // Fenced blocks usually end with a newline: drop the empty tail.
+                while (out.length > 1 && out[out.length - 1].textContent === '') out.pop();
+                return out;
+              })(code);
+
+              while (code.firstChild) code.removeChild(code.firstChild);
+              for (var lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+                code.appendChild(lines[lineIndex]);
+              }
+
+              var windowEl = document.createElement('div');
+              windowEl.className = 'code-window';
+              var bar = document.createElement('div');
+              bar.className = 'code-window__bar';
+              var dots = document.createElement('span');
+              dots.className = 'code-window__dots';
+              dots.setAttribute('aria-hidden', 'true');
+              for (var dotIndex = 0; dotIndex < 3; dotIndex += 1) {
+                dots.appendChild(document.createElement('i'));
+              }
+              bar.appendChild(dots);
+              if (language) {
+                var langEl = document.createElement('span');
+                langEl.className = 'code-window__lang';
+                langEl.textContent = language;
+                bar.appendChild(langEl);
+              }
+              var actions = document.createElement('span');
+              actions.className = 'code-window__actions';
+              bar.appendChild(actions);
+
+              pre.parentNode.insertBefore(windowEl, pre);
+              windowEl.appendChild(bar);
+              windowEl.appendChild(pre);
+
+              if (codeFold && lines.length > 20) {
+                windowEl.classList.add('is-folded');
                 var foldButton = document.createElement('button');
                 foldButton.type = 'button';
-                foldButton.className = 'code-block__button code-block__fold';
+                foldButton.className = 'code-window__button code-window__fold';
                 foldButton.textContent = '展开全部';
                 foldButton.setAttribute('aria-expanded', 'false');
                 foldButton.addEventListener('click', function () {
-                  var folded = block.classList.toggle('is-folded');
+                  var folded = windowEl.classList.toggle('is-folded');
                   foldButton.textContent = folded ? '展开全部' : '收起';
                   foldButton.setAttribute('aria-expanded', folded ? 'false' : 'true');
                 });
-                block.appendChild(foldButton);
+                actions.appendChild(foldButton);
               }
 
-              if (docRoot.dataset.codeCopy === 'true') {
+              if (codeCopy) {
                 var copyButton = document.createElement('button');
                 copyButton.type = 'button';
-                copyButton.className = 'code-block__button code-block__copy';
+                copyButton.className = 'code-window__button code-window__copy';
                 copyButton.textContent = '复制';
                 copyButton.addEventListener('click', function () {
-                  var text = code.textContent || '';
                   var done = function () {
                     copyButton.textContent = '已复制';
                     setTimeout(function () {
@@ -586,12 +766,12 @@ const htmlStyle = [
                     }, 1600);
                   };
                   if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(text).then(done, function () {
+                    navigator.clipboard.writeText(rawText).then(done, function () {
                       /* clipboard blocked */
                     });
                   }
                 });
-                block.appendChild(copyButton);
+                actions.appendChild(copyButton);
               }
             })(preBlocks[blockIndex]);
           }
@@ -656,11 +836,13 @@ const htmlStyle = [
           });
         }
 
-        // TOC card is collapsed on phones, open when there is a sticky aside.
-        var tocs = document.querySelectorAll('.toc-card');
+        // The aside TOC is open on wide screens and collapsed on phones; the
+        // drawer TOC always starts closed (its summary pill or the floating
+        // dock opens it) and must never be force-opened by a resize.
+        var asideTocs = document.querySelectorAll('.toc-card--aside');
         var wideQuery = window.matchMedia('(min-width: 1024px)');
         function syncToc() {
-          for (var i = 0; i < tocs.length; i += 1) tocs[i].open = wideQuery.matches;
+          for (var i = 0; i < asideTocs.length; i += 1) asideTocs[i].open = wideQuery.matches;
         }
         syncToc();
         if (wideQuery.addEventListener) wideQuery.addEventListener('change', syncToc);

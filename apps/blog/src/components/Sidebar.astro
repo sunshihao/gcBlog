@@ -4,8 +4,13 @@
  *
  * Widgets render in the order of `sidebar.sidebar_widgets`. On wide screens
  * the column sits beside the content (sticky when `sidebar_sticky` is on);
- * below 1024px the whole thing collapses into a slide-in drawer opened by a
+ * below 960px the whole thing collapses into a slide-in drawer opened by a
  * small fixed pill, so the reading column keeps the full width on phones.
+ *
+ * Round 2 (docs/style-restore-dream2.md §5): the profile widget is a cover
+ * card with three stats (posts / total views / tags), a social row and a
+ * quiet "关于我" button; the tag widget is a chip grid whose overflow hides
+ * behind a native `<details>` "更多" disclosure (works without JS).
  */
 import { fetchPost, postCategory } from '../lib/api';
 import { formatDate, isoDay } from '../lib/format';
@@ -56,6 +61,8 @@ const categories = [...categoryMap.values()].sort(
 const sortedTags = [...tags].sort(
   (a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-CN'),
 );
+const visibleTags = sortedTags.slice(0, theme.sidebar.widget_tags_limit);
+const overflowTags = sortedTags.slice(theme.sidebar.widget_tags_limit);
 const recent = posts.slice(0, theme.sidebar.widget_recent_limit);
 
 // Deterministic shuffle so the "random" widget is stable within a build.
@@ -74,11 +81,11 @@ const random = seededPick(posts, 5);
 const avatar = mediaUrl(theme.basic.author_avatar);
 const profileInitial = (theme.basic.author_name || 'G').trim().charAt(0).toUpperCase();
 
-let profileStat: { label: string; value: string } | null = null;
-if (theme.sidebar.profile_stats === 'posts') {
-  profileStat = { label: '文章', value: posts.length.toLocaleString('zh-CN') };
-} else if (theme.sidebar.profile_stats === 'visits') {
-  const viewCounts = await Promise.all(
+// Round 2 profile card: posts / total views / tags, each from build data.
+const showProfileStats = theme.sidebar.profile_stats !== 'none';
+let totalViews = 0;
+if (showProfileStats) {
+  const counts = await Promise.all(
     posts.map(async (post) => {
       try {
         return (await fetchPost(post.slug)).views ?? 0;
@@ -87,12 +94,35 @@ if (theme.sidebar.profile_stats === 'posts') {
       }
     }),
   );
-  profileStat = {
-    label: '浏览',
-    value: viewCounts.reduce((sum, count) => sum + count, 0).toLocaleString('zh-CN'),
-  };
+  totalViews = counts.reduce((sum, count) => sum + count, 0);
 }
+const profileStats = [
+  { key: 'posts', label: '文章', value: posts.length.toLocaleString('zh-CN') },
+  { key: 'views', label: '浏览', value: totalViews.toLocaleString('zh-CN') },
+  { key: 'tags', label: '标签', value: tags.length.toLocaleString('zh-CN') },
+];
 
+const socialLinks = [
+  ...(theme.basic.social_github
+    ? [{ key: 'github', label: 'GitHub', href: theme.basic.social_github }]
+    : []),
+  ...(theme.basic.social_x
+    ? [{ key: 'x', label: 'X', href: theme.basic.social_x }]
+    : []),
+  ...(theme.basic.social_email
+    ? [
+        {
+          key: 'email',
+          label: '邮箱',
+          href: `mailto:${theme.basic.social_email.replace(/^mailto:/i, '')}`,
+        },
+      ]
+    : []),
+  { key: 'rss', label: 'RSS', href: '/rss.xml' },
+];
+const hasAbout = Boolean(
+  Object.keys(import.meta.glob('../pages/**/*.astro')).includes('../pages/about.astro'),
+);
 ---
 
 {widgets.length > 0 && (
@@ -123,8 +153,13 @@ if (theme.sidebar.profile_stats === 'posts') {
     {widgets.map((widget) => (
       <>
         {widget === 'profile' && (
-          <section class="widget" aria-labelledby="widget-profile">
-            <h2 class="widget__title" id="widget-profile">资料</h2>
+          <section class="widget widget-profile-card" aria-labelledby="widget-profile">
+            <h2 class="visually-hidden" id="widget-profile">资料</h2>
+            <div
+              class:list={['profile-hero', { 'profile-hero--plain': !avatar }]}
+              style={avatar ? `--profile-avatar:url(${JSON.stringify(avatar)})` : undefined}
+              aria-hidden="true"
+            ></div>
             <div class="widget-profile">
               {avatar ? (
                 <img
@@ -143,13 +178,57 @@ if (theme.sidebar.profile_stats === 'posts') {
               {theme.sidebar.profile_location && (
                 <p class="widget-profile__location">{theme.sidebar.profile_location}</p>
               )}
-              {profileStat && (
+              {showProfileStats && (
                 <div class="widget-profile__stats">
-                  <div class="widget-profile__stat">
-                    <span class="widget-profile__stat-value">{profileStat.value}</span>
-                    <span class="widget-profile__stat-label">{profileStat.label}</span>
-                  </div>
+                  {profileStats.map((stat) => (
+                    <div class="widget-profile__stat">
+                      <span class="widget-profile__stat-value">{stat.value}</span>
+                      <span class="widget-profile__stat-label">{stat.label}</span>
+                    </div>
+                  ))}
                 </div>
+              )}
+              {socialLinks.length > 0 && (
+                <div class="widget-profile__social" aria-label="社交链接">
+                  {socialLinks.map((social) => (
+                    <a
+                      href={social.href}
+                      aria-label={social.label}
+                      title={social.label}
+                      target={social.key === 'rss' ? undefined : '_blank'}
+                      rel={social.key === 'rss' ? undefined : 'noopener noreferrer me'}
+                    >
+                      {social.key === 'github' && (
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M9.5 20.5c-4.5 1.4-4.5-2.3-6.3-2.8m12.6 5.6v-3.6c0-1 .1-1.4-.5-2 2.8-.3 5.7-1.4 5.7-6.4 0-1.4-.5-2.5-1.3-3.4.1-.3.6-1.6-.1-3.3 0 0-1.1-.3-3.6 1.3a12.4 12.4 0 0 0-6.5 0C7.9 3.3 6.8 3.6 6.8 3.6c-.7 1.7-.2 3-.1 3.3-.8.9-1.3 2-1.3 3.4 0 5 2.9 6.1 5.7 6.4-.6.6-.5 1-.5 2v3.6"></path>
+                        </svg>
+                      )}
+                      {social.key === 'x' && (
+                        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.3-8.3L2.8 2h6.4l4.4 5.9L18.9 2Zm-1.1 18h1.7L8.1 3.9H6.3L17.8 20Z"></path>
+                        </svg>
+                      )}
+                      {social.key === 'email' && (
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                          <path d="m3.5 6.5 8.5 6 8.5-6"></path>
+                        </svg>
+                      )}
+                      {social.key === 'rss' && (
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M4 11a9 9 0 0 1 9 9"></path>
+                          <path d="M4 4a16 16 0 0 1 16 16"></path>
+                          <circle cx="5" cy="19" r="1.6" fill="currentColor" stroke="none"></circle>
+                        </svg>
+                      )}
+                    </a>
+                  ))}
+                </div>
+              )}
+              {hasAbout && (
+                <a class="button button--ghost widget-profile__button" href="/about">
+                  关于我
+                </a>
               )}
             </div>
           </section>
@@ -172,16 +251,32 @@ if (theme.sidebar.profile_stats === 'posts') {
         )}
 
         {widget === 'tags' && sortedTags.length > 0 && (
-          <section class="widget" aria-labelledby="widget-tags">
+          <section class="widget widget-tags-card" aria-labelledby="widget-tags">
             <h2 class="widget__title" id="widget-tags">标签</h2>
             <div class="widget-tags">
-              {sortedTags.slice(0, theme.sidebar.widget_tags_limit).map((tag) => (
+              {visibleTags.map((tag) => (
                 <a class="tag-pill" href={`/tags/${tag.slug}`} data-tag-color={tagColorIndex(tag.slug)}>
                   {tag.name}
                   <span class="tag-pill__count">{tag.count}</span>
                 </a>
               ))}
             </div>
+            {overflowTags.length > 0 && (
+              <details class="widget-tags-more">
+                <summary class="widget-tags-more__summary">
+                  更多
+                  <span class="widget-tags-more__count">+{overflowTags.length}</span>
+                </summary>
+                <div class="widget-tags widget-tags--extra">
+                  {overflowTags.map((tag) => (
+                    <a class="tag-pill" href={`/tags/${tag.slug}`} data-tag-color={tagColorIndex(tag.slug)}>
+                      {tag.name}
+                      <span class="tag-pill__count">{tag.count}</span>
+                    </a>
+                  ))}
+                </div>
+              </details>
+            )}
           </section>
         )}
 

@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ArchiveTimeline from '../components/ArchiveTimeline.astro';
 import Sidebar from '../components/Sidebar.astro';
+import PageRail from '../components/PageRail.astro';
 import { fetchAllSummaries, fetchTags } from '../lib/api';
 import { getTheme } from '../lib/theme';
 
@@ -53,6 +54,8 @@ const jsonLd = {
       </div>
 
       <Sidebar posts={posts} tags={tags} />
+
+      <PageRail />
     </div>
   </div>
 </BaseLayout>

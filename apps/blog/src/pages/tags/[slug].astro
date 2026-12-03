@@ -2,6 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PostItem from '../../components/PostItem.astro';
 import Sidebar from '../../components/Sidebar.astro';
+import PageRail from '../../components/PageRail.astro';
 import { fetchAllSummaries, fetchPost, fetchTags } from '../../lib/api';
 import { getTheme } from '../../lib/theme';
 import type { PostSummary, Tag } from '../../lib/types';
@@ -83,6 +84,8 @@ const views: Record<string, number> = Object.fromEntries(viewEntries);
       </div>
 
       <Sidebar posts={allSummaries} tags={tags} />
+
+      <PageRail />
     </div>
   </div>
 </BaseLayout>

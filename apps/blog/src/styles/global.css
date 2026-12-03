@@ -41,6 +41,7 @@
   --accent-hover: color-mix(in srgb, var(--accent) 72%, #ffffff);
   --accent-soft: rgba(137, 168, 118, 0.14);
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --accent-strong-soft: color-mix(in srgb, var(--accent) 24%, transparent);
 
   /* Code */
   --code-bg: #10131c;
@@ -63,9 +64,13 @@
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas,
     "Liberation Mono", monospace;
 
-  /* Metrics (Dream2.0 radii + shadow) */
-  --page-max: 67.5rem; /* 1080px list views */
-  --reading-max: 45.875rem; /* 734px prose column */
+  /* Metrics (Dream2.0 radii + shadow). The container steps at 960 / 1152 /
+     1344 like the reference; at the widest step the content box is 1344px
+     and the three-column grid is 280 / 743 / 279. */
+  --page-max: 1008px; /* 960 content + gutters */
+  --reading-max: 734px; /* prose column (theme `content_width` overrides) */
+  --rail-left: 280px;
+  --rail-right: 279px;
   --gutter: clamp(1rem, 4vw, 1.5rem);
   --header-height: 49px;
   --radius-card: 8px;
@@ -73,6 +78,16 @@
   --radius-img: 5px;
   --radius-pill: 999px;
   --shadow-card: 1px 1px 3px 1px #1b1b1b;
+
+  /* Round 2 type scale — 15.5 / 22 / 18 / 16 at the 17px default; the
+     whole ladder follows `style.font_size` through `--font-scale`. */
+  --font-scale: 1;
+  --type-body: calc(15.5px * var(--font-scale));
+  --type-h1: calc(22px * var(--font-scale));
+  --type-h2: calc(18px * var(--font-scale));
+  --type-h3: calc(16px * var(--font-scale));
+  --type-list-title: calc(18px * var(--font-scale));
+  --type-list-title-sm: calc(16px * var(--font-scale));
 
   /* Stable tag palette (theme `tag_colors`); tuned for #080c28. */
   --tag-c0: #9cc0f0;
@@ -183,7 +198,7 @@ body {
   background: transparent;
   color: var(--text);
   font-family: var(--font-body);
-  font-size: 1rem;
+  font-size: var(--type-body);
   line-height: 1.75;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -330,6 +345,21 @@ body.has-hero main {
   max-width: var(--page-max);
   margin-inline: auto;
   padding-inline: var(--gutter);
+}
+
+/* Container steps (docs/style-restore-dream2.md §5): 960 → 1152 → 1344. */
+@media (min-width: 1152px) {
+  :root {
+    --page-max: 1200px; /* 1152 content + gutters */
+    --gutter: 24px;
+  }
+}
+
+@media (min-width: 1344px) {
+  :root {
+    --page-max: 1392px; /* 1344 content + gutters */
+    --gutter: 24px;
+  }
 }
 
 .container--reading {
@@ -1026,7 +1056,7 @@ body.has-hero main {
   position: relative;
   margin: 0;
   padding-left: 0.8rem;
-  font-size: 1.2rem;
+  font-size: var(--type-h2);
   font-weight: 700;
   letter-spacing: 0.01em;
 }
@@ -1349,7 +1379,7 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
 
 .post-item--cover .details .title {
   margin: 0;
-  font-size: clamp(1.35rem, 3.4vw, 1.7rem);
+  font-size: calc(20px * var(--font-scale));
   line-height: 1.4;
 }
 
@@ -1439,7 +1469,7 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
 }
 
 .post-item--small .title {
-  font-size: 1.22rem;
+  font-size: var(--type-list-title);
   line-height: 1.45;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1525,7 +1555,7 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
 
 .post-item--card .title {
   margin: 0.4rem 0 0.45rem;
-  font-size: 1.05rem;
+  font-size: var(--type-list-title-sm);
   line-height: 1.5;
 }
 
@@ -1605,6 +1635,101 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   min-width: 0;
 }
 
+/* Left rail (round 2 §5 item 1/6): hidden until the three-column width. */
+.page-rail {
+  display: none;
+}
+
+.rail-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.rail-card__title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 44px;
+  margin: 0;
+  padding: 0 1rem;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-strong);
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.rail-card__title svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  color: var(--accent);
+  flex: none;
+}
+
+.rail-notice__text {
+  margin: 0;
+  padding: 0.85rem 1rem 1rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.rail-nav__list {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0;
+  padding: 0.55rem 0.55rem 0.65rem;
+  list-style: none;
+}
+
+.rail-nav__list a {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.42rem 0.55rem;
+  border-left: 2px solid transparent;
+  border-radius: var(--radius-inner);
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.5;
+  text-decoration: none;
+  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.rail-nav__list a svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--faint);
+  flex: none;
+  transition: color 0.2s ease;
+}
+
+.rail-nav__list a:hover {
+  color: var(--text-strong);
+  background: var(--surface-hover);
+}
+
+.rail-nav__list a:hover svg {
+  color: var(--accent);
+}
+
+.rail-nav__list a.is-active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+
+.rail-nav__list a.is-active svg {
+  color: var(--accent);
+}
+
 .widget {
   min-width: 0;
   overflow: hidden;
@@ -1675,31 +1800,113 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   font-size: 0.7rem;
 }
 
+/* Round 2 tag widget (§5 item 7): a chip grid; anything past
+   `widget_tags_limit` folds behind the native <details> "更多" row. */
 .widget-tags {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.4rem, 1fr));
+  gap: 0.4rem;
+  padding: 0.9rem 1rem 0;
+}
+
+.widget-tags .tag-pill {
+  justify-content: space-between;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.76rem;
+}
+
+.widget-tags-more {
+  padding: 0.6rem 1rem 1rem;
+}
+
+.widget-tags-more__summary {
+  display: inline-flex;
+  align-items: center;
   gap: 0.35rem;
-  padding: 0.9rem 1rem 1rem;
+  padding: 0.16rem 0.6rem;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-inner);
+  color: var(--faint);
+  font-size: 0.74rem;
+  line-height: 1.5;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.widget-tags-more__summary::-webkit-details-marker {
+  display: none;
+}
+
+.widget-tags-more__summary:hover,
+.widget-tags-more[open] .widget-tags-more__summary {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.widget-tags-more__count {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  opacity: 0.75;
+}
+
+.widget-tags--extra {
+  padding: 0.65rem 0 0;
+}
+
+/* Round 2 profile card (§5 item 5): cover strip from `author_avatar`, avatar,
+   three stats (posts / views / tags), a social row and a quiet about button. */
+.widget-profile-card {
+  overflow: hidden;
+}
+
+.profile-hero {
+  height: 5.6rem;
+  background-image:
+    linear-gradient(180deg, rgba(8, 12, 40, 0.12) 25%, var(--surface) 100%),
+    var(--profile-avatar, none);
+  background-position: center, center 30%;
+  background-size: cover, cover;
+  background-repeat: no-repeat, no-repeat;
+}
+
+.profile-hero--plain {
+  background-image:
+    radial-gradient(90% 130% at 18% 0%, var(--accent-soft), transparent 62%),
+    radial-gradient(90% 130% at 100% 100%, rgba(93, 147, 219, 0.18), transparent 60%),
+    linear-gradient(145deg, #10152f 0%, #0a0f27 60%, #080c28 100%);
+}
+
+:root[data-theme="light"] .profile-hero--plain {
+  background-image:
+    radial-gradient(90% 130% at 18% 0%, var(--accent-soft), transparent 62%),
+    radial-gradient(90% 130% at 100% 100%, rgba(93, 147, 219, 0.14), transparent 60%),
+    linear-gradient(145deg, #f4f6fb 0%, #e9edf5 60%, #dde4f0 100%);
 }
 
 .widget-profile {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.4rem;
-  padding: 1.2rem 1rem 1rem;
+  gap: 0.35rem;
+  padding: 0 1rem 1.05rem;
+  margin-top: -2.35rem;
   text-align: center;
 }
 
 .widget-profile__avatar,
 .widget-profile__initial {
-  width: 4.5rem;
-  height: 4.5rem;
+  width: 4.2rem;
+  height: 4.2rem;
   padding: 3px;
   border-radius: 50%;
   border: 1px solid var(--border);
   background: var(--surface-solid);
   object-fit: cover;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bg) 45%, transparent);
 }
 
 .widget-profile__initial {
@@ -1708,14 +1915,14 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   justify-content: center;
   color: var(--accent);
   font-family: var(--font-display);
-  font-size: 1.4rem;
+  font-size: 1.35rem;
   font-weight: 700;
 }
 
 .widget-profile__name {
-  margin: 0.35rem 0 0;
+  margin: 0.45rem 0 0;
   color: var(--text-strong);
-  font-size: 1.1rem;
+  font-size: 1.06rem;
   font-weight: 600;
 }
 
@@ -1726,11 +1933,11 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
 }
 
 .widget-profile__stats {
-  display: flex;
-  justify-content: center;
-  gap: 1.2rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.3rem;
   width: 100%;
-  margin-top: 0.35rem;
+  margin-top: 0.55rem;
   padding-top: 0.7rem;
   border-top: 1px solid var(--border-subtle);
 }
@@ -1739,6 +1946,7 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   display: flex;
   flex-direction: column;
   gap: 0.05rem;
+  min-width: 0;
 }
 
 .widget-profile__stat-value {
@@ -1751,6 +1959,42 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
 .widget-profile__stat-label {
   color: var(--faint);
   font-size: 0.7rem;
+}
+
+.widget-profile__social {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.widget-profile__social a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  color: var(--faint);
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.widget-profile__social a:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.widget-profile__social svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.widget-profile__button {
+  margin-top: 0.7rem;
+  padding: 0.3rem 0.95rem;
+  font-size: 0.8rem;
 }
 
 .widget-notice {
@@ -1782,7 +2026,8 @@ body.sidebar-open {
   overflow: hidden;
 }
 
-@media (max-width: 1023.98px) {
+/* Below 960px the sidebar is a slide-in drawer opened by the fixed pill. */
+@media (max-width: 959.98px) {
   .sidebar-toggle {
     position: fixed;
     right: 1rem;
@@ -1842,15 +2087,43 @@ body.sidebar-open {
   }
 }
 
-@media (min-width: 1024px) {
+/* ≥960: two columns (main + right sidebar). ≥1344 adds the left rail. */
+@media (min-width: 960px) {
   .page-shell {
-    grid-template-columns: minmax(0, 1fr) var(--sidebar-width, 16.5rem);
-    gap: 1.9rem;
+    grid-template-columns: minmax(0, 1fr) var(--sidebar-width, 17rem);
+    gap: 1.75rem;
   }
 
-  .sidebar-toggle,
-  .site-sidebar__backdrop {
-    display: none !important;
+  .page-shell > .page-shell__main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .page-shell > .site-sidebar {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .sidebar-toggle {
+    display: none;
+  }
+
+  /* The round 2 floating dock can still open the sidebar as an overlay. */
+  .site-sidebar.is-open .site-sidebar__inner {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 230;
+    width: min(var(--sidebar-width, 21rem), 88vw);
+    padding: 1.1rem 1rem calc(2rem + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    background: var(--bg-deep);
+    border-left: 1px solid var(--border);
+  }
+
+  :root[data-theme="light"] .site-sidebar.is-open .site-sidebar__inner {
+    background: var(--bg);
   }
 
   .site-sidebar--sticky .site-sidebar__inner {
@@ -1858,6 +2131,34 @@ body.sidebar-open {
     top: calc(var(--header-height) + 1.25rem);
     max-height: calc(100vh - var(--header-height) - 2.5rem);
     overflow-y: auto;
+  }
+}
+
+/* Round 2 three-column skeleton: 280 / 743 / 279 at 1440px. */
+@media (min-width: 1344px) {
+  .page-shell {
+    grid-template-columns: var(--rail-left) minmax(0, 1fr) var(--rail-right);
+    gap: 1.25rem;
+  }
+
+  .page-shell > .page-shell__main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .page-shell > .site-sidebar {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .page-shell > .page-rail {
+    display: grid;
+    grid-column: 1;
+    grid-row: 1;
+    gap: 1rem;
+    align-content: start;
+    position: sticky;
+    top: calc(var(--header-height) + 1.25rem);
   }
 }
 
@@ -1973,7 +2274,7 @@ body.sidebar-open {
 
 .article-title {
   margin: 0 0 0.85rem;
-  font-size: clamp(1.35rem, 4vw, 1.55rem);
+  font-size: var(--type-h1);
   font-weight: 700;
   line-height: 1.4;
   color: var(--text-strong);
@@ -2045,8 +2346,8 @@ body.sidebar-open {
 /* --------------------------------------------------------------- Prose */
 
 .prose {
-  font-size: 1rem;
-  line-height: 1.8;
+  font-size: var(--type-body);
+  line-height: 1.75;
   color: var(--text);
   overflow-wrap: break-word;
 }
@@ -2075,7 +2376,7 @@ body.sidebar-open {
   margin: 2.4em 0 0.85em;
   padding-top: 1.05em;
   border-top: 1px solid var(--border-subtle);
-  font-size: 1.35rem;
+  font-size: var(--type-h2);
   font-weight: 700;
   color: var(--text-strong);
 }
@@ -2084,7 +2385,7 @@ body.sidebar-open {
   position: relative;
   margin: 1.9em 0 0.65em;
   padding-left: 0.85rem;
-  font-size: 1.1rem;
+  font-size: var(--type-h3);
   font-weight: 700;
   color: var(--text-strong);
 }
@@ -2102,7 +2403,7 @@ body.sidebar-open {
 
 .prose h4 {
   margin: 1.6em 0 0.55em;
-  font-size: 1rem;
+  font-size: var(--type-body);
   font-weight: 600;
   color: var(--text-strong);
 }
@@ -2194,57 +2495,131 @@ body.sidebar-open {
   cursor: zoom-in;
 }
 
-/* `enhance.code_copy` / `post.code_fold` decorations (added by script). */
-.code-block {
+/* Code windows — macOS dots + language badge + line numbers + copy/fold
+   (docs/style-restore-dream2.md §5 item 3). Chrome is added by the inline
+   script; without JS the plain <pre> keeps its readable fallback styling. */
+.code-window {
   position: relative;
   margin: 0 0 1.2rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--code-bg);
+  overflow: hidden;
 }
 
-.code-block pre {
-  margin: 0;
+.code-window__bar {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.42rem 0.6rem;
+  border-bottom: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--surface-solid) 42%, transparent);
 }
 
-.code-block__button {
-  position: absolute;
-  top: 0.55rem;
-  z-index: 1;
-  padding: 0.18rem 0.55rem;
+:root[data-theme="light"] .code-window__bar {
+  background: color-mix(in srgb, #ffffff 60%, var(--code-bg));
+}
+
+.code-window__dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  flex: none;
+}
+
+.code-window__dots i {
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 50%;
+}
+
+.code-window__dots i:nth-child(1) {
+  background: #ff5f57;
+}
+
+.code-window__dots i:nth-child(2) {
+  background: #febc2e;
+}
+
+.code-window__dots i:nth-child(3) {
+  background: #28c840;
+}
+
+.code-window__lang {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+}
+
+.code-window__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+  flex: none;
+}
+
+.code-window__button {
+  padding: 0.14rem 0.55rem;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-inner);
-  background: var(--surface-panel);
+  background: transparent;
   color: var(--muted);
   font-size: 0.72rem;
   line-height: 1.5;
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  transition: color 0.2s ease, border-color 0.2s ease;
 }
 
-.code-block:hover .code-block__button,
-.code-block__button:focus-visible {
-  opacity: 1;
-}
-
-.code-block__copy {
-  right: 0.55rem;
-}
-
-.code-block__fold {
-  right: 4.4rem;
-  opacity: 1;
-}
-
-.code-block__button:hover {
+.code-window__button:hover {
   color: var(--accent);
   border-color: var(--accent);
 }
 
-.code-block--foldable.is-folded pre {
+.code-window pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.75rem 0.35rem 0.8rem 0;
+}
+
+.code-window pre code {
+  display: block;
+  counter-reset: code-line;
+}
+
+.code-window .code-line {
+  display: block;
+  padding-right: 0.9rem;
+}
+
+.code-window .code-line::before {
+  counter-increment: code-line;
+  content: counter(code-line);
+  display: inline-block;
+  width: 2.4em;
+  margin-right: 1em;
+  padding-left: 0.7rem;
+  text-align: right;
+  color: var(--faint);
+  opacity: 0.55;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.code-window.is-folded pre {
   max-height: 24rem;
   overflow: hidden;
 }
 
-.code-block--foldable.is-folded::after {
+.code-window.is-folded::after {
   content: "";
   position: absolute;
   left: 1px;
@@ -2669,7 +3044,7 @@ body.sidebar-open {
 
 .related-posts h2 {
   margin: 0;
-  font-size: 1.2rem;
+  font-size: var(--type-h2);
 }
 
 /* --------------------------------------------------------------- TOC */
@@ -2741,15 +3116,57 @@ body.sidebar-open {
   padding-left: 0.9rem;
 }
 
+/* Round 2 TOC (docs/style-restore-dream2.md §5 item 4): a small leading
+   icon per entry (chapter vs subsection) and a solid fill + left accent bar
+   on the section currently in view (aria-current set by the scroll spy). */
 .toc-card a {
-  display: block;
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.26rem 0.55rem 0.26rem 0.55rem;
+  border-left: 2px solid transparent;
+  border-radius: 0 var(--radius-inner) var(--radius-inner) 0;
   color: var(--muted);
   text-decoration: none;
   line-height: 1.5;
+  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.toc-card a::before {
+  content: "";
+  flex: none;
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 1px;
+  background: var(--border-strong);
+  translate: 0 -0.08em;
+  transition: background-color 0.2s ease;
+}
+
+.toc__item--3 a::before {
+  width: 0.3rem;
+  height: 0.3rem;
+  border-radius: 50%;
+  opacity: 0.8;
 }
 
 .toc-card a:hover {
   color: var(--accent);
+}
+
+.toc-card a:hover::before {
+  background: var(--accent);
+}
+
+.toc-card a[aria-current="true"] {
+  color: var(--accent);
+  background: var(--accent-strong-soft);
+  border-left-color: var(--accent);
+}
+
+.toc-card a[aria-current="true"]::before {
+  background: var(--accent);
 }
 
 /* Right column on post pages: TOC (wide screens) + theme sidebar widgets. */
@@ -2759,7 +3176,9 @@ body.sidebar-open {
   min-width: 0;
 }
 
-/* Mobile TOC: a fixed disclosure drawer, CSS-only. */
+/* Phone/tablet TOC: a fixed disclosure drawer, CSS-only (below 1024px,
+   where the floating dock is hidden and the bottom pills are the only
+   trigger). */
 @media (max-width: 1023.98px) {
   .toc-card--aside {
     display: none;
@@ -2823,7 +3242,9 @@ body.sidebar-open {
   }
 }
 
-@media (min-width: 1024px) {
+/* Post page, two columns from 960px; the article keeps the reading measure
+   and the pair stays optically centred. */
+@media (min-width: 960px) {
   .post-layout.has-aside {
     grid-template-columns: minmax(0, var(--reading-max)) var(--sidebar-width, 17rem);
     gap: 1.75rem;
@@ -2845,63 +3266,6 @@ body.sidebar-open {
     grid-row: 1;
   }
 
-  .toc-card--drawer {
-    display: none;
-  }
-
-  /* `style.toc_style = drawer` — the phone disclosure also on wide screens. */
-  html[data-toc-style="drawer"] .toc-card--drawer {
-    display: block;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-    overflow: visible;
-  }
-
-  html[data-toc-style="drawer"] .toc-card--drawer .toc-card__summary {
-    position: fixed;
-    left: 1rem;
-    bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-    z-index: 221;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.55rem 0.95rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    background: var(--surface-panel);
-    box-shadow: var(--shadow-card);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    color: var(--muted);
-    font-size: 0.82rem;
-    font-weight: 500;
-  }
-
-  html[data-toc-style="drawer"] .toc-card--drawer .toc-card__chevron {
-    display: none;
-  }
-
-  html[data-toc-style="drawer"] .toc-card--drawer > nav {
-    position: fixed;
-    left: 1rem;
-    bottom: calc(1rem + 2.7rem + 0.6rem + env(safe-area-inset-bottom, 0px));
-    z-index: 221;
-    display: none;
-    width: min(19rem, calc(100vw - 2rem));
-    max-height: min(60vh, 30rem);
-    padding: 0.9rem 1rem;
-    overflow-y: auto;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    background: var(--surface-solid);
-    box-shadow: var(--shadow-card);
-  }
-
-  html[data-toc-style="drawer"] .toc-card--drawer[open] > nav {
-    display: block;
-  }
-
   .post-aside--sticky {
     position: sticky;
     top: calc(var(--header-height) + 1.25rem);
@@ -2913,6 +3277,73 @@ body.sidebar-open {
     position: static;
     max-height: none;
     overflow: visible;
+  }
+}
+
+/* Desktop TOC aside (needs the extra width of a real column). The floating
+   dock's 目录 button opens the drawer variant as a panel at the lower right;
+   its own summary pill is redundant on desktop and stays hidden. */
+@media (min-width: 1024px) {
+  .toc-card--drawer {
+    display: none;
+  }
+
+  /* Opened by the floating dock even when the aside TOC is present. */
+  .toc-card--drawer[open] {
+    display: block;
+  }
+
+  .toc-card--drawer .toc-card__summary {
+    display: none;
+  }
+
+  .toc-card--drawer > nav {
+    position: fixed;
+    right: 1rem;
+    bottom: 13.25rem;
+    z-index: 240;
+    display: none;
+    width: min(19rem, calc(100vw - 2rem));
+    max-height: min(60vh, 30rem);
+    padding: 0.9rem 1rem;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface-solid);
+    box-shadow: var(--shadow-card);
+  }
+
+  .toc-card--drawer[open] > nav {
+    display: block;
+  }
+}
+
+/* Post page, three columns at ≥1344: left rail / article / TOC+widgets. */
+@media (min-width: 1344px) {
+  .post-layout.has-aside {
+    grid-template-columns: var(--rail-left) minmax(0, 1fr) var(--rail-right);
+    gap: 1.25rem;
+    justify-content: stretch;
+  }
+
+  .post-layout.has-aside .post-layout__main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .post-layout.has-aside .post-aside {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .post-layout > .page-rail {
+    display: grid;
+    grid-column: 1;
+    grid-row: 1;
+    gap: 1rem;
+    align-content: start;
+    position: sticky;
+    top: calc(var(--header-height) + 1.25rem);
   }
 }
 
@@ -2929,7 +3360,7 @@ body.sidebar-open {
 
 .comments h2 {
   margin: 0 0 1rem;
-  font-size: 1.1rem;
+  font-size: var(--type-h2);
 }
 
 .comments__list {
@@ -2985,7 +3416,7 @@ body.sidebar-open {
 
 .comment-form h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--type-h3);
 }
 
 .comment-form__row {
@@ -3079,7 +3510,7 @@ body.sidebar-open {
 
 .search-page__header h1 {
   margin: 0 0 0.5rem;
-  font-size: clamp(1.7rem, 5vw, 2.2rem);
+  font-size: clamp(20px, 3vw, var(--type-h1));
   letter-spacing: 0.02em;
 }
 
@@ -3309,7 +3740,7 @@ body.sidebar-open {
 
 .timeline .media-content .title {
   color: var(--text-strong);
-  font-size: 1rem;
+  font-size: var(--type-list-title-sm);
   font-weight: 600;
   line-height: 1.5;
   text-decoration: none;
@@ -3468,12 +3899,12 @@ body.sidebar-open {
 
 .page-title {
   margin: 0 0 0.5rem;
-  font-size: clamp(1.65rem, 4.6vw, 2.1rem);
+  font-size: clamp(19px, 2.4vw, var(--type-h1));
 }
 
 .page-title--compact {
   margin: 0;
-  font-size: clamp(1.4rem, 4vw, 1.75rem);
+  font-size: clamp(18px, 2vw, var(--type-h1));
 }
 
 .back-link {
@@ -3492,7 +3923,7 @@ body.sidebar-open {
 .page-lede {
   margin: 0 0 1.5rem;
   color: var(--muted);
-  font-size: 1rem;
+  font-size: var(--type-body);
 }
 
 .tag-header {
@@ -3769,6 +4200,62 @@ body.sidebar-open {
   height: 1.1rem;
 }
 
+/* Round 2 floating dock (docs/style-restore-dream2.md §5 item 8): a vertical
+   stack of round buttons at the lower right on desktop. Phones keep the
+   bottom pills and hide the dock. */
+.float-tools {
+  position: fixed;
+  right: 1rem;
+  bottom: 5.25rem;
+  z-index: 219;
+  display: none;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+@media (min-width: 1024px) {
+  .float-tools {
+    display: flex;
+  }
+
+  /* The dock carries 回到顶部 on desktop. */
+  .back-to-top {
+    display: none;
+  }
+}
+
+.float-tools__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.float-tools__button:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.float-tools__button[hidden] {
+  display: none;
+}
+
+.float-tools__button svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
 /* Keep the mobile drawer pills clear of each other. */
 @media (max-width: 1023.98px) {
   .back-to-top {
@@ -3889,7 +4376,9 @@ body.noise-overlay::after {
 
 @media (max-width: 640px) {
   .article-meta {
-    gap: 0.35rem 0.8rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
   }
 
   .article-meta__category {
@@ -3974,7 +4463,7 @@ body.noise-overlay::after {
   }
 
   .article-title {
-    font-size: 1.3rem;
+    font-size: calc(19px * var(--font-scale));
   }
 
   .copyright {

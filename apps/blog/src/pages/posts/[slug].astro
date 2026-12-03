@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import Comments from '../../components/Comments.astro';
+import PageRail from '../../components/PageRail.astro';
 import PostInteractions from '../../components/PostInteractions.astro';
 import PostItem from '../../components/PostItem.astro';
 import Sidebar from '../../components/Sidebar.astro';
@@ -125,6 +126,7 @@ const jsonLd = {
   tags={post.tags.map((tag) => tagNames[tag] ?? tag)}
   canonicalPath={canonicalPath}
   jsonLd={jsonLd}
+  dockToc={showToc}
 >
   <div class="container post-page">
     <div class:list={['post-layout', { 'has-aside': hasAside }]}>
@@ -333,6 +335,8 @@ const jsonLd = {
         {showTocAside && <Toc headings={headings} variant="aside" />}
         <Sidebar posts={allSummaries} tags={tags} />
       </div>
+
+      <PageRail />
     </div>
   </div>
 </BaseLayout>

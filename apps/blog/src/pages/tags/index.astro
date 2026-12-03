@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import Sidebar from '../../components/Sidebar.astro';
+import PageRail from '../../components/PageRail.astro';
 import { fetchAllSummaries, fetchTags } from '../../lib/api';
 import { tagColorIndex } from '../../lib/tag-colors';
 
@@ -51,6 +52,8 @@ const total = sorted.reduce((sum, tag) => sum + tag.count, 0);
       </div>
 
       <Sidebar posts={summaries} tags={tags} />
+
+      <PageRail />
     </div>
   </div>
 </BaseLayout>

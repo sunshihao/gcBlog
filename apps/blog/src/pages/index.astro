@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import PageRail from '../components/PageRail.astro';
 import PostItem from '../components/PostItem.astro';
 import Pagination from '../components/Pagination.astro';
 import Sidebar from '../components/Sidebar.astro';
@@ -353,6 +354,7 @@ const jsonLd = {
       </div>
 
       <Sidebar posts={allPosts} tags={tags} />
+      <PageRail />
     </div>
   </div>
 </BaseLayout>

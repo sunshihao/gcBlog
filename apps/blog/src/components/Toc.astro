@@ -3,6 +3,11 @@
  * Table of contents in the Dream2.0 Plus post layout: a sticky aside card on
  * wide screens and a fixed disclosure drawer on phones. `<details>` keeps the
  * interaction CSS-only, so the TOC still works with JavaScript disabled.
+ *
+ * Round 2 (docs/style-restore-dream2.md §5): every entry carries a small
+ * leading icon (chapter / subsection), and the entry for the section being
+ * read gets a solid fill plus a 2px accent bar on its left. The scroll spy is
+ * a small inline script; without it the TOC still navigates.
  */
 import type { Heading } from '../lib/markdown';
 
@@ -38,3 +43,78 @@ const isDrawer = variant === 'drawer';
     </ol>
   </nav>
 </details>
+
+<script is:inline>
+  (function () {
+    // Two TOC cards (aside + drawer) share one scroll spy. The component can
+    // render twice, so the setup is deferred to DOMContentLoaded: at parse
+    // time only the first (drawer) card exists.
+    if (window.__gcTocSpy) return;
+    window.__gcTocSpy = true;
+
+    function initTocSpy() {
+      var links = [].slice.call(document.querySelectorAll('.toc-card a[href^="#"]'));
+      if (!links.length) return;
+
+      var entries = [];
+      for (var i = 0; i < links.length; i += 1) {
+        var id = links[i].getAttribute('href').slice(1);
+        var target = document.getElementById(id);
+        if (target) entries.push({ id: id, target: target });
+      }
+      if (!entries.length) return;
+
+      function setActive(id) {
+        for (var i = 0; i < links.length; i += 1) {
+          var on = links[i].getAttribute('href') === '#' + id;
+          links[i].classList.toggle('is-active', on);
+          if (on) links[i].setAttribute('aria-current', 'true');
+          else links[i].removeAttribute('aria-current');
+        }
+      }
+
+      var header = document.querySelector('[data-site-header]');
+      function sync() {
+        var offset = (header ? header.offsetHeight : 49) + 96;
+        var current = entries[0];
+        for (var i = 0; i < entries.length; i += 1) {
+          if (entries[i].target.getBoundingClientRect().top <= offset) {
+            current = entries[i];
+          } else {
+            break;
+          }
+        }
+        setActive(current.id);
+      }
+
+      var ticking = false;
+      function onScroll() {
+        if (ticking) return;
+        ticking = true;
+        window.requestAnimationFrame(function () {
+          ticking = false;
+          sync();
+        });
+      }
+
+      sync();
+      window.addEventListener('scroll', onScroll, { passive: true });
+      window.addEventListener('resize', onScroll);
+
+      for (var j = 0; j < links.length; j += 1) {
+        links[j].addEventListener('click', function () {
+          setActive(this.getAttribute('href').slice(1));
+          // Close the drawer TOC after navigating.
+          var drawer = this.closest('.toc-card--drawer');
+          if (drawer) drawer.open = false;
+        });
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initTocSpy);
+    } else {
+      initTocSpy();
+    }
+  })();
+</script>

@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import Sidebar from '../../components/Sidebar.astro';
+import PageRail from '../../components/PageRail.astro';
 import { fetchAllSummaries, fetchCategories, fetchTags } from '../../lib/api';
 
 const [categories, summaries, tags] = await Promise.all([
@@ -56,6 +57,8 @@ const total = published.reduce((sum, category) => sum + category.count, 0);
       </div>
 
       <Sidebar posts={summaries} tags={tags} />
+
+      <PageRail />
     </div>
   </div>
 </BaseLayout>
