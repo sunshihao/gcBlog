@@ -20,6 +20,12 @@ export type SidebarWidget =
   | 'notice';
 
 export type CoverMode = 'full' | 'left' | 'none';
+export type TopCoverMode = 'full' | 'small' | 'none';
+export type TimeFormat = 'YYYY-MM-DD' | 'YYYY年M月D日' | 'MMM D, YYYY';
+export type FontFamily = 'system' | 'serif' | 'rounded' | 'mono';
+export type TocStyle = 'aside' | 'drawer' | 'both';
+export type FooterLayout = 'simple' | 'two-col';
+export type ReferrerPolicy = '' | 'no-referrer' | 'strict-origin-when-cross-origin';
 
 export interface ThemeConfig {
   basic: {
@@ -38,6 +44,13 @@ export interface ThemeConfig {
     index_notice: string;
     document_hidden_title: string;
     document_visible_title: string;
+    favicon: string;
+    time_format: TimeFormat;
+    police_icp: string;
+    site_birthday: string;
+    copy_notice: string;
+    footer_layout: FooterLayout;
+    referrer_policy: ReferrerPolicy;
   };
   style: {
     accent_color: string;
@@ -48,6 +61,15 @@ export interface ThemeConfig {
     hero_image: string;
     hero_full: boolean;
     noise_overlay: boolean;
+    accent_night: string;
+    font_family: FontFamily;
+    bg_image: string;
+    bg_blur: boolean;
+    banner_hide_mask: boolean;
+    banner_description: string;
+    toc_style: TocStyle;
+    sidebar_width: number;
+    show_progress: boolean;
   };
   post: {
     default_cover: string;
@@ -61,17 +83,41 @@ export interface ThemeConfig {
     show_toc: boolean;
     show_related: boolean;
     show_prev_next: boolean;
+    top_cover_mode: TopCoverMode;
+    show_breadcrumb: boolean;
+    show_copyright: boolean;
+    copyright_text: string;
+    image_max_height: number;
+    code_fold: boolean;
+    show_share: boolean;
+    list_page_size: number;
   };
   sidebar: {
     sidebar_widgets: SidebarWidget[];
     sidebar_sticky: boolean;
     profile_location: string;
     profile_stats: 'posts' | 'visits' | 'none';
+    widget_categories_limit: number;
+    widget_tags_limit: number;
+    widget_recent_limit: number;
   };
   page: {
     friends_intro: string;
     friends_avatar_default: string;
     archives_group: 'year' | 'month';
+    search_enabled: boolean;
+    message_board_enabled: boolean;
+    message_board_intro: string;
+    friends_apply_url: string;
+    tag_colors: boolean;
+  };
+  enhance: {
+    back_to_top: boolean;
+    code_copy: boolean;
+    lightbox: boolean;
+    external_new_tab: boolean;
+    reading_progress: boolean;
+    smooth_scroll: boolean;
   };
   pop: {
     pop_enabled: boolean;
@@ -86,6 +132,9 @@ export interface ThemeConfig {
     inline_css: string;
     external_js: string;
     inline_js: string;
+    external_js_head: string;
+    inline_js_head: string;
+    head_extra_html: string;
   };
 }
 
@@ -136,6 +185,13 @@ function defaults(): ThemeConfig {
       index_notice: '',
       document_hidden_title: '',
       document_visible_title: '',
+      favicon: '',
+      time_format: 'YYYY-MM-DD',
+      police_icp: '',
+      site_birthday: '',
+      copy_notice: '',
+      footer_layout: 'simple',
+      referrer_policy: 'strict-origin-when-cross-origin',
     },
     style: {
       accent_color: '#89a876',
@@ -146,6 +202,15 @@ function defaults(): ThemeConfig {
       hero_image: '',
       hero_full: true,
       noise_overlay: true,
+      accent_night: '#89a876',
+      font_family: 'system',
+      bg_image: '',
+      bg_blur: true,
+      banner_hide_mask: false,
+      banner_description: '',
+      toc_style: 'both',
+      sidebar_width: 300,
+      show_progress: true,
     },
     post: {
       default_cover: '',
@@ -159,17 +224,41 @@ function defaults(): ThemeConfig {
       show_toc: true,
       show_related: true,
       show_prev_next: true,
+      top_cover_mode: 'full',
+      show_breadcrumb: true,
+      show_copyright: true,
+      copyright_text: '本文作者：{{author}}，转载请注明出处。',
+      image_max_height: 480,
+      code_fold: false,
+      show_share: false,
+      list_page_size: 10,
     },
     sidebar: {
       sidebar_widgets: [...WIDGETS],
       sidebar_sticky: true,
       profile_location: '',
       profile_stats: 'posts',
+      widget_categories_limit: 8,
+      widget_tags_limit: 15,
+      widget_recent_limit: 5,
     },
     page: {
       friends_intro: '',
       friends_avatar_default: '',
       archives_group: 'year',
+      search_enabled: true,
+      message_board_enabled: false,
+      message_board_intro: '',
+      friends_apply_url: '',
+      tag_colors: false,
+    },
+    enhance: {
+      back_to_top: true,
+      code_copy: true,
+      lightbox: true,
+      external_new_tab: true,
+      reading_progress: true,
+      smooth_scroll: true,
     },
     pop: {
       pop_enabled: false,
@@ -184,6 +273,9 @@ function defaults(): ThemeConfig {
       inline_css: '',
       external_js: '',
       inline_js: '',
+      external_js_head: '',
+      inline_js_head: '',
+      head_extra_html: '',
     },
   };
 }
@@ -250,6 +342,10 @@ function widgetList(raw: Raw, fallback: SidebarWidget[]): SidebarWidget[] {
 export function buildTheme(values: Raw): ThemeConfig {
   const base = defaults();
   const accent = text(values, 'accent_color', base.style.accent_color);
+  const accentValid = ACCENT_PATTERN.test(accent) ? accent : base.style.accent_color;
+  // Missing `accent_night` (older admin) keeps the green identity instead of
+  // jumping to the v1.4 schema default; a real value always wins.
+  const accentNight = text(values, 'accent_night', accentValid);
 
   return {
     basic: {
@@ -276,9 +372,27 @@ export function buildTheme(values: Raw): ThemeConfig {
         'document_visible_title',
         base.basic.document_visible_title,
       ),
+      favicon: text(values, 'favicon', base.basic.favicon),
+      time_format: oneOf(values, 'time_format', base.basic.time_format, [
+        'YYYY-MM-DD',
+        'YYYY年M月D日',
+        'MMM D, YYYY',
+      ]),
+      police_icp: text(values, 'police_icp', base.basic.police_icp),
+      site_birthday: text(values, 'site_birthday', base.basic.site_birthday),
+      copy_notice: text(values, 'copy_notice', base.basic.copy_notice),
+      footer_layout: oneOf(values, 'footer_layout', base.basic.footer_layout, [
+        'simple',
+        'two-col',
+      ]),
+      referrer_policy: oneOf(values, 'referrer_policy', base.basic.referrer_policy, [
+        'no-referrer',
+        'strict-origin-when-cross-origin',
+        '',
+      ]),
     },
     style: {
-      accent_color: ACCENT_PATTERN.test(accent) ? accent : base.style.accent_color,
+      accent_color: accentValid,
       font_size: fontSize(values, base.style.font_size),
       content_width: int(values, 'content_width', base.style.content_width, 640, 900),
       default_dark: bool(values, 'default_dark', base.style.default_dark),
@@ -286,6 +400,28 @@ export function buildTheme(values: Raw): ThemeConfig {
       hero_image: text(values, 'hero_image', base.style.hero_image),
       hero_full: bool(values, 'hero_full', base.style.hero_full),
       noise_overlay: bool(values, 'noise_overlay', base.style.noise_overlay),
+      accent_night: ACCENT_PATTERN.test(accentNight) ? accentNight : accentValid,
+      font_family: oneOf(values, 'font_family', base.style.font_family, [
+        'system',
+        'serif',
+        'rounded',
+        'mono',
+      ]),
+      bg_image: text(values, 'bg_image', base.style.bg_image),
+      bg_blur: bool(values, 'bg_blur', base.style.bg_blur),
+      banner_hide_mask: bool(values, 'banner_hide_mask', base.style.banner_hide_mask),
+      banner_description: text(
+        values,
+        'banner_description',
+        base.style.banner_description,
+      ),
+      toc_style: oneOf(values, 'toc_style', base.style.toc_style, [
+        'aside',
+        'drawer',
+        'both',
+      ]),
+      sidebar_width: int(values, 'sidebar_width', base.style.sidebar_width, 220, 380),
+      show_progress: bool(values, 'show_progress', base.style.show_progress),
     },
     post: {
       default_cover: text(values, 'default_cover', base.post.default_cover),
@@ -303,6 +439,24 @@ export function buildTheme(values: Raw): ThemeConfig {
       show_toc: bool(values, 'show_toc', base.post.show_toc),
       show_related: bool(values, 'show_related', base.post.show_related),
       show_prev_next: bool(values, 'show_prev_next', base.post.show_prev_next),
+      top_cover_mode: oneOf(values, 'top_cover_mode', base.post.top_cover_mode, [
+        'full',
+        'small',
+        'none',
+      ]),
+      show_breadcrumb: bool(values, 'show_breadcrumb', base.post.show_breadcrumb),
+      show_copyright: bool(values, 'show_copyright', base.post.show_copyright),
+      copyright_text: text(values, 'copyright_text', base.post.copyright_text),
+      image_max_height: int(
+        values,
+        'image_max_height',
+        base.post.image_max_height,
+        200,
+        800,
+      ),
+      code_fold: bool(values, 'code_fold', base.post.code_fold),
+      show_share: bool(values, 'show_share', base.post.show_share),
+      list_page_size: int(values, 'list_page_size', base.post.list_page_size, 6, 24),
     },
     sidebar: {
       sidebar_widgets: widgetList(values, base.sidebar.sidebar_widgets),
@@ -313,6 +467,27 @@ export function buildTheme(values: Raw): ThemeConfig {
         'visits',
         'none',
       ]),
+      widget_categories_limit: int(
+        values,
+        'widget_categories_limit',
+        base.sidebar.widget_categories_limit,
+        3,
+        20,
+      ),
+      widget_tags_limit: int(
+        values,
+        'widget_tags_limit',
+        base.sidebar.widget_tags_limit,
+        3,
+        30,
+      ),
+      widget_recent_limit: int(
+        values,
+        'widget_recent_limit',
+        base.sidebar.widget_recent_limit,
+        3,
+        10,
+      ),
     },
     page: {
       friends_intro: text(values, 'friends_intro', base.page.friends_intro),
@@ -325,6 +500,35 @@ export function buildTheme(values: Raw): ThemeConfig {
         'year',
         'month',
       ]),
+      search_enabled: bool(values, 'search_enabled', base.page.search_enabled),
+      message_board_enabled: bool(
+        values,
+        'message_board_enabled',
+        base.page.message_board_enabled,
+      ),
+      message_board_intro: text(
+        values,
+        'message_board_intro',
+        base.page.message_board_intro,
+      ),
+      friends_apply_url: text(
+        values,
+        'friends_apply_url',
+        base.page.friends_apply_url,
+      ),
+      tag_colors: bool(values, 'tag_colors', base.page.tag_colors),
+    },
+    enhance: {
+      back_to_top: bool(values, 'back_to_top', base.enhance.back_to_top),
+      code_copy: bool(values, 'code_copy', base.enhance.code_copy),
+      lightbox: bool(values, 'lightbox', base.enhance.lightbox),
+      external_new_tab: bool(values, 'external_new_tab', base.enhance.external_new_tab),
+      reading_progress: bool(
+        values,
+        'reading_progress',
+        base.enhance.reading_progress,
+      ),
+      smooth_scroll: bool(values, 'smooth_scroll', base.enhance.smooth_scroll),
     },
     pop: {
       pop_enabled: bool(values, 'pop_enabled', base.pop.pop_enabled),
@@ -343,6 +547,17 @@ export function buildTheme(values: Raw): ThemeConfig {
       inline_css: text(values, 'inline_css', base.custom.inline_css),
       external_js: text(values, 'external_js', base.custom.external_js),
       inline_js: text(values, 'inline_js', base.custom.inline_js),
+      external_js_head: text(
+        values,
+        'external_js_head',
+        base.custom.external_js_head,
+      ),
+      inline_js_head: text(values, 'inline_js_head', base.custom.inline_js_head),
+      head_extra_html: text(
+        values,
+        'head_extra_html',
+        base.custom.head_extra_html,
+      ),
     },
   };
 }

@@ -3,7 +3,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import ArchiveTimeline from '../../components/ArchiveTimeline.astro';
 import Pagination from '../../components/Pagination.astro';
 import Sidebar from '../../components/Sidebar.astro';
-import { PAGE_SIZE, fetchAllSummaries, fetchPostPage, fetchTags } from '../../lib/api';
+import { fetchAllSummaries, fetchPostPage, fetchTags } from '../../lib/api';
 import { getTheme } from '../../lib/theme';
 import type { PostSummary } from '../../lib/types';
 
@@ -14,7 +14,8 @@ interface Props {
 }
 
 export async function getStaticPaths() {
-  const first = await fetchPostPage(1, PAGE_SIZE);
+  const theme = await getTheme();
+  const first = await fetchPostPage(1, theme.post.list_page_size);
   const totalPages = Math.max(1, Math.ceil(first.total / first.limit));
 
   // Page 1 mirrors the home feed; building it keeps the `/page/[n]` route

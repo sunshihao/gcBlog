@@ -2,6 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import Sidebar from '../../components/Sidebar.astro';
 import { fetchAllSummaries, fetchTags } from '../../lib/api';
+import { tagColorIndex } from '../../lib/tag-colors';
 
 const [tags, summaries] = await Promise.all([fetchTags(), fetchAllSummaries()]);
 const sorted = [...tags].sort(
@@ -29,7 +30,11 @@ const total = sorted.reduce((sum, tag) => sum + tag.count, 0);
           <div class="card archive-card">
             <div class="tags-field">
               {sorted.map((tag) => (
-                <a class="tag-pill tag-card" href={`/tags/${tag.slug}`}>
+                <a
+                  class="tag-pill tag-card"
+                  href={`/tags/${tag.slug}`}
+                  data-tag-color={tagColorIndex(tag.slug)}
+                >
                   {tag.name}
                   <span class="tag-pill__count">{tag.count}</span>
                 </a>

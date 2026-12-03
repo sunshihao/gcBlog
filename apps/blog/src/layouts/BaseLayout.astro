@@ -55,6 +55,7 @@ const hasCategoriesIndex = hasPage('categories/index.astro');
 const hasAbout = hasPage('about.astro');
 const hasFriends = hasPage('friends.astro') || hasPage('friends/index.astro');
 const hasArchives = hasPage('archives.astro');
+const hasMessageBoard = hasPage('message-board.astro');
 
 const navItems = [
   { href: '/', label: '首页' },
@@ -66,6 +67,9 @@ const navItems = [
     ? [{ href: '/categories', label: '分类' }]
     : []),
   ...(hasAbout ? [{ href: '/about', label: '关于' }] : []),
+  ...(hasMessageBoard && theme.page.message_board_enabled
+    ? [{ href: '/message-board', label: '留言板' }]
+    : []),
   ...(hasFriends ? [{ href: '/friends', label: '友链' }] : []),
   { href: '/rss.xml', label: 'RSS' },
 ];
@@ -92,9 +96,27 @@ const showPopup =
 const offscreenTitle =
   theme.basic.document_hidden_title || theme.basic.document_visible_title;
 
+const customFavicon = mediaUrl(theme.basic.favicon);
+const bgImage = mediaUrl(theme.style.bg_image);
+// The hero owns the home page background; bg_image is for every other view.
+const showBgImage = Boolean(bgImage) && !overHero;
+
+// "已运行 N 天" — computed at build time from the configured birthday.
+let daysOnline: number | null = null;
+if (theme.basic.site_birthday) {
+  const started = Date.parse(theme.basic.site_birthday);
+  if (!Number.isNaN(started)) {
+    const days = Math.floor((Date.now() - started) / 86_400_000);
+    if (days >= 0) daysOnline = days;
+  }
+}
+
 const htmlStyle = [
   `--accent-config:${theme.style.accent_color}`,
+  `--accent-night-config:${theme.style.accent_night}`,
   `--reading-max:${theme.style.content_width}px`,
+  `--sidebar-width:${theme.style.sidebar_width}px`,
+  `--image-max-height:${theme.post.image_max_height}px`,
   `font-size:${theme.style.font_size}px`,
 ].join(';');
 ---
@@ -103,6 +125,15 @@ const htmlStyle = [
 <html
   lang="zh-CN"
   data-default-dark={theme.style.default_dark ? 'true' : 'false'}
+  data-font={theme.style.font_family}
+  data-toc-style={theme.style.toc_style}
+  data-tag-colors={theme.page.tag_colors ? 'true' : 'false'}
+  data-code-copy={theme.enhance.code_copy ? 'true' : 'false'}
+  data-code-fold={theme.post.code_fold ? 'true' : 'false'}
+  data-lightbox={theme.enhance.lightbox ? 'true' : 'false'}
+  data-external-new-tab={theme.enhance.external_new_tab ? 'true' : 'false'}
+  data-copy-notice={theme.basic.copy_notice}
+  class:list={[{ 'smooth-scroll': theme.enhance.smooth_scroll }]}
   style={htmlStyle}
 >
   <head>
@@ -113,7 +144,14 @@ const htmlStyle = [
     <meta name="generator" content={Astro.generator} />
     {noindex && <meta name="robots" content="noindex" />}
     <link rel="canonical" href={canonical} />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    {customFavicon ? (
+      <link rel="icon" href={customFavicon} />
+    ) : (
+      <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    )}
+    {theme.basic.referrer_policy && (
+      <meta name="referrer" content={theme.basic.referrer_policy} />
+    )}
     <link rel="alternate" type="application/rss+xml" title={`${siteTitle} RSS`} href={siteUrl('/rss.xml')} />
     <link rel="sitemap" type="application/xml" href={siteUrl('/sitemap-index.xml')} />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
@@ -166,8 +204,24 @@ const htmlStyle = [
     {theme.custom.inline_css && (
       <style is:inline set:html={theme.custom.inline_css}></style>
     )}
+    {theme.custom.external_js_head && (
+      <script is:inline src={theme.custom.external_js_head}></script>
+    )}
+    {theme.custom.inline_js_head && (
+      <script is:inline set:html={theme.custom.inline_js_head}></script>
+    )}
+    {theme.custom.head_extra_html && (
+      <Fragment set:html={theme.custom.head_extra_html} />
+    )}
   </head>
   <body class:list={{ 'has-hero': overHero, 'noise-overlay': theme.style.noise_overlay }}>
+    {showBgImage && (
+      <div
+        class:list={['site-bg', { 'site-bg--blur': theme.style.bg_blur }]}
+        style={`--site-bg-image:url(${JSON.stringify(bgImage)})`}
+        aria-hidden="true"
+      />
+    )}
     <a class="skip-link" href="#main">跳到正文</a>
 
     <header
@@ -209,13 +263,15 @@ const htmlStyle = [
         </nav>
 
         <div class="site-header__actions">
-          <a class="search-pill" href="/search" aria-label="搜索文章">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-              <circle cx="10.8" cy="10.8" r="6.6"></circle>
-              <path d="m15.7 15.7 4.3 4.3"></path>
-            </svg>
-            <span>搜索</span>
-          </a>
+          {theme.page.search_enabled && (
+            <a class="search-pill" href="/search" aria-label="搜索文章">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <circle cx="10.8" cy="10.8" r="6.6"></circle>
+                <path d="m15.7 15.7 4.3 4.3"></path>
+              </svg>
+              <span>搜索</span>
+            </a>
+          )}
           {theme.style.show_theme_toggle && (
             <button
               id="theme-toggle"
@@ -241,7 +297,12 @@ const htmlStyle = [
       <slot />
     </main>
 
-    <footer class="site-footer">
+    <footer
+      class:list={[
+        'site-footer',
+        { 'site-footer--two-col': theme.basic.footer_layout === 'two-col' },
+      ]}
+    >
       <div class="container site-footer__inner">
         <div class="site-footer__meta">
           {theme.basic.footer_text && <p>{theme.basic.footer_text}</p>}
@@ -251,6 +312,12 @@ const htmlStyle = [
                 {theme.basic.icp}
               </a>
             </p>
+          )}
+          {theme.basic.police_icp && (
+            <p class="site-footer__police">{theme.basic.police_icp}</p>
+          )}
+          {daysOnline !== null && (
+            <p class="site-footer__uptime">已运行 {daysOnline.toLocaleString('zh-CN')} 天</p>
           )}
         </div>
         <div class="site-footer__links">
@@ -299,17 +366,40 @@ const htmlStyle = [
       </div>
     </footer>
 
-    <button
-      class="back-to-top"
-      type="button"
-      data-back-to-top
-      aria-label="回到顶部"
-      title="回到顶部"
-    >
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="m6 14 6-6 6 6"></path>
-      </svg>
-    </button>
+    {theme.style.show_progress && ogType === 'article' && (
+      <div class="reading-progress" data-reading-progress aria-hidden="true">
+        <span></span>
+      </div>
+    )}
+
+    {theme.enhance.reading_progress && ogType === 'article' && (
+      <div
+        class="reading-percent"
+        data-reading-percent
+        role="progressbar"
+        aria-label="阅读进度"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+        hidden
+      >
+        <span>0%</span>
+      </div>
+    )}
+
+    {theme.enhance.back_to_top && (
+      <button
+        class="back-to-top"
+        type="button"
+        data-back-to-top
+        aria-label="回到顶部"
+        title="回到顶部"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m6 14 6-6 6 6"></path>
+        </svg>
+      </button>
+    )}
 
     {showPopup && (
       <div
@@ -390,6 +480,179 @@ const htmlStyle = [
               top: 0,
               behavior: reducedMotion.matches ? 'auto' : 'smooth',
             });
+          });
+        }
+
+        // Reading progress — top bar (show_progress) and the scroll-ratio
+        // badge (enhance.reading_progress) are independent UI.
+        var progressFill = document.querySelector('[data-reading-progress] span');
+        var percentBox = document.querySelector('[data-reading-percent]');
+        var percentLabel = percentBox ? percentBox.querySelector('span') : null;
+        function syncProgress() {
+          var scrollable = document.documentElement.scrollHeight - window.innerHeight;
+          var ratio = scrollable > 0 ? window.scrollY / scrollable : 0;
+          ratio = Math.max(0, Math.min(1, ratio));
+          if (progressFill) progressFill.style.transform = 'scaleX(' + ratio + ')';
+          if (percentBox && percentLabel) {
+            var percent = Math.round(ratio * 100);
+            percentBox.hidden = ratio < 0.02;
+            percentLabel.textContent = percent + '%';
+            percentBox.setAttribute('aria-valuenow', String(percent));
+          }
+        }
+        if (progressFill || percentBox) {
+          syncProgress();
+          window.addEventListener('scroll', syncProgress, { passive: true });
+          window.addEventListener('resize', syncProgress);
+        }
+
+        var docRoot = document.documentElement;
+        var proseRoot = document.querySelector('.prose');
+
+        // External links open in a new tab when `enhance.external_new_tab`.
+        if (docRoot.dataset.externalNewTab === 'true') {
+          var externalLinks = document.querySelectorAll('a[href^="http"]');
+          for (var linkIndex = 0; linkIndex < externalLinks.length; linkIndex += 1) {
+            var externalLink = externalLinks[linkIndex];
+            try {
+              var linkUrl = new URL(externalLink.getAttribute('href'), location.href);
+              if (linkUrl.host !== location.host) {
+                if (!externalLink.getAttribute('target')) {
+                  externalLink.setAttribute('target', '_blank');
+                }
+                var rel = externalLink.getAttribute('rel') || '';
+                if (rel.indexOf('noopener') === -1) {
+                  externalLink.setAttribute('rel', (rel + ' noopener noreferrer').trim());
+                }
+              }
+            } catch (error) {
+              /* ignore malformed hrefs */
+            }
+          }
+        }
+
+        // Copy notice — appended only when the selection sits in the prose.
+        var copyNotice = docRoot.getAttribute('data-copy-notice') || '';
+        if (copyNotice && proseRoot) {
+          document.addEventListener('copy', function (event) {
+            var selection = window.getSelection ? window.getSelection() : null;
+            if (!selection || selection.isCollapsed || !selection.anchorNode) return;
+            if (!proseRoot.contains(selection.anchorNode)) return;
+            var selectedText = selection.toString();
+            if (!selectedText || !event.clipboardData) return;
+            event.preventDefault();
+            event.clipboardData.setData('text/plain', selectedText + '\n\n' + copyNotice);
+          });
+        }
+
+        // Code blocks — copy button and >20-line folding.
+        if (proseRoot && (docRoot.dataset.codeCopy === 'true' || docRoot.dataset.codeFold === 'true')) {
+          var preBlocks = proseRoot.querySelectorAll('pre');
+          for (var blockIndex = 0; blockIndex < preBlocks.length; blockIndex += 1) {
+            (function (pre) {
+              var code = pre.querySelector('code');
+              if (!code) return;
+              var block = document.createElement('div');
+              block.className = 'code-block';
+              pre.parentNode.insertBefore(block, pre);
+              block.appendChild(pre);
+
+              if (docRoot.dataset.codeFold === 'true' && code.textContent.split('\n').length > 20) {
+                block.classList.add('code-block--foldable', 'is-folded');
+                var foldButton = document.createElement('button');
+                foldButton.type = 'button';
+                foldButton.className = 'code-block__button code-block__fold';
+                foldButton.textContent = '展开全部';
+                foldButton.setAttribute('aria-expanded', 'false');
+                foldButton.addEventListener('click', function () {
+                  var folded = block.classList.toggle('is-folded');
+                  foldButton.textContent = folded ? '展开全部' : '收起';
+                  foldButton.setAttribute('aria-expanded', folded ? 'false' : 'true');
+                });
+                block.appendChild(foldButton);
+              }
+
+              if (docRoot.dataset.codeCopy === 'true') {
+                var copyButton = document.createElement('button');
+                copyButton.type = 'button';
+                copyButton.className = 'code-block__button code-block__copy';
+                copyButton.textContent = '复制';
+                copyButton.addEventListener('click', function () {
+                  var text = code.textContent || '';
+                  var done = function () {
+                    copyButton.textContent = '已复制';
+                    setTimeout(function () {
+                      copyButton.textContent = '复制';
+                    }, 1600);
+                  };
+                  if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(done, function () {
+                      /* clipboard blocked */
+                    });
+                  }
+                });
+                block.appendChild(copyButton);
+              }
+            })(preBlocks[blockIndex]);
+          }
+        }
+
+        // Lightbox — native <dialog> keeps focus handling and Esc for free.
+        if (docRoot.dataset.lightbox === 'true' && proseRoot && typeof HTMLDialogElement !== 'undefined') {
+          var zoomable = proseRoot.querySelectorAll('img');
+          if (zoomable.length > 0) {
+            var lightbox = document.createElement('dialog');
+            lightbox.className = 'lightbox';
+            lightbox.setAttribute('aria-label', '图片预览');
+            var lightboxImage = document.createElement('img');
+            lightboxImage.alt = '';
+            var lightboxClose = document.createElement('button');
+            lightboxClose.type = 'button';
+            lightboxClose.className = 'lightbox__close';
+            lightboxClose.setAttribute('aria-label', '关闭图片预览');
+            lightboxClose.textContent = '×';
+            lightbox.appendChild(lightboxImage);
+            lightbox.appendChild(lightboxClose);
+            document.body.appendChild(lightbox);
+            for (var imageIndex = 0; imageIndex < zoomable.length; imageIndex += 1) {
+              (function (image) {
+                image.classList.add('lightbox-image');
+                image.addEventListener('click', function (event) {
+                  if (image.closest('a')) event.preventDefault();
+                  lightboxImage.src = image.currentSrc || image.src;
+                  lightboxImage.alt = image.alt || '';
+                  lightbox.showModal();
+                });
+              })(zoomable[imageIndex]);
+            }
+            lightboxClose.addEventListener('click', function () {
+              lightbox.close();
+            });
+            lightbox.addEventListener('click', function (event) {
+              if (event.target === lightbox) lightbox.close();
+            });
+          }
+        }
+
+        // Share — copy the canonical link.
+        var shareCopy = document.querySelector('[data-share-copy]');
+        if (shareCopy) {
+          shareCopy.addEventListener('click', function () {
+            var url = shareCopy.getAttribute('data-url') || location.href;
+            var settle = function (label) {
+              var original = shareCopy.textContent;
+              shareCopy.textContent = label;
+              setTimeout(function () {
+                shareCopy.textContent = original;
+              }, 1600);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(url).then(function () {
+                settle('已复制');
+              }, function () {
+                settle('复制失败');
+              });
+            }
           });
         }
 

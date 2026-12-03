@@ -17,6 +17,7 @@ import type { CoverMode } from '../lib/theme';
 import { postCategory } from '../lib/api';
 import { formatDate, readingLabel } from '../lib/format';
 import { mediaUrl } from '../lib/site';
+import { getTheme } from '../lib/theme';
 
 interface Props {
   post: PostSummary;
@@ -42,6 +43,7 @@ const {
   headingLevel = 2,
 } = Astro.props;
 
+const theme = await getTheme();
 const cover = mediaUrl(post.cover_url || defaultCover);
 const href = `/posts/${post.slug}`;
 const category = postCategory(post, tagNames);
@@ -52,7 +54,7 @@ const visibleTags = category
   : post.tags;
 const hasCover = Boolean(cover) && coverMode !== 'none';
 const Heading = `h${headingLevel}` as 'h2' | 'h3';
-const date = formatDate(post.published_at);
+const date = formatDate(post.published_at, theme.basic.time_format);
 const viewLabel =
   typeof views === 'number' && Number.isFinite(views)
     ? `${views.toLocaleString('zh-CN')} 阅读`

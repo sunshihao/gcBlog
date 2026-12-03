@@ -44,8 +44,8 @@ BLOG_API_URL=http://127.0.0.1:3000 SITE_URL=https://example.com npm run build -w
 
 | 路由 | 说明 |
 |---|---|
-| `/` | 首页：Banner + 通知条 + 首篇封面卡 + 左图小卡 + 标签云 + 分页 |
-| `/posts/[slug]` | 文章页：面包屑、元信息、封面、正文、版权、上下篇、相关、评论、TOC |
+| `/` | 首页：Banner + 通知条 + 首篇按 `top_cover_mode`（封面/左图/纯文字）+ 其余小卡 + 标签云 + 分页 |
+| `/posts/[slug]` | 文章页：面包屑、元信息、封面、正文、版权（可配文案）、上下篇、相关、评论、TOC |
 | `/archives` | 归档时间轴：按年分组（`page.archives_group=month` 时按月），年份计数 + 月份小节 |
 | `/tags` | 标签索引（网格卡片 + 计数） |
 | `/tags/[slug]` | 标签归档（复用首页小卡版式） |
@@ -53,17 +53,19 @@ BLOG_API_URL=http://127.0.0.1:3000 SITE_URL=https://example.com npm run build -w
 | `/categories/[slug]` | 分类归档（一篇文章一个分类，版式同标签页） |
 | `/page/[n]` | 分页归档（n ≥ 2，时间轴版式同 `/archives`） |
 | `/about` | 关于 |
-| `/search` | 站内搜索（构建期 `/search-index.json`，前端纯 JS 过滤） |
+| `/friends` | 友链页位：`friends_intro` + `friends_apply_url` 按钮（暂无友链数据源） |
+| `/message-board` | 留言板（`message_board_enabled` 时导航可见；表单提示「评论接口未接入」） |
+| `/search` | 站内搜索（构建期 `/search-index.json`，前端纯 JS 过滤；入口受 `search_enabled` 控制） |
 | `404` | 未找到 |
 | `/rss.xml` | RSS 2.0 |
-| `/sitemap-index.xml`、`/sitemap-0.xml` | 站点地图（含 `/archives`） |
+| `/sitemap-index.xml`、`/sitemap-0.xml` | 站点地图（含 `/archives`、`/friends`、启用的 `/message-board`） |
 | `/robots.txt` | 爬虫协议 |
 
 ## API 如何被消费
 
 **构建期**（`getStaticPaths` + 页面 frontmatter，见 `src/lib/api.ts`）：
 
-- `GET /api/posts?status=published&page=N&limit=10` —— 首页、分页、全量摘要（用于精选/相关/上下篇）
+- `GET /api/posts?status=published&page=N&limit=<list_page_size>` —— 首页、分页、全量摘要（用于精选/相关/上下篇；默认 10，可由主题配置为 6–24）
 - `GET /api/posts/:slug` —— 每篇文章的完整 markdown，构建时用 `marked` + `highlight.js` 渲染成 HTML
 - `GET /api/tags` —— 标签云、标签归档与标签名称（兼容旧的裸数组与 SPEC §7.2 的分页 `{items,…}` 形状）
 - `GET /api/categories` —— 分类索引、分类归档、导航「分类」与侧栏分类部件（见下方回退说明）
@@ -148,7 +150,7 @@ apps/blog/
 
 ## 实现要点
 
-- **零客户端框架**：页面在构建期全部渲染；交互脚本由 Astro 打包，文章页 JS 远低于 30KB gzip（实测约 3KB）。
+- **零客户端框架**：页面在构建期全部渲染；交互脚本由 Astro 打包，文章页 JS 远低于 30KB gzip（v1.4 增强脚本实测约 5.6KB）。
 - **主题**：深藏青是默认身份；`localStorage` 记忆手动切换出的亮色变体，`<head>` 内联脚本在首屏前应用，避免闪烁。
 - **TOC**：正文 h2/h3 自动注入稳定 id（重复标题自动去重），标题 ≥ 3 个时显示侧栏目录。
 - **SEO**：canonical、OG/Twitter、文章 JSON-LD、RSS、sitemap、robots 齐全；搜索页 `noindex`。
@@ -158,9 +160,10 @@ apps/blog/
 ## 主题配置（Theme API）
 
 构建期读取 `GET /api/theme`（`BLOG_API_URL`，默认 `http://127.0.0.1:3000`），对应
-`docs/SPEC.md` §6 的 7 组约 46 个键。请求 5 秒超时；端点不可达、返回非 2xx 或字段类型/枚举
-不合法时，`src/lib/theme.ts` **逐项回落内置默认值**并打印一条
-`[blog] Theme API unavailable …` 警告——主题接口永远不会中断构建。
+`docs/SPEC.md` §6 的 **8 组 92 个键**（v1.4 起新增 41 键，见 §6.5）。请求 5 秒超时；端点不可达、
+返回非 2xx 或字段类型/枚举不合法时，`src/lib/theme.ts` **逐项回落内置默认值**并打印一条
+`[blog] Theme API unavailable …` 警告——主题接口永远不会中断构建。旧管理端缺少 v1.4 键时同样
+逐项回落（例如 `accent_night` 缺省沿用 `accent_color`），因此升级顺序不受限。
 
 落地位置：
 
@@ -178,7 +181,21 @@ apps/blog/
 | `footer_text` / `icp` / `social_*` | 页脚版权、备案与社交图标 |
 | `pop_*` | 弹窗通知：once / session / always + 延迟秒，纯原生 JS |
 | `document_hidden_title` / `document_visible_title` | 离屏时修改标签页标题 |
-| `custom.*` | 自定义 CSS/JS 注入（见下方安全提示） |
+| `basic.favicon` / `time_format` / `referrer_policy` | 自定义 `<link rel=icon>`、全站日期格式（列表/详情/归档/侧栏）、`<meta name=referrer>` |
+| `basic.police_icp` / `site_birthday` / `footer_layout` | 页脚公安备案、「已运行 N 天」、simple / two-col 版式 |
+| `basic.copy_notice` | 复制正文时向剪贴板追加的说明（`copy` 事件） |
+| `style.accent_night` / `font_family` | 暗色强调色（默认覆盖 `accent_color`）、system / serif / rounded / mono 字体栈 |
+| `style.bg_image` / `bg_blur` | 非首页站点背景图与模糊（首页仍用 `hero_image`） |
+| `style.banner_hide_mask` / `banner_description` | 首页 Banner 遮罩开关与副文案（优先于 `site_subtitle`） |
+| `style.toc_style` / `sidebar_width` / `show_progress` | 目录 aside / drawer / both、桌面侧栏宽度（220–380px）、文章页顶部进度条 |
+| `post.top_cover_mode` / `show_breadcrumb` | 首篇封面 full / small / none、详情面包屑开关 |
+| `post.show_copyright` / `copyright_text` | 版权块开关；文案支持 `{{author}}` / `{{url}}` 占位符 |
+| `post.image_max_height` / `code_fold` / `show_share` | 正文图片最大高度（CSS 变量）、>20 行代码折叠、复制链接 / 微博分享 |
+| `post.list_page_size` | 首页与 `/page/n` 的分页大小（6–24，构建期传给列表 API） |
+| `sidebar.widget_categories_limit` / `widget_tags_limit` / `widget_recent_limit` | 侧栏三个部件的条数上限 |
+| `page.search_enabled` / `message_board_*` / `friends_apply_url` / `tag_colors` | 搜索入口、`/message-board` 页与说明、友链申请按钮、按 slug 哈希的稳定标签配色 |
+| `enhance.*` | 回到顶部、代码复制、图片灯箱、外链新窗口、阅读百分比、锚点平滑滚动（均遵守 `prefers-reduced-motion`） |
+| `custom.*` | 自定义 CSS/JS 注入，v1.4 增加 head 内的外链/内联 JS 与 `head_extra_html`（见下方安全提示） |
 
 标题优先级：`/api/theme` 的 `site_title`/`site_description` 覆盖构建环境变量；接口不可用时回落到
 `SITE_TITLE`/`SITE_DESCRIPTION`（再回落到内置默认值）。
@@ -190,6 +207,8 @@ apps/blog/
 
 - `external_css` / `inline_css` —— 可覆盖任意样式（包括绕过对比度与无障碍样式）。
 - `external_js` / `inline_js` —— 在 `</body>` 前执行任意脚本，可读取访客 localStorage、发起请求。
+- `external_js_head` / `inline_js_head` —— 在 `<head>` 内执行任意脚本（v1.4）。
+- `head_extra_html` —— 以原始 HTML 追加到 `</head>` 前，可包含任意标记（v1.4）。
 - `pop_content` —— 以 HTML（`set:html`）注入弹窗内容，可包含任意标记。
 
 ## 视觉设计（Dream2.0 Plus 版面）

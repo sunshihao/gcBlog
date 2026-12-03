@@ -15,6 +15,7 @@ import {
 import { estimateReadingMinutes, renderMarkdown, stripMarkdown } from '../../lib/markdown';
 import { formatDate } from '../../lib/format';
 import { mediaUrl, siteUrl } from '../../lib/site';
+import { tagColorIndex } from '../../lib/tag-colors';
 import { getTheme } from '../../lib/theme';
 import type { Post, PostSummary } from '../../lib/types';
 
@@ -56,7 +57,10 @@ const readingMinutes =
     : estimateReadingMinutes(post.content_md ?? '');
 const cover = mediaUrl(post.cover_url || theme.post.default_cover);
 const showToc = theme.post.show_toc && headings.length >= 3;
-const hasAside = showToc || theme.sidebar.sidebar_widgets.length > 0;
+const tocStyle = theme.style.toc_style;
+const showTocAside = showToc && (tocStyle === 'aside' || tocStyle === 'both');
+const showTocDrawer = showToc && (tocStyle === 'drawer' || tocStyle === 'both');
+const hasAside = showTocAside || theme.sidebar.sidebar_widgets.length > 0;
 const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
 const canonicalPath = `/posts/${post.slug}`;
 const permalink = siteUrl(canonicalPath);
@@ -80,14 +84,19 @@ const latinCount = (
 const wordCount = cjkCount + latinCount;
 const views = post.views ?? 0;
 
-// Copyright block copy (docs/style-restore-dream2.md §2: author / link /
-// license, text configurable at the site level). Edit these constants to
-// change the notice without touching the layout.
-const COPYRIGHT_NOTE = '版权归作者所有，转载请注明出处。';
+// Copyright copy is theme-configurable (`post.copyright_text`, docs/SPEC.md
+// §6.5) with {{author}} / {{url}} placeholders; the license stays fixed.
 const COPYRIGHT_LICENSE = {
   name: 'CC BY-NC-SA 4.0',
   href: 'https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans',
 };
+const copyrightText = theme.post.copyright_text
+  .replaceAll('{{author}}', authorName)
+  .replaceAll('{{url}}', permalink);
+const timeFormat = theme.basic.time_format;
+const weiboShareUrl =
+  `https://service.weibo.com/share/share.php?url=${encodeURIComponent(permalink)}` +
+  `&title=${encodeURIComponent(post.title)}`;
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -120,21 +129,23 @@ const jsonLd = {
   <div class="container post-page">
     <div class:list={['post-layout', { 'has-aside': hasAside }]}>
       <div class="post-layout__main">
-        {showToc && <Toc headings={headings} variant="drawer" />}
+        {showTocDrawer && <Toc headings={headings} variant="drawer" />}
 
         <article class="card article-card">
           <header class="article-header">
-            <nav class="breadcrumb" aria-label="面包屑">
-              <a href="/">首页</a>
-              {category && (
-                <>
-                  <span class="breadcrumb__sep" aria-hidden="true">/</span>
-                  <a href={category.href}>{category.name}</a>
-                </>
-              )}
-              <span class="breadcrumb__sep" aria-hidden="true">/</span>
-              <span class="breadcrumb__current" aria-current="page">{post.title}</span>
-            </nav>
+            {theme.post.show_breadcrumb && (
+              <nav class="breadcrumb" aria-label="面包屑">
+                <a href="/">首页</a>
+                {category && (
+                  <>
+                    <span class="breadcrumb__sep" aria-hidden="true">/</span>
+                    <a href={category.href}>{category.name}</a>
+                  </>
+                )}
+                <span class="breadcrumb__sep" aria-hidden="true">/</span>
+                <span class="breadcrumb__current" aria-current="page">{post.title}</span>
+              </nav>
+            )}
 
             <h1 class="article-title">{post.title}</h1>
 
@@ -164,7 +175,7 @@ const jsonLd = {
                     <rect x="3.5" y="5" width="17" height="15.5" rx="2"></rect>
                     <path d="M3.5 9.5h17M8 3v4M16 3v4"></path>
                   </svg>
-                  <time datetime={post.published_at}>{formatDate(post.published_at)}</time>
+                  <time datetime={post.published_at}>{formatDate(post.published_at, timeFormat)}</time>
                 </span>
               )}
               <span class="article-meta__item">
@@ -211,34 +222,63 @@ const jsonLd = {
           {theme.post.meta_tags && tagPills.length > 0 && (
             <div class="article-operation article-tags tag-row">
               {tagPills.map((tag) => (
-                <a class="tag-pill" href={`/tags/${tag}`}>{tagNames[tag] ?? tag}</a>
+                <a
+                  class="tag-pill"
+                  href={`/tags/${tag}`}
+                  data-tag-color={tagColorIndex(tag)}
+                >
+                  {tagNames[tag] ?? tag}
+                </a>
               ))}
             </div>
           )}
 
-          <aside class="copyright" aria-label="版权声明">
-            <p class="copyright-title">{post.title}</p>
-            <a class="copyright-link" href={permalink}>{permalink}</a>
-            <div class="copyright-meta">
-              <span class="copyright-meta__item">
-                <span class="copyright-meta__label">作者</span>
-                <span>{authorName}</span>
-              </span>
-              {post.published_at && (
-                <span class="copyright-meta__item">
-                  <span class="copyright-meta__label">发布</span>
-                  <time datetime={post.published_at}>{formatDate(post.published_at)}</time>
-                </span>
-              )}
-              <span class="copyright-meta__item">
-                <span class="copyright-meta__label">许可</span>
-                <a href={COPYRIGHT_LICENSE.href} rel="license noopener" target="_blank">
-                  {COPYRIGHT_LICENSE.name}
-                </a>
-              </span>
-              <span class="copyright-meta__note">{COPYRIGHT_NOTE}</span>
+          {theme.post.show_share && (
+            <div class="article-share">
+              <button
+                class="button button--ghost"
+                type="button"
+                data-share-copy
+                data-url={permalink}
+              >
+                复制链接
+              </button>
+              <a
+                class="button button--ghost"
+                href={weiboShareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                分享到微博
+              </a>
             </div>
-          </aside>
+          )}
+
+          {theme.post.show_copyright && (
+            <aside class="copyright" aria-label="版权声明">
+              <p class="copyright-title">{post.title}</p>
+              <a class="copyright-link" href={permalink}>{permalink}</a>
+              <div class="copyright-meta">
+                <span class="copyright-meta__item">
+                  <span class="copyright-meta__label">作者</span>
+                  <span>{authorName}</span>
+                </span>
+                {post.published_at && (
+                  <span class="copyright-meta__item">
+                    <span class="copyright-meta__label">发布</span>
+                    <time datetime={post.published_at}>{formatDate(post.published_at, timeFormat)}</time>
+                  </span>
+                )}
+                <span class="copyright-meta__item">
+                  <span class="copyright-meta__label">许可</span>
+                  <a href={COPYRIGHT_LICENSE.href} rel="license noopener" target="_blank">
+                    {COPYRIGHT_LICENSE.name}
+                  </a>
+                </span>
+                {copyrightText && <span class="copyright-meta__note">{copyrightText}</span>}
+              </div>
+            </aside>
+          )}
 
           <PostInteractions slug={post.slug} likes={post.likes ?? 0} views={views} />
         </article>
@@ -290,7 +330,7 @@ const jsonLd = {
       </div>
 
       <div class:list={['post-aside', { 'post-aside--sticky': theme.sidebar.sidebar_sticky }]}>
-        {showToc && <Toc headings={headings} variant="aside" />}
+        {showTocAside && <Toc headings={headings} variant="aside" />}
         <Sidebar posts={allSummaries} tags={tags} />
       </div>
     </div>

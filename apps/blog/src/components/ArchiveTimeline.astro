@@ -8,6 +8,7 @@ import type { PostSummary } from '../lib/types';
 import { postCategory } from '../lib/api';
 import { formatDate, isoDay } from '../lib/format';
 import { mediaUrl } from '../lib/site';
+import { getTheme } from '../lib/theme';
 
 interface Props {
   posts: PostSummary[];
@@ -17,6 +18,7 @@ interface Props {
 }
 
 const { posts, tagNames = {}, group = 'year', defaultCover = null } = Astro.props;
+const theme = await getTheme();
 
 const sorted = [...posts].sort(
   (a, b) => Date.parse(b.published_at ?? '') - Date.parse(a.published_at ?? ''),
@@ -115,7 +117,7 @@ const coverFor = (post: PostSummary) => mediaUrl(post.cover_url || defaultCover)
                   )}
                   <div class="media-content">
                     <time datetime={post.published_at ?? undefined}>
-                      {formatDate(post.published_at)}
+                      {formatDate(post.published_at, theme.basic.time_format)}
                     </time>
                     <a class="title has-link-grey" href={`/posts/${post.slug}`}>
                       {post.title}

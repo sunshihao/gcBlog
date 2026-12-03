@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
-import { PAGE_SIZE, fetchAllSummaries, fetchCategories, fetchTags } from '../lib/api';
+import { fetchAllSummaries, fetchCategories, fetchTags } from '../lib/api';
 import { isoDay } from '../lib/format';
 import { siteUrl } from '../lib/site';
+import { getTheme } from '../lib/theme';
 
 function escapeXml(value: string): string {
   return value
@@ -13,10 +14,11 @@ function escapeXml(value: string): string {
 }
 
 export const GET: APIRoute = async () => {
-  const [posts, tags, categories] = await Promise.all([
+  const [posts, tags, categories, theme] = await Promise.all([
     fetchAllSummaries(),
     fetchTags(),
     fetchCategories(),
+    getTheme(),
   ]);
 
   const entries: Array<{ loc: string; lastmod?: string }> = [
@@ -24,7 +26,11 @@ export const GET: APIRoute = async () => {
     { loc: siteUrl('/archives') },
     { loc: siteUrl('/about') },
     { loc: siteUrl('/tags') },
+    { loc: siteUrl('/friends') },
     ...(categories.length > 0 ? [{ loc: siteUrl('/categories') }] : []),
+    ...(theme.page.message_board_enabled
+      ? [{ loc: siteUrl('/message-board') }]
+      : []),
   ];
 
   for (const post of posts) {
@@ -42,7 +48,7 @@ export const GET: APIRoute = async () => {
     if (category.slug) entries.push({ loc: siteUrl(`/categories/${category.slug}`) });
   }
 
-  const totalPages = Math.ceil(posts.length / PAGE_SIZE);
+  const totalPages = Math.ceil(posts.length / theme.post.list_page_size);
   for (let page = 2; page <= totalPages; page += 1) {
     entries.push({ loc: siteUrl(`/page/${page}`) });
   }

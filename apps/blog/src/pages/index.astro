@@ -4,21 +4,21 @@ import PostItem from '../components/PostItem.astro';
 import Pagination from '../components/Pagination.astro';
 import Sidebar from '../components/Sidebar.astro';
 import {
-  PAGE_SIZE,
   fetchAllSummaries,
   fetchPost,
   fetchPostPage,
   fetchTags,
 } from '../lib/api';
 import { mediaUrl, siteUrl } from '../lib/site';
+import { tagColorIndex } from '../lib/tag-colors';
 import { getTheme } from '../lib/theme';
-import type { PostSummary } from '../lib/types';
 
-const [firstPage, allPosts, tags, theme] = await Promise.all([
-  fetchPostPage(1, PAGE_SIZE),
+const theme = await getTheme();
+const pageSize = theme.post.list_page_size;
+const [firstPage, allPosts, tags] = await Promise.all([
+  fetchPostPage(1, pageSize),
   fetchAllSummaries(),
   fetchTags(),
-  getTheme(),
 ]);
 
 const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
@@ -47,7 +47,11 @@ const heroCover =
   mediaUrl(heroPost?.cover_url) ??
   mediaUrl(theme.post.default_cover);
 const heroTitle = theme.basic.site_title;
-const heroSubtitle = theme.basic.site_subtitle || theme.basic.site_description;
+// `banner_description` wins over the site subtitle (docs/SPEC.md §6.5).
+const heroSubtitle =
+  theme.style.banner_description ||
+  theme.basic.site_subtitle ||
+  theme.basic.site_description;
 
 const socialLinks = [
   ...(theme.basic.social_github
@@ -185,7 +189,9 @@ const jsonLd = {
         </svg>
       )}
     </div>
-    <div class="home-hero__scrim banner__scrim" aria-hidden="true"></div>
+    {!theme.style.banner_hide_mask && (
+      <div class="home-hero__scrim banner__scrim" aria-hidden="true"></div>
+    )}
 
     <div class="home-hero__content banner-info">
       <h1 class="home-hero__title banner-info-title" id="hero-title">{heroTitle}</h1>
@@ -299,7 +305,12 @@ const jsonLd = {
                   <PostItem
                     post={coverPost}
                     tagNames={tagNames}
-                    variant="cover"
+                    variant={theme.post.top_cover_mode === 'full' ? 'cover' : 'small'}
+                    coverMode={
+                      theme.post.top_cover_mode === 'none'
+                        ? 'none'
+                        : theme.post.list_cover_mode
+                    }
                     defaultCover={theme.post.default_cover}
                     views={views[coverPost.slug]}
                     headingLevel={3}
@@ -328,7 +339,11 @@ const jsonLd = {
           <section class="tag-cloud" aria-labelledby="tags-heading">
             <h2 class="tag-cloud__label" id="tags-heading">Tags</h2>
             {tags.map((tag) => (
-              <a class="tag-pill" href={`/tags/${tag.slug}`}>
+              <a
+                class="tag-pill"
+                href={`/tags/${tag.slug}`}
+                data-tag-color={tagColorIndex(tag.slug)}
+              >
                 {tag.name}
                 <span class="tag-pill__count">{tag.count}</span>
               </a>

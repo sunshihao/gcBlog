@@ -1,0 +1,45 @@
+---
+/**
+ * Friends page slot (docs/style-restore-dream2.md §2): the Halo link plugin
+ * has no data source here, so this renders the configured intro plus the
+ * "申请友链" button and an honest empty state.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getTheme } from '../lib/theme';
+
+const theme = await getTheme();
+const applyUrl = theme.page.friends_apply_url.trim();
+---
+
+<BaseLayout
+  title="友链"
+  description={theme.page.friends_intro || '友情链接'}
+  canonicalPath="/friends"
+>
+  <div class="container container--reading">
+    <div class="card article-card">
+      <header class="article-header">
+        <p class="article-eyebrow">Friends</p>
+        <h1 class="article-title">友链</h1>
+        {theme.page.friends_intro && <p class="article-lede">{theme.page.friends_intro}</p>}
+      </header>
+
+      <div class="prose">
+        <p class="empty-state">暂无友链数据。友链插件的数据源尚未接入，这里先保留页面与文案配置。</p>
+      </div>
+
+      {applyUrl && (
+        <p class="friends-apply">
+          <a
+            class="button"
+            href={applyUrl}
+            target={applyUrl.startsWith('http') ? '_blank' : undefined}
+            rel={applyUrl.startsWith('http') ? 'noopener noreferrer' : undefined}
+          >
+            申请友链
+          </a>
+        </p>
+      )}
+    </div>
+  </div>
+</BaseLayout>

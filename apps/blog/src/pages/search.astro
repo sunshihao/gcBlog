@@ -2,8 +2,9 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { fetchAllSummaries } from '../lib/api';
 import { formatDate } from '../lib/format';
+import { getTheme } from '../lib/theme';
 
-const posts = await fetchAllSummaries();
+const [posts, theme] = await Promise.all([fetchAllSummaries(), getTheme()]);
 ---
 
 <BaseLayout
@@ -52,7 +53,7 @@ const posts = await fetchAllSummaries();
                 <article class="post-item post-item--card">
                   <div class="post-item__body">
                     <p class="post-meta">
-                      <time datetime={post.published_at ?? undefined}>{formatDate(post.published_at)}</time>
+                      <time datetime={post.published_at ?? undefined}>{formatDate(post.published_at, theme.basic.time_format)}</time>
                     </p>
                     <h2 class="post-item__title">
                       <a href={`/posts/${post.slug}`}>{post.title}</a>
