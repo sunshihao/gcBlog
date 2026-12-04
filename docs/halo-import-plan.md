@@ -54,3 +54,22 @@ Halo 2 的 `Post.spec` **不含正文**，只有 `headSnapshot` / `releaseSnapsh
 - HTML 里的内联样式（`style="..."`、`<span color=...>`）在转 Markdown 时会丢，结构（标题/列表/表格/代码/图片/链接）必须保留；导入后抽 5 篇人工对比。
 - 附件名含中文/特殊字符（解压时已见 warning），导入前要 `sanitizeFileName` 并保留原文件名到 `original_name`。
 - Halo 的 `moments`（1 条）和 `comments`（1）暂不导入（我们没有对应模型），记录在报告里。
+
+## 5. 实测更正（2026-12-04，导入脚本落地时）
+
+- **补丁方向**：`rawPatch` 里 `source` 是旧行（定位），`target` 是新行（替换），
+  应按 `lines[source.position : +len(source.lines)] = target.lines` 应用；
+  同一补丁内多个操作要用运行中的 delta 校正 `source.position`。原方案的
+  `lines[target.position…] = source.lines` 把方向写反了。
+- **重建基线**：正文 = `Post.spec.baseSnapshot` 的 `rawPatch`（根快照直接是整段 HTML）
+  + `releaseSnapshot` 的单次补丁。`parentSnapshotName` 链不是内容累计链——同链多个
+  快照的补丁都基于 `baseSnapshot`，逐级累加会失败。
+- **实测结果**：46 篇未删文章全部重建成功，0 个补丁定位失败；正文 <50 字仅 5 篇
+  （2 篇 0 字、2 篇占位空段落、1 篇链接型短文）。原方案「23 篇 <50 字」是补丁方向
+  写反导致的误判。
+- **附件**：`extensions.data` 有 57 条记录。sandbox 的 `workdir/attachments` 只解出 55 个
+  文件（缺 `blue2.jpg` 与 `扫码_搜索联合传播样式-标准色版.png`，疑为解压编码问题）；
+  原始备份 zip 里 57 个齐全，导入时从 zip 重新解出附件目录，最终 57/57 入库。
+  `--attachments` 可指向任意包含 `upload/` 子目录的完整附件根目录。
+- 分类 17 / 标签 19 / 正文链接改写 29 处；singlepages 2（无 pages 表，跳过）、
+  moments 1、comments 1 均记录在报告里。详见 `docs/import-halo-report.md`。

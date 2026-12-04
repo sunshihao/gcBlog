@@ -243,6 +243,33 @@ npm run import-media -w apps/admin -- --dir /absolute/path/to/photos --dry-run
 - 末尾打印一行 JSON：
   `{"imported":33,"skipped_dup":1,"skipped_size":1,"groups":{"food":9,"travel":19,"uncategorized":5}}`。
 
+### Halo 2 备份导入
+
+```bash
+# 先统计（不写数据库、不复制文件、不写报告）
+npm run import-halo -w apps/admin -- \
+  --data /absolute/path/halo-backup/extensions.data --dry-run
+
+# 实跑；--attachments 缺省为 <data 所在目录>/workdir/attachments
+npm run import-halo -w apps/admin -- \
+  --data /absolute/path/halo-backup/extensions.data
+```
+
+规则（实现见 `apps/admin/scripts/import-halo.ts`，调研见 `docs/halo-import-plan.md`）：
+
+- 数据源是 Halo 注册表快照 `extensions.data`（JSON 数组，`data` 为 base64 资源 JSON）；
+  `--attachments` 需指向包含 `upload/` 子目录的附件根目录（默认 `<data 目录>/workdir/attachments`）；
+  若解压不完整，可从原始备份 zip 重新解出；
+- 正文 = `baseSnapshot` 内容 + `releaseSnapshot` 的 rawPatch。补丁方向以实测为准：
+  `source` 是旧行（定位），`target` 是新行（替换）；容错非 JSON 补丁并计数；
+- HTML → Markdown 使用 turndown + turndown-plugin-gfm，保留标题层级、表格、代码语言、
+  图片与链接；视频/iframe 原样保留为 HTML；
+- 附件复制到 `uploads/`，落 `media` 表且 `group_slug=halo`，正文/封面里的
+  `/upload/x` 自动改写为 `/uploads/y`；
+- 幂等：文章按 slug upsert，分类/标签按 slug 合并，媒体按 `original_name + sha256` 复用；
+- 每次实跑重写 `docs/import-halo-report.md`（逐篇字数/状态/分类/标签 + 缺失附件 +
+  转换抽检）；末尾打印一行 JSON 摘要。
+
 ### 页面 `/media`
 
 左侧分组栏（全部 / 各组 / 未分组 + 数量，新建/改名/删除）；右侧网格显示缩略图、文件名、
