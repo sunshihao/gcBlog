@@ -78,6 +78,14 @@ function scanStructure(markdown: string): Structure {
       if (match[1] === '!') images.push(entry)
       else links.push(entry)
     }
+
+    // 带尺寸图片以 `<img width height>` 内联 HTML 存储（见 editor/image-size.ts）。
+    for (const match of line.matchAll(/<img\b[^>]*>/gi)) {
+      const tag = match[0]
+      const attr = (name: string): string =>
+        new RegExp(`\\b${name}\\s*=\\s*"([^"]*)"`, 'i').exec(tag)?.[1] ?? ''
+      images.push(`${attr('alt')}=>${attr('src')}@${attr('width')}x${attr('height')}`)
+    }
   }
 
   return {

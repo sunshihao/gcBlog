@@ -195,6 +195,11 @@ export function EditorPage({ id }: { id: string | null }) {
       donate_enabled: draft.donate_enabled,
     }
 
+    // 正文只允许 Markdown；裸 div/script 不阻断保存，但提示作者收拾干净。
+    const bareHtml = /<(?:div|script)\b/i.test(contentMd)
+    const bareWarning = '（警告：正文含裸 <div>/<script> HTML，已按 Markdown 原样保存）'
+    if (bareHtml) console.warn('[editor] content_md 含裸 <div>/<script>，已按原样保存')
+
     try {
       if (id) {
         const updated = await api<Post>(`/api/posts/${id}`, {
@@ -203,12 +208,12 @@ export function EditorPage({ id }: { id: string | null }) {
         })
         setMeta(updated)
         setDraft(draftFromPost(updated))
-        setNotice('已保存')
+        setNotice(bareHtml ? `已保存${bareWarning}` : '已保存')
       } else {
         const created = await api<Post>('/api/posts', { method: 'POST', json: payload })
         setMeta(created)
         setDraft(draftFromPost(created))
-        setNotice('已创建')
+        setNotice(bareHtml ? `已创建${bareWarning}` : '已创建')
         navigate(`/posts/${created.id}/edit`)
       }
     } catch (err) {

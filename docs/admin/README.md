@@ -14,6 +14,9 @@
 - **Markdown / 富文本**：编辑页是所见即所得（原生 `contenteditable`，无编辑器框架），
   加载时用与博客端同一份 `MARKED_OPTIONS`（`marked`）把 `content_md` 渲染成 HTML；
   保存时用 Turndown + GFM 把 DOM 序列化回 Markdown。**存储契约不变：仍是 `content_md`。**
+  表格单元格保存时压平为单行（保证 GFM 成立）；带 `width/height` 的图片保存为内联
+  `<img>`（与 Halo 导入共用 `client/editor/image-size.ts`）。保存时若正文仍含裸
+  `<div>`/`<script>`，界面给 warning 但不阻断。
 - 零 ORM、零 UI 框架，纯 JSON API，Astro 侧只通过 HTTP 消费。
 
 ```
@@ -288,12 +291,18 @@ npm run import-halo -w apps/admin -- \
   若解压不完整，可从原始备份 zip 重新解出；
 - 正文 = `baseSnapshot` 内容 + `releaseSnapshot` 的 rawPatch。补丁方向以实测为准：
   `source` 是旧行（定位），`target` 是新行（替换）；容错非 JSON 补丁并计数；
-- HTML → Markdown 使用 turndown + turndown-plugin-gfm，保留标题层级、表格、代码语言、
-  图片与链接；视频/iframe 原样保留为 HTML；
-- 转换前先清洗 HTML：去掉 style / id / 空 class 与无语义 span（保留 `language-*`
-  代码语言类与 color/font-weight 语义），表格移除 style/colwidth 宽度、保留
-  table/colspan/rowspan 结构（尺寸交给博客端 CSS）；报告逐篇记录
-  「原 HTML / 清洗后 / content_md」字节数并汇总降幅；
+- HTML → Markdown 使用 turndown + turndown-plugin-gfm，保留标题层级、链接、列表；
+  视频/iframe 原样保留为 HTML；
+- 表格：去掉 colgroup（宽度交给博客 CSS）、压平 td/th 内的 p/div/br、首行无表头时
+  提升为 `<th>`，保证输出标准 GFM 表格（不再出现裸 `<table>`）；
+- 代码块：`language-*` / `highlight-source-*` 直接使用；`language-auto` 与无语言块
+  先按内容特征（JSON / shell 命令 / CSS / Vue / Python / Java…）再按相邻 label 的
+  文件名后缀推断；仍无法判断则保留空语言围栏并在报告里计数；
+- 图片：带 width/height（含 style）的图片输出内联 `<img src alt width height>`，
+  无尺寸的仍输出 `![alt](src)`；编辑器保存复用同一规则，尺寸不丢；
+- 裸 div（halo-table-wrapper / align=center / 无 class 包裹层）与无语义 span 解包，
+  正文里裸 div/span/script 为 0；报告逐篇记录「原 HTML / 清洗后 / content_md」
+  字节数并汇总降幅；
 - 附件复制到 `uploads/`，落 `media` 表且 `group_slug=halo`，正文/封面里的
   `/upload/x` 自动改写为 `/uploads/y`；
 - slug 规范化：`.` → `-`（Remix 路由会把点号当格式后缀，否则 `/api/posts/:slug` 404），
@@ -302,8 +311,9 @@ npm run import-halo -w apps/admin -- \
 - 正文纯文本 <50 字视为「原站即短文」，一律导入为 `draft`（不静默丢弃，报告逐篇标注）；
 - 幂等：文章按 slug upsert，分类/标签按 slug 合并，媒体按 `original_name + sha256` 复用；
 - 每次实跑重写 `docs/import-halo-report.md`（逐篇字数/状态/分类/标签 + 「空正文 /
-  slug 被改写 / 缺失附件」三张表 + 转换抽检）；末尾打印一行 JSON 摘要，`--dry-run`
-  会先打印 slug 改写数。
+  slug 被改写 / 缺失附件」三张表 + 转换抽检 + **逐篇结构对比**：table/pre/img
+  在 HTML 与 Markdown 中的计数，以及代码语言推断统计）；末尾打印一行 JSON 摘要，
+  `--dry-run` 会先打印 slug 改写数与结构计数。
 
 ### 页面 `/media`
 

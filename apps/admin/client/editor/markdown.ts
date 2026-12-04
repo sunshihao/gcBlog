@@ -12,6 +12,8 @@ import { marked } from 'marked'
 import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
 
+import { registerSizedImageRule } from './image-size.ts'
+
 export function markdownToHtml(markdown: string): string {
   if (!markdown.trim()) return ''
   return marked.parse(markdown, { ...MARKED_OPTIONS, async: false }) as string
@@ -29,6 +31,21 @@ function createTurndownService(): TurndownService {
   })
 
   service.use(gfm)
+
+  // 表格单元格内不能有换行/空行，否则 GFM 表格会被拆散：浏览器在
+  // contenteditable 里常把单元格内容包进 <p>/<div>，序列化时压平成单行。
+  service.addRule('flatTableCell', {
+    filter: ['th', 'td'],
+    replacement(content, node) {
+      const index = Array.prototype.indexOf.call(node.parentNode?.childNodes ?? [], node)
+      const prefix = index === 0 ? '| ' : ' '
+      const flat = content.replace(/\s*\n+\s*/g, ' ').replace(/\s+/g, ' ').trim()
+      return `${prefix}${flat} |`
+    },
+  })
+
+  // Halo 导入的图片带 width/height，保存时保留为内联 <img>，避免尺寸丢失。
+  registerSizedImageRule(service)
 
   // 不同浏览器/剪贴板对删除线的标签不统一，统一收敛成 GFM 的 ~~。
   service.addRule('strikethrough', {
