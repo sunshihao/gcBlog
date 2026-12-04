@@ -304,9 +304,72 @@ function createTurndown(): TurndownService {
   return service
 }
 
-/** 去掉 Halo 编辑器留下的空 style 属性，避免转换噪声。 */
+/** Halo 编辑器把 Tailwind/主题样式内联进 HTML；转换前清洗，避免整段样式进 markdown。 */
+const TAG_RE = /<([a-zA-Z][a-zA-Z0-9-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g
+const SPAN_RE = /<span\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/span>/gi
+/** 仅代码块的语言类（turndown 靠它输出 ```lang）与高亮器类保留。 */
+const KEEP_CLASS_RE = /^(?:language-[\w+.-]+|highlight-(?:text|source)-[\w+.-]+)$/
+
+/** span 是否带语义：非空 color/font-weight 属性，或 style 里真的声明了 color/font-weight。 */
+function spanHasSemantics(attrText: string): boolean {
+  const attrRe = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g
+  let match: RegExpExecArray | null
+  while ((match = attrRe.exec(attrText))) {
+    const name = match[1].toLowerCase()
+    const value = match[2] ?? match[3] ?? match[4] ?? ''
+    if ((name === 'color' || name === 'font-weight') && value.trim() !== '') return true
+    if (name === 'style' && /(?:^|;)\s*(?:color|font-weight)\s*:\s*[^;]+/i.test(value)) return true
+  }
+  return false
+}
+
+/** 无语义 span（无 color/font-weight）直接解包；数据里没有嵌套 span。 */
+function unwrapNoiseSpans(html: string): string {
+  let current = html
+  let previous = ''
+  while (current !== previous) {
+    previous = current
+    current = current.replace(SPAN_RE, (whole, attrs: string, inner: string) =>
+      spanHasSemantics(attrs) ? whole : inner,
+    )
+  }
+  return current
+}
+
+function rewriteAttributes(tagName: string, attrText: string): string {
+  const tag = tagName.toLowerCase()
+  const kept: string[] = []
+  const attrRe = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g
+  let match: RegExpExecArray | null
+  while ((match = attrRe.exec(attrText))) {
+    const name = match[1]
+    const value = match[2] ?? match[3] ?? match[4]
+    const lower = name.toLowerCase()
+    if (lower === 'style' || lower === 'id' || lower === 'colwidth') continue
+    if (lower === 'class') {
+      if (value && (tag === 'code' || tag === 'pre')) {
+        const parts = value.split(/\s+/).filter((part) => KEEP_CLASS_RE.test(part))
+        if (parts.length > 0) kept.push(`class="${parts.join(' ')}"`)
+      }
+      continue
+    }
+    if (value !== undefined && value === '' && (lower === 'fontsize' || lower === 'color')) continue
+    if (value === undefined) kept.push(name)
+    else kept.push(`${name}="${value.replace(/"/g, '&quot;')}"`)
+  }
+  return kept.length > 0 ? `<${tagName} ${kept.join(' ')}>` : `<${tagName}>`
+}
+
+/**
+ * 转换前清洗：
+ * - 去掉 style / id / 空 class 等噪声（class 只保留代码语言）；
+ * - 无 color/font-weight 语义的 span 解包；
+ * - 表格宽度（colwidth/style）交给博客 CSS 控制，保留 table/colspan/rowspan 结构。
+ */
 function preprocessHtml(html: string): string {
-  return html.replace(/\sstyle=(""|'')/g, '')
+  return unwrapNoiseSpans(html).replace(TAG_RE, (whole, tagName: string, attrText: string) =>
+    rewriteAttributes(tagName, attrText),
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -457,6 +520,12 @@ interface PostReportRow {
   tags: string[]
   images: number
   rewrites: number
+  /** 快照重建后的原始 HTML 字节数 */
+  htmlBytes: number
+  /** 清洗后（进入 turndown 前）的字节数 */
+  cleanedBytes: number
+  /** 最终 content_md 字节数 */
+  mdBytes: number
 }
 
 interface ConversionTotals {
@@ -474,6 +543,8 @@ interface ImportSummary {
   posts_imported: number
   posts_skipped_empty: Array<{ slug: string; title: string; length: number }>
   slug_rewritten: Array<{ from: string; to: string }>
+  html_bytes_before: number
+  html_bytes_after: number
   categories: number
   tags: number
   media: number
@@ -715,6 +786,8 @@ function importPosts(
   const skippedEmpty: ImportSummary['posts_skipped_empty'] = []
   const unresolvedRefs = new Set<string>()
   let linkRewrites = 0
+  let htmlBytesBefore = 0
+  let htmlBytesAfter = 0
   const conversion: ConversionTotals = {
     h2Html: 0,
     h2Md: 0,
@@ -755,8 +828,11 @@ function importPosts(
   const run = db.transaction(() => {
     for (const post of alive) {
       const html = reconstructHtml(post, snapshots, patchStats)
-      const markdown = turndown.turndown(preprocessHtml(html))
+      const cleanedHtml = preprocessHtml(html)
+      const markdown = turndown.turndown(cleanedHtml)
       const rewritten = rewriteUploadUrls(markdown, urlMap)
+      htmlBytesBefore += html.length
+      htmlBytesAfter += cleanedHtml.length
       for (const ref of rewritten.unresolved) unresolvedRefs.add(ref)
       linkRewrites += rewritten.rewrites
 
@@ -848,6 +924,9 @@ function importPosts(
         tags: tagIds.map((id) => maps.tagNameById.get(id) ?? String(id)),
         images: countMatches(contentMd, /!\[[^\]]*\]\(/g) + countMatches(contentMd, /<img\b/gi),
         rewrites: rewritten.rewrites,
+        htmlBytes: html.length,
+        cleanedBytes: cleanedHtml.length,
+        mdBytes: contentMd.length,
       })
     }
   })
@@ -859,6 +938,8 @@ function importPosts(
     posts_imported: alive.length,
     posts_skipped_empty: skippedEmpty,
     slug_rewritten: slugRewrites(slugPlans),
+    html_bytes_before: htmlBytesBefore,
+    html_bytes_after: htmlBytesAfter,
     categories: bundle.categories.length,
     tags: bundle.tags.length,
     media: urlMap.size,
@@ -886,6 +967,8 @@ interface Analysis {
     posts: number
     short: Array<{ slug: string; title: string; length: number }>
     slugRewrites: Array<{ from: string; to: string }>
+    htmlBytesBefore: number
+    htmlBytesAfter: number
     rewrites: number
     unresolved: string[]
     conversion: ConversionTotals
@@ -905,6 +988,8 @@ function analyze(
   const short: Analysis['preview']['short'] = []
   const unresolved = new Set<string>()
   let rewrites = 0
+  let htmlBytesBefore = 0
+  let htmlBytesAfter = 0
   const conversion: ConversionTotals = {
     h2Html: 0,
     h2Md: 0,
@@ -918,7 +1003,10 @@ function analyze(
 
   for (const post of alive) {
     const html = reconstructHtml(post, snapshots, patchStats)
-    const markdown = turndown.turndown(preprocessHtml(html))
+    const cleanedHtml = preprocessHtml(html)
+    htmlBytesBefore += html.length
+    htmlBytesAfter += cleanedHtml.length
+    const markdown = turndown.turndown(cleanedHtml)
     const rewritten = rewriteUploadUrls(markdown, urlMap)
     rewrites += rewritten.rewrites
     for (const ref of rewritten.unresolved) unresolved.add(ref)
@@ -947,6 +1035,8 @@ function analyze(
       posts: alive.length,
       short,
       slugRewrites: slugRewrites(slugPlans),
+      htmlBytesBefore,
+      htmlBytesAfter,
       rewrites,
       unresolved: [...unresolved].sort(),
       conversion,
@@ -990,12 +1080,25 @@ function renderReport(
   lines.push(`- 数据源：\`${options.dataPath}\``)
   lines.push(`- 附件目录：\`${options.attachmentsDir}\``)
   lines.push('', '## 摘要', '', '```json', JSON.stringify(summary, null, 2), '```', '')
+  const mdBytes = rows.reduce((sum, row) => sum + row.mdBytes, 0)
+  const savedRatio =
+    summary.html_bytes_before > 0 ? 1 - summary.html_bytes_after / summary.html_bytes_before : 0
+  lines.push('## HTML 清洗', '')
+  lines.push(
+    `- 清洗前 HTML：${summary.html_bytes_before} bytes → 清洗后：${summary.html_bytes_after} bytes（降幅 ${(savedRatio * 100).toFixed(1)}%）；content_md 合计 ${mdBytes} bytes。`,
+  )
+  lines.push(
+    '- 去掉 style/id/空 class 与无语义 span（保留 color/font-weight 语义）；表格宽度改由博客端 CSS 控制（移除 style/colwidth，保留 table/colspan/rowspan）。',
+  )
+  lines.push('')
   lines.push('## 文章', '')
-  lines.push('| slug | 标题 | 状态 | 正文字数 | 阅读分钟 | 分类 | 标签 | 图片 | 链接改写 |')
-  lines.push('|---|---|---|---:|---:|---|---|---:|---:|')
+  lines.push(
+    '| slug | 标题 | 状态 | 正文字数 | 阅读分钟 | 分类 | 标签 | 图片 | 链接改写 | 原 HTML | 清洗后 | MD |',
+  )
+  lines.push('|---|---|---|---:|---:|---|---|---:|---:|---:|---:|---:|')
   for (const row of rows) {
     lines.push(
-      `| ${row.slug} | ${row.title.replace(/\|/g, '\\|')} | ${row.status} | ${row.chars} | ${row.readingMinutes} | ${row.category} | ${row.tags.join('、') || '—'} | ${row.images} | ${row.rewrites} |`,
+      `| ${row.slug} | ${row.title.replace(/\|/g, '\\|')} | ${row.status} | ${row.chars} | ${row.readingMinutes} | ${row.category} | ${row.tags.join('、') || '—'} | ${row.images} | ${row.rewrites} | ${row.htmlBytes} | ${row.cleanedBytes} | ${row.mdBytes} |`,
     )
   }
   lines.push('')
@@ -1145,6 +1248,8 @@ async function main(): Promise<void> {
       posts_imported: analysis.preview.posts,
       posts_skipped_empty: analysis.preview.short,
       slug_rewritten: analysis.preview.slugRewrites,
+      html_bytes_before: analysis.preview.htmlBytesBefore,
+      html_bytes_after: analysis.preview.htmlBytesAfter,
       categories: bundle.categories.length,
       tags: bundle.tags.length,
       media: plans.filter((plan) => plan.exists).length,
@@ -1169,6 +1274,12 @@ async function main(): Promise<void> {
           summary.slug_rewritten.map((item) => `${item.from} → ${item.to}`).join('；'),
       )
     }
+    if (summary.html_bytes_before > 0) {
+      const saved = 1 - summary.html_bytes_after / summary.html_bytes_before
+      console.log(
+        `[import-halo] HTML 清洗：${summary.html_bytes_before} → ${summary.html_bytes_after} bytes（${(saved * 100).toFixed(1)}%）`,
+      )
+    }
     if (missing.length > 0) console.log(`[import-halo] 缺失附件：${missing.join('、')}`)
     console.log(JSON.stringify(summary))
     return
@@ -1179,6 +1290,8 @@ async function main(): Promise<void> {
     posts_imported: 0,
     posts_skipped_empty: [],
     slug_rewritten: [],
+    html_bytes_before: 0,
+    html_bytes_after: 0,
     categories: 0,
     tags: 0,
     media: 0,
@@ -1199,6 +1312,8 @@ async function main(): Promise<void> {
   summary.posts_imported = imported.summary.posts_imported
   summary.posts_skipped_empty = imported.summary.posts_skipped_empty
   summary.slug_rewritten = imported.summary.slug_rewritten
+  summary.html_bytes_before = imported.summary.html_bytes_before
+  summary.html_bytes_after = imported.summary.html_bytes_after
   summary.categories = imported.summary.categories
   summary.tags = imported.summary.tags
   summary.media = media.imported
@@ -1208,9 +1323,12 @@ async function main(): Promise<void> {
   const report = renderReport(options, summary, imported.rows, imported.conversion, patchStats, plans)
   await fs.writeFile(REPORT_PATH, report, 'utf8')
 
+  const savedRatio =
+    summary.html_bytes_before > 0 ? 1 - summary.html_bytes_after / summary.html_bytes_before : 0
   console.log(
     `[import-halo] 完成：文章 ${summary.posts_imported}（短文转草稿 ${summary.posts_skipped_empty.length}）；` +
       `slug 改写 ${summary.slug_rewritten.length}；` +
+      `HTML 清洗 ${summary.html_bytes_before} → ${summary.html_bytes_after} bytes（${(savedRatio * 100).toFixed(1)}%）；` +
       `分类 ${summary.categories}；标签 ${summary.tags}；媒体 ${summary.media}（新建 ${media.created}，复用 ${media.reused}）；` +
       `链接改写 ${summary.link_rewrites}；缺失附件 ${missing.length}`,
   )

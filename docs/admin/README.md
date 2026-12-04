@@ -264,6 +264,10 @@ npm run import-halo -w apps/admin -- \
   `source` 是旧行（定位），`target` 是新行（替换）；容错非 JSON 补丁并计数；
 - HTML → Markdown 使用 turndown + turndown-plugin-gfm，保留标题层级、表格、代码语言、
   图片与链接；视频/iframe 原样保留为 HTML；
+- 转换前先清洗 HTML：去掉 style / id / 空 class 与无语义 span（保留 `language-*`
+  代码语言类与 color/font-weight 语义），表格移除 style/colwidth 宽度、保留
+  table/colspan/rowspan 结构（尺寸交给博客端 CSS）；报告逐篇记录
+  「原 HTML / 清洗后 / content_md」字节数并汇总降幅；
 - 附件复制到 `uploads/`，落 `media` 表且 `group_slug=halo`，正文/封面里的
   `/upload/x` 自动改写为 `/uploads/y`；
 - slug 规范化：`.` → `-`（Remix 路由会把点号当格式后缀，否则 `/api/posts/:slug` 404），
