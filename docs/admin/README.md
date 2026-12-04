@@ -266,9 +266,14 @@ npm run import-halo -w apps/admin -- \
   图片与链接；视频/iframe 原样保留为 HTML；
 - 附件复制到 `uploads/`，落 `media` 表且 `group_slug=halo`，正文/封面里的
   `/upload/x` 自动改写为 `/uploads/y`；
+- slug 规范化：`.` → `-`（Remix 路由会把点号当格式后缀，否则 `/api/posts/:slug` 404），
+  其余非法字符按 `slugify` 兜底，写入前校验 `[a-z0-9-]`（大小写不敏感，既有随机后缀的
+  大写保留以维持幂等）；同批撞车追加 `-2`、`-3`；
+- 正文纯文本 <50 字视为「原站即短文」，一律导入为 `draft`（不静默丢弃，报告逐篇标注）；
 - 幂等：文章按 slug upsert，分类/标签按 slug 合并，媒体按 `original_name + sha256` 复用；
-- 每次实跑重写 `docs/import-halo-report.md`（逐篇字数/状态/分类/标签 + 缺失附件 +
-  转换抽检）；末尾打印一行 JSON 摘要。
+- 每次实跑重写 `docs/import-halo-report.md`（逐篇字数/状态/分类/标签 + 「空正文 /
+  slug 被改写 / 缺失附件」三张表 + 转换抽检）；末尾打印一行 JSON 摘要，`--dry-run`
+  会先打印 slug 改写数。
 
 ### 页面 `/media`
 

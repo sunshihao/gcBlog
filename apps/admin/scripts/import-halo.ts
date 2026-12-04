@@ -44,6 +44,8 @@ const HALO_GROUP_SLUG = 'halo'
 const HALO_GROUP_NAME = 'Halo 导入'
 const SHORT_POST_CHARS = 50
 const REPORT_PATH = path.join(repoRoot, 'docs', 'import-halo-report.md')
+/** 写入 posts.slug 的字符集（大小写不敏感：既有随机后缀含大写，保留以保证重跑幂等）。 */
+const SLUG_RE = /^[a-z0-9-]+$/i
 
 // ---------------------------------------------------------------------------
 // extensions.data 结构
@@ -471,6 +473,7 @@ interface ConversionTotals {
 interface ImportSummary {
   posts_imported: number
   posts_skipped_empty: Array<{ slug: string; title: string; length: number }>
+  slug_rewritten: Array<{ from: string; to: string }>
   categories: number
   tags: number
   media: number
@@ -507,6 +510,58 @@ function countMarkdownLinks(markdown: string): number {
 function countMarkdownImages(markdown: string): number {
   const withoutCode = stripMarkdownCode(markdown)
   return countMatches(withoutCode, /!\[[^\]]*\]\(/g) + countMatches(withoutCode, /<img\b/gi)
+}
+
+// ---------------------------------------------------------------------------
+// slug 规范化
+// ---------------------------------------------------------------------------
+
+interface SlugPlan {
+  /** 写入 posts.slug 的最终值 */
+  slug: string
+  /** Halo 备份里的原始 slug */
+  original: string
+  rewritten: boolean
+}
+
+/**
+ * `.` → `-`：Remix 路由把点号当格式后缀，`/api/posts/:slug` 会 404。
+ * 其余非法字符走 slugify 兜底；大小写保留（既有 slug 的随机后缀含大写，
+ * 统一小写会让重跑时新旧 slug 并存、破坏幂等）。写入前再用 SLUG_RE 校验。
+ */
+function normalizeSlug(rawSlug: string, title: string, index: number): SlugPlan {
+  const original = (rawSlug ?? '').trim()
+  let slug = original.replace(/\./g, '-')
+  if (!SLUG_RE.test(slug)) {
+    slug = slugify(slug) || slugify(title) || `halo-${index + 1}`
+  }
+  return { slug, original: original || slug, rewritten: slug !== original }
+}
+
+/** 逐篇规划 slug；同一批内撞车时追加 -2、-3（按 bundle 顺序，重跑稳定）。 */
+function planSlugs(posts: HaloPost[]): Map<string, SlugPlan> {
+  const plans = new Map<string, SlugPlan>()
+  const used = new Set<string>()
+  posts.forEach((post, index) => {
+    const plan = normalizeSlug(post.spec.slug, post.spec.title, index)
+    let slug = plan.slug
+    let suffix = 2
+    while (used.has(slug)) slug = `${plan.slug}-${suffix++}`
+    used.add(slug)
+    plans.set(post.metadata.name, {
+      slug,
+      original: plan.original,
+      rewritten: slug !== plan.original,
+    })
+  })
+  return plans
+}
+
+function slugRewrites(plans: Map<string, SlugPlan>): Array<{ from: string; to: string }> {
+  return [...plans.values()]
+    .filter((plan) => plan.rewritten)
+    .map((plan) => ({ from: plan.original, to: plan.slug }))
+    .sort((a, b) => a.from.localeCompare(b.from))
 }
 
 // ---------------------------------------------------------------------------
@@ -655,6 +710,7 @@ function importPosts(
   const turndown = createTurndown()
   const uncategorized = uncategorizedCategoryId()
   const alive = bundle.posts.filter((post) => !post.spec.deleted)
+  const slugPlans = planSlugs(alive)
   const rows: PostReportRow[] = []
   const skippedEmpty: ImportSummary['posts_skipped_empty'] = []
   const unresolvedRefs = new Set<string>()
@@ -704,19 +760,22 @@ function importPosts(
       for (const ref of rewritten.unresolved) unresolvedRefs.add(ref)
       linkRewrites += rewritten.rewrites
 
+      const slugPlan = slugPlans.get(post.metadata.name)!
       const contentMd = rewritten.text
       const text = plainText(contentMd)
-      if (text.length < SHORT_POST_CHARS) {
+      const short = text.length < SHORT_POST_CHARS
+      if (short) {
         skippedEmpty.push({
-          slug: post.spec.slug,
+          slug: slugPlan.slug,
           title: post.spec.title,
           length: text.length,
         })
       }
 
       const published = post.spec.visible === 'PUBLIC'
-      const status: 'published' | 'draft' = published ? 'published' : 'draft'
-      const publishedAt = published ? normalizeTimestamp(post.spec.publishTime) : null
+      // 原站即短文（<50 字）不直接发布，落草稿待人工补全，避免空页上线。
+      const status: 'published' | 'draft' = published && !short ? 'published' : 'draft'
+      const publishedAt = status === 'published' ? normalizeTimestamp(post.spec.publishTime) : null
       const createdAt =
         normalizeTimestamp(post.metadata.creationTimestamp) ??
         normalizeTimestamp(post.status?.lastModifyTime) ??
@@ -750,7 +809,7 @@ function importPosts(
       }
 
       upsert.run({
-        slug: post.spec.slug,
+        slug: slugPlan.slug,
         title: post.spec.title,
         excerpt,
         content_md: contentMd,
@@ -764,7 +823,7 @@ function importPosts(
         reading_minutes: readingTime(contentMd),
         category_id: categoryId,
       })
-      const row = findBySlug.get(post.spec.slug) as { id: number }
+      const row = findBySlug.get(slugPlan.slug) as { id: number }
       clearTags.run(row.id)
       for (const tagId of tagIds) insertTagLink.run(row.id, tagId)
 
@@ -778,7 +837,7 @@ function importPosts(
       conversion.linkMd += countMarkdownLinks(contentMd)
 
       rows.push({
-        slug: post.spec.slug,
+        slug: slugPlan.slug,
         title: post.spec.title,
         status,
         chars: text.length,
@@ -799,6 +858,7 @@ function importPosts(
   const summary: ImportSummary = {
     posts_imported: alive.length,
     posts_skipped_empty: skippedEmpty,
+    slug_rewritten: slugRewrites(slugPlans),
     categories: bundle.categories.length,
     tags: bundle.tags.length,
     media: urlMap.size,
@@ -825,6 +885,7 @@ interface Analysis {
   preview: {
     posts: number
     short: Array<{ slug: string; title: string; length: number }>
+    slugRewrites: Array<{ from: string; to: string }>
     rewrites: number
     unresolved: string[]
     conversion: ConversionTotals
@@ -840,6 +901,7 @@ function analyze(
   const turndown = createTurndown()
   const alive = bundle.posts.filter((post) => !post.spec.deleted)
   const snapshots = new Map(bundle.snapshots.map((snapshot) => [snapshot.metadata.name, snapshot]))
+  const slugPlans = planSlugs(alive)
   const short: Analysis['preview']['short'] = []
   const unresolved = new Set<string>()
   let rewrites = 0
@@ -863,7 +925,8 @@ function analyze(
 
     const text = plainText(rewritten.text)
     if (text.length < SHORT_POST_CHARS) {
-      short.push({ slug: post.spec.slug, title: post.spec.title, length: text.length })
+      const slugPlan = slugPlans.get(post.metadata.name)!
+      short.push({ slug: slugPlan.slug, title: post.spec.title, length: text.length })
     }
 
     conversion.h2Html += countMatches(html, /<h2\b/gi)
@@ -883,6 +946,7 @@ function analyze(
     preview: {
       posts: alive.length,
       short,
+      slugRewrites: slugRewrites(slugPlans),
       rewrites,
       unresolved: [...unresolved].sort(),
       conversion,
@@ -935,11 +999,25 @@ function renderReport(
     )
   }
   lines.push('')
-  lines.push('## 空正文/短文（正文 <50 字，已按 slug 导入，不静默丢弃）', '')
-  if (summary.posts_skipped_empty.length === 0) lines.push('无。')
+  lines.push('## slug 规范化（`.` → `-`，其余非法字符按 slugify 兜底）', '')
+  lines.push('| 原 slug | 导入 slug |')
+  lines.push('|---|---|')
+  if (summary.slug_rewritten.length === 0) lines.push('| — | 无（全部合法） |')
+  else {
+    for (const item of summary.slug_rewritten) {
+      lines.push(`| ${item.from} | ${item.to} |`)
+    }
+  }
+  lines.push('')
+  lines.push('## 空正文/短文（正文 <50 字，导入为 draft，原站即短文）', '')
+  lines.push('| slug | 标题 | 正文字数 | 状态 | 备注 |')
+  lines.push('|---|---|---:|---|---|')
+  if (summary.posts_skipped_empty.length === 0) lines.push('| — | 无 | 0 | — | — |')
   else {
     for (const item of summary.posts_skipped_empty) {
-      lines.push(`- \`${item.slug}\`（${item.title}）：${item.length} 字`)
+      lines.push(
+        `| ${item.slug} | ${item.title.replace(/\|/g, '\\|')} | ${item.length} | draft | 原站即短文 |`,
+      )
     }
   }
   lines.push('')
@@ -948,8 +1026,12 @@ function renderReport(
     `- 备份中附件记录：${plans.length} 条；可用文件：${plans.length - missing.length} 个；缺失：${missing.length} 个。`,
   )
   if (missing.length > 0) {
+    lines.push('', '| 文件 | 备份路径 | 记录大小（bytes） |')
+    lines.push('|---|---|---:|')
     for (const plan of missing) {
-      lines.push(`- 缺失：\`${plan.relativePath}\`（${plan.displayName}，记录大小 ${plan.bytes || '未知'}）`)
+      lines.push(
+        `| ${plan.displayName.replace(/\|/g, '\\|')} | \`${plan.relativePath}\` | ${plan.bytes || '未知'} |`,
+      )
     }
   }
   if (summary.unresolved_upload_refs.length > 0) {
@@ -1062,6 +1144,7 @@ async function main(): Promise<void> {
     const summary: ImportSummary = {
       posts_imported: analysis.preview.posts,
       posts_skipped_empty: analysis.preview.short,
+      slug_rewritten: analysis.preview.slugRewrites,
       categories: bundle.categories.length,
       tags: bundle.tags.length,
       media: plans.filter((plan) => plan.exists).length,
@@ -1075,10 +1158,17 @@ async function main(): Promise<void> {
     }
     console.log('[import-halo] dry-run：未写数据库、未复制文件')
     console.log(
-      `[import-halo] 文章 ${summary.posts_imported}（短文 ${summary.posts_skipped_empty.length}）；` +
+      `[import-halo] 文章 ${summary.posts_imported}（短文转草稿 ${summary.posts_skipped_empty.length}）；` +
+        `slug 改写 ${summary.slug_rewritten.length}；` +
         `分类 ${summary.categories}；标签 ${summary.tags}；附件 ${summary.media}/${plans.length}；` +
         `链接改写 ${summary.link_rewrites}；缺失附件 ${missing.length}`,
     )
+    if (summary.slug_rewritten.length > 0) {
+      console.log(
+        '[import-halo] slug 改写：' +
+          summary.slug_rewritten.map((item) => `${item.from} → ${item.to}`).join('；'),
+      )
+    }
     if (missing.length > 0) console.log(`[import-halo] 缺失附件：${missing.join('、')}`)
     console.log(JSON.stringify(summary))
     return
@@ -1088,6 +1178,7 @@ async function main(): Promise<void> {
   const summary: ImportSummary = {
     posts_imported: 0,
     posts_skipped_empty: [],
+    slug_rewritten: [],
     categories: 0,
     tags: 0,
     media: 0,
@@ -1107,6 +1198,7 @@ async function main(): Promise<void> {
 
   summary.posts_imported = imported.summary.posts_imported
   summary.posts_skipped_empty = imported.summary.posts_skipped_empty
+  summary.slug_rewritten = imported.summary.slug_rewritten
   summary.categories = imported.summary.categories
   summary.tags = imported.summary.tags
   summary.media = media.imported
@@ -1117,7 +1209,8 @@ async function main(): Promise<void> {
   await fs.writeFile(REPORT_PATH, report, 'utf8')
 
   console.log(
-    `[import-halo] 完成：文章 ${summary.posts_imported}（短文 ${summary.posts_skipped_empty.length}）；` +
+    `[import-halo] 完成：文章 ${summary.posts_imported}（短文转草稿 ${summary.posts_skipped_empty.length}）；` +
+      `slug 改写 ${summary.slug_rewritten.length}；` +
       `分类 ${summary.categories}；标签 ${summary.tags}；媒体 ${summary.media}（新建 ${media.created}，复用 ${media.reused}）；` +
       `链接改写 ${summary.link_rewrites}；缺失附件 ${missing.length}`,
   )
