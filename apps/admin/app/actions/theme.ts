@@ -1,6 +1,6 @@
 import { requireAuth } from '../auth.ts'
 import type { RouteContext } from '../context.ts'
-import { json, readJsonObject, readOptionalJsonObject, validationError } from '../http.ts'
+import { ApiError, json, readJsonObject, readOptionalJsonObject, validationError } from '../http.ts'
 import { getThemePayload, resetTheme, saveThemeValues } from '../repo/theme.ts'
 import { themeSchemaGroups } from '../theme/schema.ts'
 import { rejectUnknownKeys } from '../validate.ts'
@@ -31,11 +31,23 @@ export async function putTheme(context: RouteContext): Promise<Response> {
   return json(saveThemeValues(values as Record<string, unknown>))
 }
 
-/** POST /api/theme/reset — 管理员；`{group?}`，缺省重置全部。 */
+/**
+ * POST /api/theme/reset — 管理员；`{group?, confirm:true}`，缺省重置全部。
+ * 破坏性操作：必须显式确认（body `confirm:true` 或 query `?confirm=1`），
+ * 否则 400 `{error:"confirm_required"}`；重置前自动备份当前配置。
+ */
 export async function postThemeReset(context: RouteContext): Promise<Response> {
   requireAuth(context.request)
   const body = await readOptionalJsonObject(context.request)
-  rejectUnknownKeys(body, ['group'])
+  rejectUnknownKeys(body, ['group', 'confirm'])
+
+  if ('confirm' in body && typeof body.confirm !== 'boolean') {
+    throw validationError({ confirm: 'expected_boolean' })
+  }
+  const queryConfirm = context.url.searchParams.get('confirm')
+  const confirmed =
+    body.confirm === true || queryConfirm === '1' || queryConfirm?.toLowerCase() === 'true'
+  if (!confirmed) throw new ApiError(400, 'confirm_required')
 
   const group = body.group
   if (group !== undefined && group !== null && (typeof group !== 'string' || group === '')) {

@@ -1,4 +1,7 @@
-import { getDb, nowIso } from '../db.ts'
+import fs from 'node:fs'
+import path from 'node:path'
+
+import { dbPath, getDb, nowIso } from '../db.ts'
 import { validationError } from '../http.ts'
 import {
   THEME_FIELDS,
@@ -142,11 +145,63 @@ export function saveThemeValues(input: Record<string, unknown>): { updated: numb
   return { updated: accepted.length }
 }
 
+const BACKUP_PREFIX = 'theme-backup-'
+const BACKUP_KEEP = 10
+
+/**
+ * reset 前把当前 `theme_config` 全量导出到数据库同目录的
+ * `theme-backup-<ISO>.json`，只保留最近 10 份，返回备份路径。
+ * 即使表为空也写一份（便于审计「何时重置过」）。
+ */
+function writeThemeBackup(): string {
+  const rows = getDb()
+    .prepare('SELECT key, value, updated_at FROM theme_config ORDER BY key')
+    .all() as ThemeRow[]
+
+  const exportedAt = nowIso()
+  const payload = {
+    exported_at: exportedAt,
+    version: readThemeVersion(),
+    rows: rows.map((row) => {
+      let value: unknown = row.value
+      try {
+        value = JSON.parse(row.value) as unknown
+      } catch {
+        // 损坏的行按原始字符串保留
+      }
+      return { key: row.key, value, updated_at: row.updated_at }
+    }),
+  }
+
+  const dir = path.dirname(dbPath)
+  fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(
+    dir,
+    `${BACKUP_PREFIX}${exportedAt.replace(/[:.]/g, '-')}.json`,
+  )
+  fs.writeFileSync(file, `${JSON.stringify(payload, null, 2)}\n`, 'utf8')
+
+  // 文件名含 ISO 时间戳，字典序即时间序；超出 10 份的旧备份直接删除。
+  const backups = fs
+    .readdirSync(dir)
+    .filter((name) => name.startsWith(BACKUP_PREFIX) && name.endsWith('.json'))
+    .sort()
+  for (const name of backups.slice(0, Math.max(0, backups.length - BACKUP_KEEP))) {
+    try {
+      fs.unlinkSync(path.join(dir, name))
+    } catch {
+      // 清理旧备份失败不影响本次重置
+    }
+  }
+
+  return file
+}
+
 /**
  * POST /api/theme/reset：`group` 缺省重置全部；未知组 400。
- * 返回实际删除的行数。
+ * 返回实际删除的行数与备份文件路径。
  */
-export function resetTheme(group?: string): { reset: number } {
+export function resetTheme(group?: string): { reset: number; backup: string } {
   const db = getDb()
   let keys: string[] | null = null
 
@@ -155,6 +210,8 @@ export function resetTheme(group?: string): { reset: number } {
     if (!definition) throw validationError({ group: 'unknown' })
     keys = definition.fields.map((field) => field.key)
   }
+
+  const backup = writeThemeBackup()
 
   let reset = 0
   db.transaction(() => {
@@ -167,7 +224,7 @@ export function resetTheme(group?: string): { reset: number } {
     bumpThemeVersion()
   })()
 
-  return { reset }
+  return { reset, backup }
 }
 
 /** 供测试/脚本使用：schema 中的全部键（与 `themeDefaults()` 的键一致）。 */

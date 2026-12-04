@@ -229,7 +229,7 @@ export function ThemePage() {
     try {
       await api<{ reset: number }>('/api/theme/reset', {
         method: 'POST',
-        json: { group: activeGroup.id },
+        json: { group: activeGroup.id, confirm: true },
       })
       const next = { ...values }
       for (const field of activeGroup.fields) next[field.key] = cloneDefault(field.default)

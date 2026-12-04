@@ -2,12 +2,13 @@
  * 种子数据：3 篇已发布（含代码块、图片、带 TOC 的长文）+ 1 篇草稿
  * + 2 个标签 + 2 条已审核评论（SPEC §7）。
  *
- * 运行：npm run seed -w apps/admin
- * 幂等：每次会清空博客业务表后重新写入。
+ * 运行：npm run seed -w apps/admin -- --yes
+ * 破坏性：会清空博客业务表后重新写入；不带 --yes 时拒绝执行。
+ * 独立测试库命名以 `.test.db` 结尾（如 DB_PATH=apps/admin/data/test.db）。
  */
 import { excerptFrom, readingTime, slugify, UNCATEGORIZED_CATEGORY } from '@gascity/shared'
 
-import { getDb, nowIso } from '../app/db.ts'
+import { dbPath, getDb, nowIso } from '../app/db.ts'
 import { ensureTag, setPostTags } from '../app/repo/posts.ts'
 import { ensureCategory } from '../app/repo/taxonomy.ts'
 
@@ -198,6 +199,32 @@ const posts: SeedPost[] = [
     tags: ['SQLite'],
   },
 ]
+
+// 破坏性操作保护（SPEC §7 / 事故复盘）：必须显式 --yes，否则直接拒绝；
+// 非 `.test.db` 目标库再打印醒目警告，避免对生产库误跑。
+const seedArgs = process.argv.slice(2)
+const confirmed = seedArgs.includes('--yes') || seedArgs.includes('-y')
+if (!confirmed) {
+  console.error(
+    [
+      '',
+      '[admin] seed 已拒绝执行：会清空 posts / categories / tags / comments / guestbook /',
+      '        reactions / views / settings，然后重建种子数据。',
+      '',
+      '  确认目标是独立测试库后，追加 --yes 再运行：',
+      '    DB_PATH=apps/admin/data/test.db npm run seed -w apps/admin -- --yes',
+      '',
+    ].join('\n'),
+  )
+  process.exit(1)
+}
+if (!dbPath.endsWith('.test.db')) {
+  console.warn('!'.repeat(78))
+  console.warn('[admin] 警告：DB_PATH 不以 .test.db 结尾 —— 这会清空 posts/settings/categories…')
+  console.warn(`[admin] 目标库：${dbPath}`)
+  console.warn('[admin] 生产库请勿运行 seed；破坏性测试请用 DB_PATH=…/test.db。')
+  console.warn('!'.repeat(78))
+}
 
 const db = getDb()
 

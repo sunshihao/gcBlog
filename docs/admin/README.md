@@ -99,6 +99,32 @@ npm run test -w apps/admin      # 预览与博客端 marked 配置一致性回�
 `media_groups`、`media`、`theme_config`，字段与 SPEC §2 / §6 / §7 / §8 一致；
 另有内部表 `_migrations` 记录迁移执行情况。时间统一为 ISO-8601 UTC 字符串。
 
+## 测试隔离（破坏性操作）
+
+**任何破坏性测试（`POST /api/theme/reset`、`npm run seed`、导入重跑）都必须在独立测试库上执行，
+禁止指向生产库 `apps/admin/data/blog.db`。**
+
+```bash
+# 独立库 + 独立上传目录 + 独立端口（推荐；测试完删除整个目录）
+rm -rf /tmp/gascity-test
+DB_PATH=/tmp/gascity-test/blog.test.db \
+UPLOAD_DIR=/tmp/gascity-test/uploads \
+ADMIN_PORT=3101 ADMIN_HOST=127.0.0.1 \
+npm run start -w apps/admin
+
+# 或使用仓库内相对路径（apps/admin/data/ 已 gitignore）
+DB_PATH=apps/admin/data/test.db UPLOAD_DIR=apps/admin/data/test-uploads \
+ADMIN_PORT=3101 npm run start -w apps/admin
+```
+
+- `POST /api/theme/reset` 必须带确认：body `{"confirm":true}` 或 query `?confirm=1`，否则
+  `400 {"error":"confirm_required"}`。重置前会把当前 `theme_config` 全量导出到数据库文件同目录的
+  `theme-backup-<ISO>.json`（响应里带 `backup` 路径），只保留最近 10 份。
+- `npm run seed` 默认拒绝执行（非 0 退出），必须显式 `--yes`；若 `DB_PATH` 不以 `.test.db`
+  结尾，会打印「这会清空 posts/settings/categories…」的醒目警告。示例：
+  `DB_PATH=apps/admin/data/test.db npm run seed -w apps/admin -- --yes`。
+- 测试结束后删除测试库（含 `-wal` / `-shm`）与测试上传目录；生产数据只通过复制备份操作。
+
 ## 管理端页面
 
 信息架构固定：顶部只有 **文章 / 评论 / 媒体 / 主题 / 设置** 5 个 tab（SPEC §4）。
@@ -656,11 +682,16 @@ curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
   -d '{"values":{"cursor_style":"custom","cursor_custom":"/uploads/cursor.png","cursor_click_effect":"ripple"}}'
 # -> {"updated":3}
 
-# 主题：恢复某一组 / 全部默认（响应 {reset:n}；enhance 组同样支持）
+# 主题：恢复某一组 / 全部默认（响应 {reset:n,backup:"…"}；enhance 组同样支持）
+# 破坏性操作必须确认：body confirm:true 或 query ?confirm=1，否则 400 confirm_required
 curl -s -b /tmp/blog-cookie -X POST "$BASE/api/theme/reset" \
   -H 'Content-Type: application/json' -d '{"group":"basic_info"}'
+# -> 400 {"error":"confirm_required"}
 curl -s -b /tmp/blog-cookie -X POST "$BASE/api/theme/reset" \
-  -H 'Content-Type: application/json' -d '{}'
+  -H 'Content-Type: application/json' -d '{"group":"basic_info","confirm":true}'
+# -> {"reset":n,"backup":"…/data/theme-backup-2026-12-04T…Z.json"}
+curl -s -b /tmp/blog-cookie -X POST "$BASE/api/theme/reset?confirm=1"
+# -> 全部重置（query 确认，空 body）
 
 # 全量导出
 curl -s -b /tmp/blog-cookie "$BASE/api/export"
