@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node scripts/sync-uploads.mjs",
     "dev": "astro dev --port 4321",
+    "prebuild": "node scripts/sync-uploads.mjs",
     "build": "astro build",
     "preview": "astro preview --port 4321",
     "sync": "astro sync"

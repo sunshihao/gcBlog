@@ -23,6 +23,15 @@ npm run preview -w apps/blog
 
 构建结束后 `apps/blog/dist/` 即可部署到任意静态主机；运行时不再需要 API。
 
+### 正文图片（uploads）
+
+文章正文里的图片是根相对路径 `/uploads/xxx`，文件实际存放在
+`apps/admin/data/uploads/`。`npm run build -w apps/blog` / `npm run dev -w apps/blog`
+会先执行 `scripts/sync-uploads.mjs`，把该目录增量镜像到 `apps/blog/public/uploads/`
+（已存在且大小相同则跳过；源目录缺失时只提示、不阻断构建）——Astro 构建时会把
+`public/` 拷进 `dist/`，dev 下也直接由 `/uploads/xxx` 提供，因此静态预览不再 404。
+镜像目录已加入 `apps/blog/.gitignore`，不要提交；部署 `dist/` 时需连同 `uploads/` 一起发布。
+
 ## 环境变量
 
 | 变量 | 默认值 | 用途 |

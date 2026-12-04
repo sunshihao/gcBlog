@@ -1,0 +1,3 @@
+# Build-time mirror of apps/admin/data/uploads (scripts/sync-uploads.mjs).
+# Generated content — never commit binary uploads from the blog app.
+public/uploads/
