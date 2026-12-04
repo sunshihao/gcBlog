@@ -26,7 +26,8 @@ const hasTagsIndex = hasPage('tags/index.astro');
 const hasCategoriesIndex = hasPage('categories/index.astro');
 const hasAbout = hasPage('about.astro');
 const hasFriends = hasPage('friends.astro') || hasPage('friends/index.astro');
-const hasMessageBoard = hasPage('message-board.astro');
+const hasMessageBoard =
+  hasPage('message-board.astro') || hasPage('message-board/[...slug].astro');
 
 const navItems = [
   { href: '/', label: '首页', icon: 'home' },

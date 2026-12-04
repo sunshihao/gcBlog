@@ -58,7 +58,10 @@ const hasCategoriesIndex = hasPage('categories/index.astro');
 const hasAbout = hasPage('about.astro');
 const hasFriends = hasPage('friends.astro') || hasPage('friends/index.astro');
 const hasArchives = hasPage('archives.astro');
-const hasMessageBoard = hasPage('message-board.astro');
+// The guestbook is a conditional rest route: it is only emitted while the
+// theme switch is on, so the nav entry follows the same switch below.
+const hasMessageBoard =
+  hasPage('message-board.astro') || hasPage('message-board/[...slug].astro');
 
 const navItems = [
   { href: '/', label: '首页' },

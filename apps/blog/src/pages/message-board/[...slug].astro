@@ -1,0 +1,665 @@
+---
+/**
+ * Guestbook page (docs/SPEC.md §8.4).
+ *
+ * `page_config.message_board_enabled` decides whether the route exists at
+ * all. The site is a static build, so a "404 when disabled" page cannot be a
+ * status code — the route must simply not be emitted. A rest route whose
+ * `getStaticPaths` returns [] does exactly that: with the switch off no
+ * `/message-board/index.html` is written and any static host (or `astro
+ * preview`) answers with the normal 404 page; with the switch on the single
+ * bare path is emitted.
+ *
+ * The first page of approved messages is rendered at build time. Later pages
+ * are reached through `?page=N` links; a tiny bundled script fetches the same
+ * public JSON endpoint and swaps the list in place, so the page never needs
+ * a client framework and works as SSR HTML before that script runs.
+ */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageRail from '../../components/PageRail.astro';
+import Sidebar from '../../components/Sidebar.astro';
+import { fetchAllSummaries, fetchTags } from '../../lib/api';
+import { publicApiBase } from '../../lib/site';
+import { getTheme } from '../../lib/theme';
+
+const PAGE_SIZE = 20;
+
+export async function getStaticPaths() {
+  const theme = await getTheme();
+  if (!theme.page.message_board_enabled) return [];
+  return [{ params: { slug: undefined } }];
+}
+
+interface GuestbookEntry {
+  id: number;
+  author: string;
+  body: string;
+  created_at: string;
+  reply_body: string | null;
+  reply_at: string | null;
+}
+
+interface GuestbookPage {
+  items: GuestbookEntry[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+/** Build-time fetch of the public, approved-only guestbook list (SPEC §8.2). */
+async function fetchGuestbookPage(page = 1, limit = PAGE_SIZE): Promise<GuestbookPage> {
+  const url = `${publicApiBase}/api/guestbook?page=${page}&limit=${limit}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (cause) {
+    throw new Error(
+      `[blog] Cannot reach the blog API at ${url}.\n` +
+        `Start apps/admin first (ADMIN_PORT=3000) or point BLOG_API_URL at a running API.\n` +
+        `Cause: ${(cause as Error).message}`,
+    );
+  }
+  if (!response.ok) {
+    throw new Error(
+      `[blog] Blog API request failed: GET ${url} → HTTP ${response.status} ${response.statusText}.\n` +
+        `The static build needs a healthy API; check the admin server and BLOG_API_URL.`,
+    );
+  }
+  const data = (await response.json()) as Partial<GuestbookPage>;
+  const items = Array.isArray(data.items) ? data.items : [];
+  return {
+    items,
+    total: Number.isFinite(data.total) ? Number(data.total) : items.length,
+    page: Number.isFinite(data.page) ? Number(data.page) : page,
+    limit: Number.isFinite(data.limit) && Number(data.limit) > 0 ? Number(data.limit) : limit,
+  };
+}
+
+/**
+ * Relative label for a timestamp ("3 小时前"). Rendered at build time for the
+ * first page and recomputed by the page script with the visitor's clock.
+ */
+function relativeTime(iso: string, now = Date.now()): string {
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return iso;
+  const diff = now - parsed;
+  if (diff < 60_000) return '刚刚';
+  const minutes = Math.floor(diff / 60_000);
+  if (minutes < 60) return `${minutes} 分钟前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} 小时前`;
+  if (hours < 48) return '昨天';
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} 天前`;
+  const date = new Date(parsed);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+    date.getDate(),
+  ).padStart(2, '0')}`;
+}
+
+type PagerToken = number | 'gap';
+
+/** Same token simplification as components/Pagination.astro. */
+function pagerTokens(current: number, total: number): PagerToken[] {
+  const tokens: PagerToken[] = [];
+  for (let page = 1; page <= total; page += 1) {
+    if (page === 1 || page === total || Math.abs(page - current) <= 2) {
+      tokens.push(page);
+    } else if (tokens[tokens.length - 1] !== 'gap') {
+      tokens.push('gap');
+    }
+  }
+  return tokens;
+}
+
+const [theme, allSummaries, tags, firstPage] = await Promise.all([
+  getTheme(),
+  fetchAllSummaries(),
+  fetchTags(),
+  fetchGuestbookPage(),
+]);
+
+const intro = theme.page.message_board_intro.trim();
+const totalPages = Math.max(1, Math.ceil(firstPage.total / firstPage.limit));
+const currentPage = 1;
+const tokens = pagerTokens(currentPage, totalPages);
+---
+
+<BaseLayout
+  title="留言板"
+  description={intro || '给站长留言'}
+  canonicalPath="/message-board"
+>
+  <div class="container">
+    <div class="page-shell">
+      <div
+        class="page-shell__main"
+        data-gb
+        data-api-base={publicApiBase}
+        data-page-size={PAGE_SIZE}
+        data-total={firstPage.total}
+      >
+        <article class="card article-card message-board">
+          <header class="article-header">
+            <p class="article-eyebrow">Message Board</p>
+            <h1 class="article-title">留言板</h1>
+            {intro && <p class="article-lede message-board__intro">{intro}</p>}
+          </header>
+
+          <section class="message-board__compose" aria-labelledby="message-board-form-title">
+            <h2 class="message-board__heading" id="message-board-form-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 5.5h16v11H9l-4.5 3.5v-3.5H4Z"></path>
+              </svg>
+              留下想说的话
+            </h2>
+
+            <form class="comment-form message-board__form" data-gb-form novalidate>
+              <div class="comment-form__row">
+                <label>
+                  昵称
+                  <input name="author" type="text" required maxlength="30" autocomplete="nickname" />
+                </label>
+                <label>
+                  邮箱（可选，不会公开）
+                  <input name="email" type="email" maxlength="200" autocomplete="email" />
+                </label>
+              </div>
+              <label>
+                内容
+                <textarea name="body" required minlength="2" maxlength="2000" rows="5"></textarea>
+              </label>
+              <div class="comment-form__hp" aria-hidden="true">
+                <label>
+                  网址
+                  <input name="website" type="text" tabindex="-1" autocomplete="off" />
+                </label>
+              </div>
+              <div class="comment-form__footer">
+                <button class="button" type="submit" data-gb-submit>提交留言</button>
+                <p class="comment-form__hint">留言需审核后才会展示。</p>
+              </div>
+              <p class="comments__status" data-gb-form-status role="status" aria-live="polite"></p>
+              <noscript>
+                <p class="comment-form__hint">提交留言需要启用 JavaScript；下方已有留言仍可正常阅读。</p>
+              </noscript>
+            </form>
+          </section>
+        </article>
+
+        <section class="comments message-board__thread" id="message-board-thread" aria-labelledby="message-board-thread-title">
+          <div class="message-board__thread-head">
+            <h2 class="message-board__heading" id="message-board-thread-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 6h16M4 12h16M4 18h10"></path>
+              </svg>
+              全部留言
+            </h2>
+            <span class="message-board__count">
+              <span data-gb-count>共 {firstPage.total} 条</span>
+              <span class="message-board__page" data-gb-pageinfo hidden={totalPages <= 1}>· 第 {currentPage} / {totalPages} 页</span>
+            </span>
+          </div>
+
+          <div class="gb-stage" data-gb-stage>
+            <p class="gb-state" data-gb-state role="status" aria-live="polite" hidden></p>
+
+            <ul class="gb-list" data-gb-list>
+              {firstPage.items.map((entry) => (
+                <li class="gb-item" id={`gb-${entry.id}`}>
+                  <span class="gb-item__avatar" aria-hidden="true">{[...entry.author.trim()][0] ?? '?'}</span>
+                  <div class="gb-item__who">
+                    <div class="gb-item__head">
+                      <span class="gb-item__author">{entry.author}</span>
+                      <time class="gb-item__time" datetime={entry.created_at} title={entry.created_at} data-gb-relative>
+                        {relativeTime(entry.created_at)}
+                      </time>
+                    </div>
+                    <p class="gb-item__body">{entry.body}</p>
+                    {entry.reply_body && (
+                      <div class="gb-item__reply">
+                        <p class="gb-item__reply-label">站长回复</p>
+                        <p class="gb-item__reply-body">{entry.reply_body}</p>
+                        {entry.reply_at && (
+                          <time class="gb-item__reply-time" datetime={entry.reply_at} title={entry.reply_at} data-gb-relative>
+                            {relativeTime(entry.reply_at)}
+                          </time>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            <p class="empty-state message-board__empty" data-gb-empty hidden={firstPage.items.length > 0}>
+              还没有留言，来留下第一条吧。
+            </p>
+
+            <button class="button button--ghost gb-retry" type="button" data-gb-retry hidden>重试</button>
+
+            <nav class="pagination message-board__pager" data-gb-pager aria-label="留言分页" hidden={totalPages <= 1}>
+              {currentPage > 1 ? (
+                <a href={`?page=${currentPage - 1}`} rel="prev">上一页</a>
+              ) : (
+                <span aria-disabled="true">上一页</span>
+              )}
+              {tokens.map((token) =>
+                token === 'gap' ? (
+                  <span class="pagination__gap" aria-hidden="true">…</span>
+                ) : token === currentPage ? (
+                  <span aria-current="page" aria-label={`第 ${token} 页`}>{token}</span>
+                ) : (
+                  <a href={`?page=${token}`} aria-label={`第 ${token} 页`}>{token}</a>
+                ),
+              )}
+              {currentPage < totalPages ? (
+                <a href={`?page=${currentPage + 1}`} rel="next">下一页</a>
+              ) : (
+                <span aria-disabled="true">下一页</span>
+              )}
+            </nav>
+          </div>
+
+          <template id="gb-item-template">
+            <li class="gb-item">
+              <span class="gb-item__avatar" data-gb-avatar aria-hidden="true"></span>
+              <div class="gb-item__who">
+                <div class="gb-item__head">
+                  <span class="gb-item__author" data-gb-author></span>
+                  <time class="gb-item__time" data-gb-time data-gb-relative></time>
+                </div>
+                <p class="gb-item__body" data-gb-body></p>
+                <div class="gb-item__reply" data-gb-reply>
+                  <p class="gb-item__reply-label">站长回复</p>
+                  <p class="gb-item__reply-body" data-gb-reply-body></p>
+                  <time class="gb-item__reply-time" data-gb-reply-time data-gb-relative></time>
+                </div>
+              </div>
+            </li>
+          </template>
+        </section>
+      </div>
+
+      <Sidebar posts={allSummaries} tags={tags} />
+
+      <PageRail />
+    </div>
+  </div>
+
+  <script>
+    interface GuestbookEntry {
+      id: number;
+      author: string;
+      body: string;
+      created_at: string;
+      reply_body: string | null;
+      reply_at: string | null;
+    }
+
+    const root = document.querySelector<HTMLElement>('[data-gb]');
+    const list = root?.querySelector<HTMLElement>('[data-gb-list]');
+    const stage = root?.querySelector<HTMLElement>('[data-gb-stage]');
+    const stateEl = root?.querySelector<HTMLElement>('[data-gb-state]');
+    const retryButton = root?.querySelector<HTMLButtonElement>('[data-gb-retry]');
+    const pager = root?.querySelector<HTMLElement>('[data-gb-pager]');
+    const emptyEl = root?.querySelector<HTMLElement>('[data-gb-empty]');
+    const countEl = root?.querySelector<HTMLElement>('[data-gb-count]');
+    const pageInfoEl = root?.querySelector<HTMLElement>('[data-gb-pageinfo]');
+    const template = document.getElementById('gb-item-template') as HTMLTemplateElement | null;
+    const thread = document.getElementById('message-board-thread');
+
+    const form = root?.querySelector<HTMLFormElement>('[data-gb-form]');
+    const formStatus = root?.querySelector<HTMLElement>('[data-gb-form-status]');
+    const submitButton = root?.querySelector<HTMLButtonElement>('[data-gb-submit]');
+    const apiBase = root?.dataset.apiBase ?? '';
+
+    if (root && list && stage && template) {
+      const pageSize = Math.max(1, Number(root.dataset.pageSize) || 20);
+      let total = Math.max(0, Number(root.dataset.total) || 0);
+      let currentPage = 1;
+      let busy = false;
+      let lastFailedPage = 1;
+
+      const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      function relativeTime(iso: string): string {
+        const parsed = Date.parse(iso);
+        if (!Number.isFinite(parsed)) return iso;
+        const diff = Date.now() - parsed;
+        if (diff < 60_000) return '刚刚';
+        const minutes = Math.floor(diff / 60_000);
+        if (minutes < 60) return `${minutes} 分钟前`;
+        const hours = Math.floor(minutes / 60);
+        if (hours < 24) return `${hours} 小时前`;
+        if (hours < 48) return '昨天';
+        const days = Math.floor(hours / 24);
+        if (days < 30) return `${days} 天前`;
+        const date = new Date(parsed);
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+          date.getDate(),
+        ).padStart(2, '0')}`;
+      }
+
+      function refreshTimes(): void {
+        const stamps = document.querySelectorAll<HTMLTimeElement>('time[data-gb-relative]');
+        for (const stamp of stamps) {
+          if (stamp.dateTime) stamp.textContent = relativeTime(stamp.dateTime);
+        }
+      }
+
+      function setBusy(value: boolean): void {
+        stage.setAttribute('aria-busy', value ? 'true' : 'false');
+        list.classList.toggle('is-loading', value);
+      }
+
+      function setState(text: string, isError = false): void {
+        if (!stateEl) return;
+        stateEl.textContent = text;
+        stateEl.classList.toggle('is-error', isError);
+        stateEl.hidden = text === '';
+        if (retryButton) retryButton.hidden = !isError;
+      }
+
+      function fillItem(entry: GuestbookEntry): HTMLLIElement | null {
+        const node = template.content.firstElementChild?.cloneNode(true) as HTMLLIElement | null;
+        if (!node) return null;
+        node.id = `gb-${entry.id}`;
+
+        const avatar = node.querySelector<HTMLElement>('[data-gb-avatar]');
+        if (avatar) avatar.textContent = [...entry.author.trim()][0] ?? '?';
+
+        const author = node.querySelector<HTMLElement>('[data-gb-author]');
+        if (author) author.textContent = entry.author;
+
+        const time = node.querySelector<HTMLTimeElement>('[data-gb-time]');
+        if (time) {
+          time.dateTime = entry.created_at;
+          time.title = entry.created_at;
+          time.textContent = relativeTime(entry.created_at);
+        }
+
+        const body = node.querySelector<HTMLElement>('[data-gb-body]');
+        if (body) body.textContent = entry.body;
+
+        const reply = node.querySelector<HTMLElement>('[data-gb-reply]');
+        if (!entry.reply_body) {
+          reply?.remove();
+        } else {
+          const replyBody = node.querySelector<HTMLElement>('[data-gb-reply-body]');
+          if (replyBody) replyBody.textContent = entry.reply_body;
+          const replyTime = node.querySelector<HTMLTimeElement>('[data-gb-reply-time]');
+          if (replyTime) {
+            if (entry.reply_at) {
+              replyTime.dateTime = entry.reply_at;
+              replyTime.title = entry.reply_at;
+              replyTime.textContent = relativeTime(entry.reply_at);
+            } else {
+              replyTime.remove();
+            }
+          }
+        }
+        return node;
+      }
+
+      function renderEntries(items: GuestbookEntry[]): void {
+        list!.replaceChildren();
+        for (const entry of items) {
+          const node = fillItem(entry);
+          if (node) list!.append(node);
+        }
+        if (emptyEl) emptyEl.hidden = items.length > 0;
+        refreshTimes();
+      }
+
+      function renderPager(page: number, totalPages: number): void {
+        if (!pager) return;
+        const tokens: Array<number | 'gap'> = [];
+        for (let index = 1; index <= totalPages; index += 1) {
+          if (index === 1 || index === totalPages || Math.abs(index - page) <= 2) {
+            tokens.push(index);
+          } else if (tokens[tokens.length - 1] !== 'gap') {
+            tokens.push('gap');
+          }
+        }
+
+        const nodes: HTMLElement[] = [];
+        const makeLink = (href: string, label: string, text: string, rel?: string): HTMLAnchorElement => {
+          const link = document.createElement('a');
+          link.href = href;
+          link.textContent = text;
+          link.setAttribute('aria-label', label);
+          if (rel) link.rel = rel;
+          return link;
+        };
+        const makeSpan = (text: string, attrs: Record<string, string> = {}): HTMLSpanElement => {
+          const span = document.createElement('span');
+          span.textContent = text;
+          for (const [name, value] of Object.entries(attrs)) span.setAttribute(name, value);
+          return span;
+        };
+
+        nodes.push(
+          page > 1
+            ? makeLink(`?page=${page - 1}`, '上一页', '上一页', 'prev')
+            : makeSpan('上一页', { 'aria-disabled': 'true' }),
+        );
+        for (const token of tokens) {
+          if (token === 'gap') {
+            nodes.push(makeSpan('…', { class: 'pagination__gap', 'aria-hidden': 'true' }));
+          } else if (token === page) {
+            nodes.push(makeSpan(String(token), { 'aria-current': 'page', 'aria-label': `第 ${token} 页` }));
+          } else {
+            nodes.push(makeLink(`?page=${token}`, `第 ${token} 页`, String(token)));
+          }
+        }
+        nodes.push(
+          page < totalPages
+            ? makeLink(`?page=${page + 1}`, '下一页', '下一页', 'next')
+            : makeSpan('下一页', { 'aria-disabled': 'true' }),
+        );
+
+        pager.replaceChildren(...nodes);
+        pager.hidden = totalPages <= 1;
+      }
+
+      function syncUrl(page: number, push: boolean): void {
+        const url = new URL(window.location.href);
+        url.searchParams.set('page', String(page));
+        url.hash = '';
+        if (push) {
+          history.pushState({ page }, '', url);
+        }
+      }
+
+      function syncHeading(page: number, totalPages: number): void {
+        currentPage = page;
+        if (countEl) countEl.textContent = `共 ${total} 条`;
+        if (pageInfoEl) {
+          pageInfoEl.hidden = totalPages <= 1;
+          pageInfoEl.textContent = `· 第 ${page} / ${totalPages} 页`;
+        }
+      }
+
+      async function loadPage(page: number, options: { push?: boolean; scroll?: boolean } = {}): Promise<void> {
+        if (busy) return;
+        const targetPage = Math.max(1, Math.floor(page) || 1);
+        busy = true;
+        lastFailedPage = targetPage;
+        setBusy(true);
+        setState(`正在加载第 ${targetPage} 页…`);
+        try {
+          const response = await fetch(`${apiBase}/api/guestbook?page=${targetPage}&limit=${pageSize}`, {
+            headers: { accept: 'application/json' },
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const payload = (await response.json()) as {
+            items?: GuestbookEntry[];
+            total?: number;
+          };
+          const items = Array.isArray(payload.items) ? payload.items : [];
+          total = Number.isFinite(payload.total) ? Number(payload.total) : items.length;
+          const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+          if (targetPage > totalPages) {
+            // A stale or hand-edited ?page= beyond the last page: show the last one.
+            busy = false;
+            setBusy(false);
+            return loadPage(totalPages, options);
+          }
+
+          renderEntries(items);
+          renderPager(targetPage, totalPages);
+          syncHeading(targetPage, totalPages);
+          setState('');
+          if (options.push !== false) syncUrl(targetPage, true);
+          if (options.scroll) {
+            thread?.scrollIntoView({
+              behavior: reducedMotion() ? 'auto' : 'smooth',
+              block: 'start',
+            });
+          }
+        } catch {
+          setState(`第 ${targetPage} 页加载失败，请稍后再试。`, true);
+        } finally {
+          busy = false;
+          setBusy(false);
+        }
+      }
+
+      retryButton?.addEventListener('click', () => {
+        void loadPage(lastFailedPage);
+      });
+
+      pager?.addEventListener('click', (event) => {
+        const link = (event.target as Element).closest('a');
+        if (!link) return;
+        const url = new URL(link.href, window.location.href);
+        const page = Number(url.searchParams.get('page'));
+        if (!Number.isFinite(page) || page < 1) return;
+        event.preventDefault();
+        if (page === currentPage) return;
+        void loadPage(page, { scroll: true });
+      });
+
+      window.addEventListener('popstate', () => {
+        const page = Math.max(1, Number(new URLSearchParams(window.location.search).get('page')) || 1);
+        void loadPage(page, { push: false, scroll: true });
+      });
+
+      // Initial state: SSR rendered page 1; honour a deep-linked ?page=N.
+      refreshTimes();
+      const initialPage = Math.max(1, Number(new URLSearchParams(window.location.search).get('page')) || 1);
+      if (initialPage > 1) {
+        void loadPage(initialPage, { push: false });
+      } else {
+        renderPager(1, Math.max(1, Math.ceil(total / pageSize)));
+        syncHeading(1, Math.max(1, Math.ceil(total / pageSize)));
+      }
+      window.setInterval(refreshTimes, 60_000);
+    }
+
+    if (form) {
+      const fieldLabels: Record<string, string> = {
+        author: '昵称',
+        email: '邮箱',
+        body: '内容',
+        website: '提交',
+      };
+      const codeLabels: Record<string, string> = {
+        required: '不能为空',
+        too_short: '太短',
+        too_long: '太长',
+        invalid: '格式不正确',
+        spam: '未通过校验',
+        unreadable: '无法读取',
+        expected_object: '格式不正确',
+        invalid_json: '格式不正确',
+      };
+
+      const setStatus = (text: string): void => {
+        if (formStatus) formStatus.textContent = text;
+      };
+
+      function backendMessage(payload: unknown, status: number): string {
+        if (status === 429) return '留言太频繁，请稍后再试。';
+        const body = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
+        const error = body && typeof body.error === 'string' ? body.error : '';
+        const details =
+          body && body.details && typeof body.details === 'object'
+            ? (body.details as Record<string, unknown>)
+            : null;
+        if (details) {
+          const parts = Object.entries(details).map(([field, code]) => {
+            const label = fieldLabels[field] ?? field;
+            const reason = codeLabels[String(code)] ?? String(code);
+            return `${label}${reason}`;
+          });
+          if (parts.length > 0) return `提交失败：${parts.join('，')}。`;
+        }
+        if (error === 'validation') return '提交内容未通过校验，请检查后重试。';
+        return `提交失败（${status}${error ? ` ${error}` : ''}）。`;
+      }
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const data = new FormData(form);
+        const author = String(data.get('author') ?? '').trim();
+        const email = String(data.get('email') ?? '').trim();
+        const body = String(data.get('body') ?? '').trim();
+        const website = String(data.get('website') ?? '').trim();
+
+        // Bot filled the honeypot: pretend success, never call the API.
+        if (website !== '') {
+          form.reset();
+          setStatus('已提交，审核后展示。');
+          return;
+        }
+
+        if (!author) return setStatus('请填写昵称。');
+        if (author.length > 30) return setStatus('昵称最多 30 个字。');
+        if (!body) return setStatus('请填写留言内容。');
+        if (body.length < 2) return setStatus('留言内容至少 2 个字。');
+        if (body.length > 2000) return setStatus('留言内容最多 2000 个字。');
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return setStatus('邮箱格式不正确。');
+        }
+
+        const payload: Record<string, string> = { author, body };
+        if (email) payload.email = email;
+
+        if (submitButton) {
+          submitButton.disabled = true;
+          submitButton.textContent = '提交中…';
+        }
+        setStatus('正在提交…');
+        try {
+          const response = await fetch(`${apiBase}/api/guestbook`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', accept: 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          if (response.status === 201) {
+            form.reset();
+            setStatus('已提交，审核后展示。');
+          } else if (response.status === 400 || response.status === 429) {
+            const errorPayload = await response.json().catch(() => null);
+            setStatus(backendMessage(errorPayload, response.status));
+          } else {
+            setStatus(`提交失败（${response.status}），请稍后再试。`);
+          }
+        } catch {
+          setStatus('提交失败，请检查网络后重试。');
+        } finally {
+          if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.textContent = '提交留言';
+          }
+        }
+      });
+    }
+  </script>
+</BaseLayout>

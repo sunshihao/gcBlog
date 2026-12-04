@@ -54,7 +54,7 @@ BLOG_API_URL=http://127.0.0.1:3000 SITE_URL=https://example.com npm run build -w
 | `/page/[n]` | 分页归档（n ≥ 2，时间轴版式同 `/archives`） |
 | `/about` | 关于 |
 | `/friends` | 友链页位：`friends_intro` + `friends_apply_url` 按钮（暂无友链数据源） |
-| `/message-board` | 留言板（`message_board_enabled` 时导航可见；表单提示「评论接口未接入」） |
+| `/message-board` | 留言板（`page.message_board_enabled` 关闭时路由不生成、导航与 sitemap 同步隐藏；构建期渲染第 1 页，`?page=N` 由原生 JS 翻页） |
 | `/search` | 站内搜索（构建期 `/search-index.json`，前端纯 JS 过滤；入口受 `search_enabled` 控制） |
 | `404` | 未找到 |
 | `/rss.xml` | RSS 2.0 |
@@ -84,6 +84,8 @@ Start apps/admin first (ADMIN_PORT=3000) or point BLOG_API_URL at a running API.
 - `GET/POST /api/posts/:slug/comments` —— 加载已审核评论、提交新评论（进入待审核）
 - `POST /api/posts/:slug/reactions` —— 点赞（`kind: "like"`，服务端按 visitor 幂等；本地 localStorage 记忆状态）
 - `POST /api/posts/:slug/views` —— 每次会话记一次浏览
+- `GET /api/guestbook?page=N&limit=20` —— 留言板第 2 页起的列表（构建期已渲染第 1 页；翻页走原生 fetch）
+- `POST /api/guestbook` —— 提交留言（`author`/`email?`/`body`，隐藏蜜罐 `website`；成功提示「已提交，审核后展示」）
 - `/search-index.json` —— 构建期生成的标题/摘要/标签/正文索引，搜索页用原生 JS 过滤
 
 ### 分类（SPEC §7）
