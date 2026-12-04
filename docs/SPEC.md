@@ -384,3 +384,43 @@ guestbook(id INTEGER PK, author TEXT, email TEXT, body TEXT,
 - 校验：`music_id` 必须能解析出纯数字（URL 里取 `id=`），否则 400；`music_height` 越界 400。
 - 管理端：`list` 字段提供上移/下移（可选拖拽），改动即保存；`sidebar_position` 用分段选择器。
 - 关闭时（`music_enabled=false`）即使 `music` 在数组里也不渲染，且不占位。
+
+### 6.7 v1.7：公安备案 / 文章赞赏 / 鼠标样式
+
+参考主题的对应实现：`templates/footer/security.html`（公安备案行）、`templates/main/admire.html` + `settings.yaml` 的 `enable_post_donate / post_donate_style / donate_wechat / donate_alipay`（赞赏块）、`src/css/cursor.less` + `cursor_style/cursor_move/cursor_click`（光标）。我们只取**能落地且不背资源包**的部分。
+
+#### 6.7.1 公安备案（basic_info）
+
+| 键 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `police_icp` | text | "" | 已有键，内容为「粤公网安备 44030502001234号」这种整串文本 |
+| `police_icp_url` | text | https://beian.mps.gov.cn/ | 点击跳转的备案查询地址（可留空则纯文本） |
+
+页脚渲染：内联盾牌 SVG（14px）+ 文本 + 可选链接，紧跟在 ICP 行同一排；`police_icp` 为空则整块不渲染。管理端该字段 help 提示格式与官方查询链接。
+
+#### 6.7.2 文章赞赏（post 组 + posts 表）
+
+主题键（`post` 组，+5）：
+
+| 键 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `donate_enabled` | switch | false | 全局默认：文章底部是否显示赞赏块 |
+| `donate_title` | text | 赞赏 | 区块标题 |
+| `donate_note` | text | 如果这篇文章对你有帮助，可以请作者喝杯咖啡。 | 说明文案 |
+| `donate_wechat` | attachment | "" | 微信收款二维码 |
+| `donate_alipay` | attachment | "" | 支付宝收款二维码 |
+
+数据层：`posts` 增加 `donate_enabled INTEGER NULL`（NULL=跟随全局，0=关闭，1=开启）。
+接口：`Post` 增加 `donate_enabled: boolean|null`；`POST/PATCH /api/posts` 接受该字段（三态）。
+管理端：文章编辑器加「赞赏」三态选择（跟随全局 / 显示 / 隐藏）。
+博客端：文章页底部渲染赞赏块——标题 + 说明 + 两个二维码（各 160px，圆角 8px，悬停放大 1.03），缺图的渠道不渲染；全局关且文章为 NULL 时整块不出现；两图都缺时即使开启也隐藏整块。
+
+#### 6.7.3 鼠标样式（enhance 组，+3）
+
+| 键 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `cursor_style` | select(none / custom) | none | none=系统指针；custom=用 `cursor_custom` 作为全局指针 |
+| `cursor_custom` | attachment | "" | 32×32 PNG/`cur` 的指针图，`cursor: url(...) 0 0, auto` |
+| `cursor_click_effect` | select(none / ripple) | none | ripple=点击处扩散一圈强调色波纹（纯 CSS 动画，≤20 行 JS） |
+
+明确不做：主题那 12 套预设光标资源（OwO/UwU/breeze/mellow…）——体积与授权都不合适；鼠标拖尾/跟随特效同样不做（吃性能）。`cursor_click_effect` 必须在 `prefers-reduced-motion` 下自动关闭。
