@@ -19,6 +19,8 @@ export interface PostRow {
   updated_at: string
   reading_minutes: number
   category_id: number | null
+  /** NULL=跟随全局，0=关闭，1=开启（SPEC §6.7.2）。 */
+  donate_enabled: number | null
 }
 
 export interface ListOptions {
@@ -163,6 +165,7 @@ export function toPost(row: PostRow): Post {
     updated_at: row.updated_at,
     likes: likeCount(row.id),
     views: viewCount(row.id),
+    donate_enabled: row.donate_enabled === null ? null : row.donate_enabled === 1,
   }
 }
 
@@ -177,6 +180,8 @@ export interface PostInput {
   author: string | null
   tags: string[]
   category_id: number
+  /** 赞赏三态：null=跟随全局，true/false=文章级覆盖。 */
+  donate_enabled: boolean | null
 }
 
 export function ensureTag(raw: string): number {
@@ -217,6 +222,11 @@ export function setPostTags(postId: number, tagNames: string[]): void {
   })()
 }
 
+/** 赞赏三态布尔 ↔ SQLite INTEGER（NULL / 0 / 1）。 */
+function donateFlag(value: boolean | null): number | null {
+  return value === null ? null : value ? 1 : 0
+}
+
 export function createPost(input: PostInput): PostRow {
   const db = getDb()
   const now = nowIso()
@@ -227,10 +237,10 @@ export function createPost(input: PostInput): PostRow {
     .prepare(
       `INSERT INTO posts
         (slug, title, excerpt, content_md, cover_url, status, featured, author,
-         published_at, created_at, updated_at, reading_minutes, category_id)
+         published_at, created_at, updated_at, reading_minutes, category_id, donate_enabled)
        VALUES
         (@slug, @title, @excerpt, @content_md, @cover_url, @status, @featured, @author,
-         @published_at, @created_at, @updated_at, @reading_minutes, @category_id)`,
+         @published_at, @created_at, @updated_at, @reading_minutes, @category_id, @donate_enabled)`,
     )
     .run({
       slug: input.slug,
@@ -246,6 +256,7 @@ export function createPost(input: PostInput): PostRow {
       updated_at: now,
       reading_minutes: reading,
       category_id: input.category_id,
+      donate_enabled: donateFlag(input.donate_enabled),
     })
 
   const id = Number(result.lastInsertRowid)
@@ -270,6 +281,12 @@ export function updatePost(id: number, patch: PostPatch): PostRow | undefined {
     author: patch.author === undefined ? existing.author : patch.author,
     tags: patch.tags ?? [],
     category_id: patch.category_id ?? existing.category_id ?? uncategorizedCategoryId(),
+    donate_enabled:
+      patch.donate_enabled === undefined
+        ? existing.donate_enabled === null
+          ? null
+          : existing.donate_enabled === 1
+        : patch.donate_enabled,
   }
 
   const now = nowIso()
@@ -292,7 +309,8 @@ export function updatePost(id: number, patch: PostPatch): PostRow | undefined {
          published_at = @published_at,
          updated_at = @updated_at,
          reading_minutes = @reading_minutes,
-         category_id = @category_id
+         category_id = @category_id,
+         donate_enabled = @donate_enabled
        WHERE id = @id`,
     ).run({
       id,
@@ -308,6 +326,7 @@ export function updatePost(id: number, patch: PostPatch): PostRow | undefined {
       updated_at: now,
       reading_minutes: reading,
       category_id: merged.category_id,
+      donate_enabled: donateFlag(merged.donate_enabled),
     })
     if (patch.tags !== undefined) {
       setPostTags(id, patch.tags)

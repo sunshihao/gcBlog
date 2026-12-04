@@ -2,7 +2,8 @@
  * 主题配置 schema（docs/SPEC.md §6.1 + §6.5 + §6.6，binding）。
  *
  * 8 组键：basic_info / basic_style / post / sidebar / page_config / pop_notice /
- * enhance / custom，合计 98 个键（v1.2 的 51 键 + v1.4 的 41 键 + v1.6 的 6 键）。
+ * enhance / custom，合计 107 个键（v1.2 的 51 键 + v1.4 的 41 键 + v1.6 的 6 键 +
+ * v1.7 的 9 键：police_icp_url、donate 5 键、cursor 3 键）。
  * 缺省值只存在代码里；数据库 `theme_config` 只存被改过的键（SPEC §6）。
  * 参考 halo-theme-dream2.0-plus（MIT）的设置结构，字段与文案按本项目重写。
  */
@@ -177,7 +178,14 @@ export const THEME_GROUPS: ThemeGroup[] = [
         label: '公安备案号',
         type: 'text',
         default: '',
-        help: '显示在页脚，例如「京公网安备…号」；留空隐藏。',
+        help: '整串备案文本，例如「粤公网安备 44030502001234号」，显示在页脚 ICP 行同一排；留空隐藏。官方查询：https://beian.mps.gov.cn/',
+      },
+      {
+        key: 'police_icp_url',
+        label: '公安备案查询地址',
+        type: 'text',
+        default: 'https://beian.mps.gov.cn/',
+        help: '点击页脚公安备案号跳转的地址，默认官方查询页；留空则只显示纯文本。',
       },
       {
         key: 'site_birthday',
@@ -432,6 +440,41 @@ export const THEME_GROUPS: ThemeGroup[] = [
         default: 10,
         help: '首页与列表分页每页的文章数量。',
       },
+      {
+        key: 'donate_enabled',
+        label: '文章赞赏',
+        type: 'switch',
+        default: false,
+        help: '全局默认：文章底部是否显示赞赏块；文章可在编辑器里单独覆盖（跟随全局 / 显示 / 隐藏）。',
+      },
+      {
+        key: 'donate_title',
+        label: '赞赏块标题',
+        type: 'text',
+        default: '赞赏',
+        help: '文章底部赞赏块的标题。',
+      },
+      {
+        key: 'donate_note',
+        label: '赞赏说明',
+        type: 'textarea',
+        default: '如果这篇文章对你有帮助，可以请作者喝杯咖啡。',
+        help: '赞赏块标题下方的说明文案。',
+      },
+      {
+        key: 'donate_wechat',
+        label: '微信收款二维码',
+        type: 'attachment',
+        default: '',
+        help: 'URL 或从媒体库选择；留空时该渠道不渲染。',
+      },
+      {
+        key: 'donate_alipay',
+        label: '支付宝收款二维码',
+        type: 'attachment',
+        default: '',
+        help: 'URL 或从媒体库选择；留空时该渠道不渲染。',
+      },
     ],
   },
   {
@@ -685,6 +728,29 @@ export const THEME_GROUPS: ThemeGroup[] = [
         type: 'switch',
         default: true,
         help: '锚点跳转使用平滑滚动。',
+      },
+      {
+        key: 'cursor_style',
+        label: '鼠标指针',
+        type: 'select',
+        options: ['none', 'custom'],
+        default: 'none',
+        help: 'none = 系统指针；custom = 使用下方自定义指针图（必须同时设置指针图，否则保存报错）。',
+      },
+      {
+        key: 'cursor_custom',
+        label: '自定义指针图',
+        type: 'attachment',
+        default: '',
+        help: '32×32 PNG / .cur 指针图，作为全局 cursor；选择 custom 时必填。',
+      },
+      {
+        key: 'cursor_click_effect',
+        label: '点击特效',
+        type: 'select',
+        options: ['none', 'ripple'],
+        default: 'none',
+        help: 'ripple = 点击处扩散一圈强调色波纹（prefers-reduced-motion 下自动关闭）。',
       },
     ],
   },

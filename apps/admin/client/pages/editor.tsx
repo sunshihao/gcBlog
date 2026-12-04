@@ -19,6 +19,8 @@ interface Draft {
   author: string
   category: string
   tags: string[]
+  /** 赞赏三态：null=跟随全局，true=显示，false=隐藏。 */
+  donate_enabled: boolean | null
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -32,6 +34,7 @@ const EMPTY_DRAFT: Draft = {
   author: '',
   category: UNCATEGORIZED_CATEGORY,
   tags: [],
+  donate_enabled: null,
 }
 
 function draftFromPost(post: Post): Draft {
@@ -46,6 +49,7 @@ function draftFromPost(post: Post): Draft {
     author: post.author ?? '',
     category: post.category?.slug ?? UNCATEGORIZED_CATEGORY,
     tags: post.tags,
+    donate_enabled: post.donate_enabled ?? null,
   }
 }
 
@@ -188,6 +192,7 @@ export function EditorPage({ id }: { id: string | null }) {
       author: draft.author.trim() || null,
       category: draft.category,
       tags: draft.tags,
+      donate_enabled: draft.donate_enabled,
     }
 
     try {
@@ -446,6 +451,22 @@ export function EditorPage({ id }: { id: string | null }) {
                 onChange={(event) => update('author', event.target.value)}
                 placeholder="可选"
               />
+            </label>
+            <label className="field">
+              <span>赞赏</span>
+              <select
+                value={
+                  draft.donate_enabled === null ? 'inherit' : draft.donate_enabled ? 'on' : 'off'
+                }
+                onChange={(event) => {
+                  const value = event.target.value
+                  update('donate_enabled', value === 'inherit' ? null : value === 'on')
+                }}
+              >
+                <option value="inherit">跟随全局</option>
+                <option value="on">显示</option>
+                <option value="off">隐藏</option>
+              </select>
             </label>
             {meta ? (
               <dl className="meta-list">

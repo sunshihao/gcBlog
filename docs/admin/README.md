@@ -285,17 +285,17 @@ npm run import-halo -w apps/admin -- \
 尺寸与体积。支持多选、拖拽或选择文件批量上传到当前分组、批量移动、批量删除、单张改名/
 分组/caption/alt、复制 URL / Markdown；删除被引用图片时提示占用并可选强制删除。
 
-## 主题配置（v1.2 / v1.4 / v1.6）
+## 主题配置（v1.2 / v1.4 / v1.6 / v1.7）
 
 契约见 SPEC §6；表为 `theme_config(id, key UNIQUE, value TEXT, updated_at TEXT)`。
-schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**8 组、98 个键**
-（SPEC §6.1 的 51 键 + §6.5 的 41 键 + §6.6 的 6 键；SPEC 引言的「约 46」是约数）。
+schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**8 组、107 个键**
+（SPEC §6.1 的 51 键 + §6.5 的 41 键 + §6.6 的 6 键 + §6.7 的 9 键；SPEC 引言的「约 46」是约数）。
 每个字段带 `key / label / type / default / options? / help? / min? / max?`。
 数据库只存**被改过**的键，`value` 统一 `JSON.stringify`；GET `/api/theme` 时在默认值上合并。
 保存的值与默认值相同会删除该行（回落到 schema 默认值）。
 
 - **公开读**：`GET /api/theme` → `{version, values:{key:value}, updated_at}`。
-  `values` 已合并默认值（98 个键齐全）。`version` 是配置 revision：首次为 1，
+  `values` 已合并默认值（107 个键齐全）。`version` 是配置 revision：首次为 1，
   每次成功保存/重置 +1，存于 `settings` 的保留键 `_theme_version`（`/api/settings` 会忽略 `_` 前缀）。
   `updated_at` 为最近一次写入时间，从未改过任何键时为 `null`。
 - **管理员**：`GET /api/theme/schema`、`PUT /api/theme`、`POST /api/theme/reset`（见下方 curl）。
@@ -327,6 +327,23 @@ v1.6 扩展（SPEC §6.6）在 `sidebar` 组补 6 键，合计 98 键：
 `sidebar_widgets` 的 options 增加 `music`；顺序即数组顺序，管理端支持拖拽与 ↑/↓ 调整，
 点「保存」时随数组顺序一并提交（从数组里移除某项即不渲染该部件）。
 `music_enabled=false` 时即使 `sidebar_widgets` 含 `music`，博客端也不渲染、不占位（渲染属博客端职责）。
+
+v1.7 扩展（SPEC §6.7）补 9 键，合计 107 键：
+- `basic_info`：`police_icp_url`（text，默认 `https://beian.mps.gov.cn/`，页脚公安备案号的
+  跳转地址；留空则纯文本）；`police_icp` 的 help 补充格式示例与官方查询链接。
+- `post`：`donate_enabled`（switch false，全局默认）、`donate_title`（默认「赞赏」）、
+  `donate_note`（textarea，默认「如果这篇文章对你有帮助，可以请作者喝杯咖啡。」）、
+  `donate_wechat` / `donate_alipay`（attachment，收款二维码，缺图渠道不渲染）。
+- `enhance`：`cursor_style`（select none/custom，默认 none）、`cursor_custom`（attachment）、
+  `cursor_click_effect`（select none/ripple，默认 none）。
+  跨字段约束：最终取值里 `cursor_style=custom` 而 `cursor_custom` 为空时，PUT 返回
+  400 `{"details":{"cursor_custom":"required_when_custom"}}`（分两次 PUT 也绕不过，
+  校验基于合并后的完整取值）。
+
+文章级赞赏三态（迁移 `0006_post_donate.sql`）：`posts.donate_enabled INTEGER NULL`，
+NULL=跟随全局、0=隐藏、1=显示；`Post` 返回布尔或 `null`，`POST/PATCH /api/posts`
+接受 `donate_enabled: true|false|null`（省略按 null）。编辑器「发布」卡片提供
+「跟随全局 / 显示 / 隐藏」下拉。
 
 ### 页面 `/theme`
 
@@ -489,6 +506,14 @@ curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/posts/1" \
   -H 'Content-Type: application/json' \
   -d '{"title":"新标题","status":"published","featured":true}'
 
+# 赞赏三态：true=显示，false=隐藏，null=跟随主题全局（GET 回读 donate_enabled）
+curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/posts/1" \
+  -H 'Content-Type: application/json' -d '{"donate_enabled":false}'
+curl -s -b /tmp/blog-cookie "$BASE/api/posts/1" | jq -r '.donate_enabled'   # false
+curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/posts/1" \
+  -H 'Content-Type: application/json' -d '{"donate_enabled":null}'
+curl -s -b /tmp/blog-cookie "$BASE/api/posts/1" | jq -r '.donate_enabled'   # null
+
 # 删除（204，连带 post_tags/comments/reactions/views）
 curl -s -b /tmp/blog-cookie -X DELETE "$BASE/api/posts/1" -o /dev/null -w '%{http_code}\n'
 
@@ -617,6 +642,20 @@ curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
   -d '{"values":{"music_height":500}}'
 # -> 400 {"error":"validation","details":{"music_height":"too_large"}}
 
+# 主题 v1.7：公安备案链接、文章赞赏、鼠标指针
+curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
+  -H 'Content-Type: application/json' \
+  -d '{"values":{"police_icp":"粤公网安备 44030502001234号","police_icp_url":"https://beian.mps.gov.cn/","donate_enabled":true,"donate_title":"赞赏","donate_wechat":"/uploads/wechat.png"}}'
+# -> {"updated":5}
+curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
+  -H 'Content-Type: application/json' \
+  -d '{"values":{"cursor_style":"custom"}}'
+# -> 400 {"error":"validation","details":{"cursor_custom":"required_when_custom"}}
+curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
+  -H 'Content-Type: application/json' \
+  -d '{"values":{"cursor_style":"custom","cursor_custom":"/uploads/cursor.png","cursor_click_effect":"ripple"}}'
+# -> {"updated":3}
+
 # 主题：恢复某一组 / 全部默认（响应 {reset:n}；enhance 组同样支持）
 curl -s -b /tmp/blog-cookie -X POST "$BASE/api/theme/reset" \
   -H 'Content-Type: application/json' -d '{"group":"basic_info"}'
@@ -632,7 +671,8 @@ curl -s -b /tmp/blog-cookie "$BASE/api/export"
 
 - `PostSummary`：`{id,slug,title,excerpt,published_at,reading_minutes,tags:[slug],cover_url,featured}`
   （`featured` 为布尔值）。
-- `Post`：`PostSummary` + `{content_md,author,status,updated_at,likes,views}`。
+- `Post`：`PostSummary` + `{content_md,author,status,updated_at,likes,views,donate_enabled}`
+  （`donate_enabled` 为 `true | false | null`，`null` 表示跟随主题全局设置）。
 - 管理端列表在 `PostSummary` 基础上额外返回 `status`、`updated_at`，公开列表不带。
 - `GET /api/posts/:slug` 在已登录且 `:slug` 为纯数字时按 id 查询，供 `/posts/:id/edit` 刷新使用；
   未登录访问草稿一律 404。

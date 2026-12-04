@@ -55,6 +55,10 @@ const OPTION_LABELS: Record<string, string> = {
   'referrer_policy:no-referrer': '不发送 Referer',
   'referrer_policy:strict-origin-when-cross-origin': '仅发送来源',
   'referrer_policy:': '空（不设置）',
+  'cursor_style:none': '系统指针',
+  'cursor_style:custom': '自定义指针',
+  'cursor_click_effect:none': '关闭',
+  'cursor_click_effect:ripple': '波纹',
 }
 
 const FIELD_ERROR_LABELS: Record<string, string> = {
@@ -73,7 +77,9 @@ const FIELD_ERROR_LABELS: Record<string, string> = {
   too_large: '超过允许的最大值',
   too_long: '内容过长',
   required: '必填',
+  required_when_custom: '选择「自定义指针」时必须填写指针图',
   unknown: '未知分组',
+  expected_boolean_or_null: '应为 true / false / null',
 }
 
 function optionLabel(field: ThemeField, option: string | number): string {

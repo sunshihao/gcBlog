@@ -43,6 +43,7 @@ const ADMIN_POST_FIELDS = [
   'status',
   'featured',
   'author',
+  'donate_enabled',
 ] as const
 
 function queryInt(url: URL, name: string, fallback: number, min: number, max: number): number {
@@ -139,6 +140,7 @@ export async function postPosts(context: RouteContext): Promise<Response> {
     author: stringValue(body.author, { name: 'author', max: 100 }),
     tags: normalizeTags(body.tags),
     category_id: resolveCategoryId(body.category),
+    donate_enabled: triStateBoolean(body.donate_enabled, 'donate_enabled'),
   }
 
   const row = createPost(input)
@@ -164,6 +166,13 @@ function normalizeExcerpt(value: unknown, contentMd: string): string | null {
   if (!trimmed) return excerptFrom(contentMd, 160)
   if (trimmed.length > 500) throw validationError({ excerpt: 'too_long' })
   return trimmed
+}
+
+/** 赞赏三态（SPEC §6.7.2）：true / false / null（null 或省略 = 跟随全局）。 */
+function triStateBoolean(value: unknown, name: string): boolean | null {
+  if (value === undefined || value === null) return null
+  if (typeof value === 'boolean') return value
+  throw validationError({ [name]: 'expected_boolean_or_null' })
 }
 
 function normalizeTags(value: unknown): string[] {
@@ -211,6 +220,9 @@ export async function patchPost(context: RouteContext): Promise<Response> {
   }
   if ('tags' in body) patch.tags = normalizeTags(body.tags)
   if ('category' in body) patch.category_id = resolveCategoryId(body.category)
+  if ('donate_enabled' in body) {
+    patch.donate_enabled = triStateBoolean(body.donate_enabled, 'donate_enabled')
+  }
 
   if ('excerpt' in body) {
     const content = patch.content_md ?? existing.content_md

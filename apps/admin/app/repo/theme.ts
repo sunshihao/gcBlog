@@ -87,6 +87,16 @@ function sameValue(a: ThemeValue, b: ThemeValue): boolean {
 }
 
 /**
+ * 跨字段约束（SPEC §6.7.3）：cursor_style=custom 时必须配置 cursor_custom。
+ * 在合并本次提交后的完整取值上校验，避免分两次 PUT 绕过。
+ */
+function assertThemeRelations(values: Record<string, ThemeValue>): void {
+  if (values.cursor_style === 'custom' && String(values.cursor_custom ?? '').trim() === '') {
+    throw validationError({ cursor_custom: 'required_when_custom' })
+  }
+}
+
+/**
  * PUT /api/theme：部分更新。
  * 未知键、类型/枚举/范围不符 -> 400 {error:"validation",details}。
  * 值等于默认值的键会被删除（库里只存被改过的键）。
@@ -108,6 +118,10 @@ export function saveThemeValues(input: Record<string, unknown>): { updated: numb
 
   if (Object.keys(errors).length > 0) throw validationError(errors)
   if (accepted.length === 0) return { updated: 0 }
+
+  const nextValues = getThemePayload().values
+  for (const { field, value } of accepted) nextValues[field.key] = value
+  assertThemeRelations(nextValues)
 
   const db = getDb()
   const timestamp = nowIso()

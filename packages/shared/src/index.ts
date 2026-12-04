@@ -38,6 +38,8 @@ export interface Post extends PostSummary {
   updated_at: string
   likes: number
   views: number
+  /** 赞赏开关三态（SPEC §6.7.2）：null = 跟随主题全局设置，true/false = 文章级覆盖。 */
+  donate_enabled: boolean | null
 }
 
 /** 公开评论（SPEC §3）。 */
