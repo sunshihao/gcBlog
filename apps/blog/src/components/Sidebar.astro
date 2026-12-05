@@ -1,11 +1,13 @@
 ---
 /**
- * Theme-configurable sidebar (docs/SPEC.md §6.4).
+ * Theme-configurable sidebar (docs/SPEC.md §6.4, §6.8).
  *
- * Widgets render in the order of `sidebar.sidebar_widgets`. On wide screens
- * the column sits beside the content (sticky when `sidebar_sticky` is on);
- * below 960px the whole thing collapses into a slide-in drawer opened by a
- * small fixed pill, so the reading column keeps the full width on phones.
+ * Widgets render in the order of `sidebar.sidebar_widgets`. Each entry may
+ * carry `@left` / `@right`; the component renders one <aside> per non-empty
+ * side. A single rail behaves like the classic sidebar (beside the content,
+ * or a slide-in drawer on phones); when both sides are configured, styles/
+ * sidebar-sides.css lays out two independent rails around the content from
+ * 1200px and falls back to one stacked column below that.
  *
  * Round 2 (docs/style-restore-dream2.md §5): the profile widget is a cover
  * card with three stats (posts / total views / tags), a social row and a
@@ -17,18 +19,25 @@ import { formatDate, isoDay } from '../lib/format';
 import { mediaUrl } from '../lib/site';
 import { tagColorIndex } from '../lib/tag-colors';
 import { getTheme } from '../lib/theme';
-import type { SidebarWidget } from '../lib/theme';
+import type { SidebarSide, SidebarWidget } from '../lib/theme';
 import type { PostSummary, Tag } from '../lib/types';
+import '../styles/sidebar-sides.css';
 
 interface Props {
   /** Every published summary, newest first (drives recent/random/counts). */
   posts: PostSummary[];
   tags: Tag[];
+  /**
+   * Render only this side's widgets. The post page uses it to place the left
+   * rail beside the article and the right rail inside the TOC column; other
+   * pages omit it and get both asides in DOM order (left, then right).
+   */
+  side?: SidebarSide;
 }
 
-const { posts, tags } = Astro.props;
+const { posts, tags, side } = Astro.props;
 const theme = await getTheme();
-const widgets = theme.sidebar.sidebar_widgets;
+const placements = theme.sidebar.sidebar_widget_placements;
 
 const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
 
@@ -93,7 +102,17 @@ const widgetHasContent: Record<SidebarWidget, boolean> = {
   notice: theme.basic.index_notice.trim() !== '',
   music: musicVisible,
 };
-const visibleWidgets = widgets.filter((widget) => widgetHasContent[widget]);
+// Split the configured widgets by side, preserving the theme order within
+// each rail. A side with nothing to show is not rendered, so the layout never
+// reserves an empty column (SPEC §6.8).
+const sideWidgets: Record<SidebarSide, SidebarWidget[]> = { left: [], right: [] };
+for (const placement of placements) {
+  if (side && placement.side !== side) continue;
+  if (widgetHasContent[placement.id]) sideWidgets[placement.side].push(placement.id);
+}
+const sidesToRender = (side ? [side] : (['left', 'right'] as SidebarSide[])).filter(
+  (name) => sideWidgets[name].length > 0,
+);
 const musicType = theme.sidebar.music_type === 'playlist' ? 0 : 2;
 const musicSrc =
   `https://music.163.com/outchain/player?type=${musicType}` +
@@ -105,9 +124,14 @@ const avatar = mediaUrl(theme.basic.author_avatar);
 const profileInitial = (theme.basic.author_name || 'G').trim().charAt(0).toUpperCase();
 
 // Round 2 profile card: posts / total views / tags, each from build data.
+// The post page renders one Sidebar per side; only the instance that actually
+// shows the profile pays for the per-post view fetches.
 const showProfileStats = theme.sidebar.profile_stats !== 'none';
+const profileRendered = placements.some(
+  (placement) => placement.id === 'profile' && (!side || placement.side === side),
+);
 let totalViews = 0;
-if (showProfileStats) {
+if (showProfileStats && profileRendered) {
   const counts = await Promise.all(
     posts.map(async (post) => {
       try {
@@ -148,18 +172,26 @@ const hasAbout = Boolean(
 );
 ---
 
-{visibleWidgets.length > 0 && (
+{sidesToRender.map((sideName) => {
+  const widgetsForSide = sideWidgets[sideName];
+  const panelId = `sidebar-panels-${sideName}`;
+  return (
 <aside
-  class:list={['site-sidebar', { 'site-sidebar--sticky': theme.sidebar.sidebar_sticky }]}
+  class:list={[
+    'site-sidebar',
+    `site-sidebar--${sideName}`,
+    { 'site-sidebar--sticky': theme.sidebar.sidebar_sticky },
+  ]}
   data-sidebar
-  aria-label="侧栏"
+  data-sidebar-side={sideName}
+  aria-label={sideName === 'left' ? '左侧栏' : '右侧栏'}
 >
   <button
     class="sidebar-toggle"
     type="button"
     data-sidebar-toggle
     aria-expanded="false"
-    aria-controls="sidebar-panels"
+    aria-controls={panelId}
   >
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
       <path d="M4 7h16M4 12h16M4 17h16"></path>
@@ -172,8 +204,8 @@ const hasAbout = Boolean(
 
   <div class="site-sidebar__backdrop" data-sidebar-backdrop hidden></div>
 
-  <div class="site-sidebar__inner" id="sidebar-panels">
-    {visibleWidgets.map((widget) => (
+  <div class="site-sidebar__inner" id={panelId}>
+    {widgetsForSide.map((widget) => (
       <>
         {widget === 'profile' && (
           <section class="widget widget-profile-card" aria-labelledby="widget-profile">
@@ -364,33 +396,54 @@ const hasAbout = Boolean(
     ))}
   </div>
 </aside>
-)}
+  );
+})}
 
 <script is:inline>
   (function () {
-    var root = document.querySelector('[data-sidebar]');
-    if (!root) return;
-    var toggle = root.querySelector('[data-sidebar-toggle]');
-    var backdrop = root.querySelector('[data-sidebar-backdrop]');
-    if (!toggle) return;
+    var roots = document.querySelectorAll('[data-sidebar]');
+    if (roots.length === 0) return;
 
-    function setOpen(open) {
+    function setOpen(root, toggle, backdrop, open) {
       root.classList.toggle('is-open', open);
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
       if (backdrop) backdrop.hidden = !open;
       document.body.classList.toggle('sidebar-open', open);
     }
 
-    toggle.addEventListener('click', function () {
-      setOpen(!root.classList.contains('is-open'));
-    });
-    if (backdrop) {
-      backdrop.addEventListener('click', function () {
-        setOpen(false);
-      });
+    // Each rail owns its toggle; two rails (split mode) must not fight over
+    // one drawer. Their toggles are hidden below 1200px, where both rails
+    // render inline instead.
+    for (var index = 0; index < roots.length; index += 1) {
+      (function (root) {
+        // The post page renders two Sidebar instances, so this inline script
+        // ships twice. Wire each aside only once or the toggle double-fires.
+        if (root.dataset.sidebarReady === 'true') return;
+        root.dataset.sidebarReady = 'true';
+        var toggle = root.querySelector('[data-sidebar-toggle]');
+        var backdrop = root.querySelector('[data-sidebar-backdrop]');
+        if (!toggle) return;
+        toggle.addEventListener('click', function () {
+          setOpen(root, toggle, backdrop, !root.classList.contains('is-open'));
+        });
+        if (backdrop) {
+          backdrop.addEventListener('click', function () {
+            setOpen(root, toggle, backdrop, false);
+          });
+        }
+      })(roots[index]);
     }
+
     document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape') return;
+      for (var rootIndex = 0; rootIndex < roots.length; rootIndex += 1) {
+        var root = roots[rootIndex];
+        var toggle = root.querySelector('[data-sidebar-toggle]');
+        var backdrop = root.querySelector('[data-sidebar-backdrop]');
+        if (toggle && root.classList.contains('is-open')) {
+          setOpen(root, toggle, backdrop, false);
+        }
+      }
     });
   })();
 </script>

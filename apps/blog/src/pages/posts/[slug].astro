@@ -63,6 +63,11 @@ const showTocAside = showToc && (tocStyle === 'aside' || tocStyle === 'both');
 const showTocDrawer = showToc && (tocStyle === 'drawer' || tocStyle === 'both');
 const sidebarPosition = theme.sidebar.sidebar_position;
 const hasSidebar = theme.sidebar.sidebar_widgets.length > 0;
+const hasRightSidebar = theme.sidebar.sidebar_widget_placements.some(
+  (entry) => entry.side === 'right',
+);
+// `has-aside` also drops the reading-width cap; a left rail needs that even
+// when there is no TOC. The .post-aside element itself only renders below.
 const hasAside = showTocAside || hasSidebar;
 
 // Appreciation block (SPEC §6.7.2): per-post tri-state overrides the theme
@@ -390,16 +395,12 @@ const jsonLd = {
         <Comments slug={post.slug} />
       </div>
 
-      {sidebarPosition === 'left' && hasSidebar && (
-        <Sidebar posts={allSummaries} tags={tags} />
-      )}
+      <Sidebar side="left" posts={allSummaries} tags={tags} />
 
-      {(showTocAside || (sidebarPosition === 'right' && hasSidebar)) && (
+      {(showTocAside || hasRightSidebar) && (
         <div class:list={['post-aside', { 'post-aside--sticky': theme.sidebar.sidebar_sticky }]}>
           {showTocAside && <Toc headings={headings} variant="aside" />}
-          {sidebarPosition === 'right' && hasSidebar && (
-            <Sidebar posts={allSummaries} tags={tags} />
-          )}
+          <Sidebar side="right" posts={allSummaries} tags={tags} />
         </div>
       )}
 

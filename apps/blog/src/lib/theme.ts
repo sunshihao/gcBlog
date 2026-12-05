@@ -20,6 +20,14 @@ export type SidebarWidget =
   | 'notice'
   | 'music';
 
+export type SidebarSide = 'left' | 'right';
+
+/** One `sidebar_widgets` entry after `id@left` / `id@right` parsing. */
+export interface SidebarWidgetPlacement {
+  id: SidebarWidget;
+  side: SidebarSide;
+}
+
 export type CoverMode = 'full' | 'left' | 'none';
 export type SidebarPosition = 'left' | 'right';
 export type MusicType = 'song' | 'playlist';
@@ -106,6 +114,8 @@ export interface ThemeConfig {
   sidebar: {
     sidebar_position: SidebarPosition;
     sidebar_widgets: SidebarWidget[];
+    /** `id@left` / `id@right` parsed; a bare id follows `sidebar_position`. */
+    sidebar_widget_placements: SidebarWidgetPlacement[];
     sidebar_sticky: boolean;
     profile_location: string;
     profile_stats: 'posts' | 'visits' | 'none';
@@ -263,6 +273,7 @@ function defaults(): ThemeConfig {
     sidebar: {
       sidebar_position: 'right',
       sidebar_widgets: [...WIDGETS],
+      sidebar_widget_placements: WIDGETS.map((id) => ({ id, side: 'right' as const })),
       sidebar_sticky: true,
       profile_location: '',
       profile_stats: 'posts',
@@ -358,20 +369,56 @@ function oneOf<T extends string>(
     : fallback;
 }
 
-function widgetList(raw: Raw, fallback: SidebarWidget[]): SidebarWidget[] {
+interface RawWidgetEntry {
+  id: SidebarWidget;
+  side: SidebarSide | null;
+}
+
+/**
+ * Parse `sidebar_widgets` entries (SPEC §6.8): a bare widget id or
+ * `id@left` / `id@right`. Unknown ids and suffixes are dropped, and a
+ * duplicated id keeps its first occurrence so array order stays authoritative.
+ * A bare id keeps `side: null`; the caller fills in the default side.
+ */
+function widgetEntries(raw: Raw, fallback: SidebarWidget[]): RawWidgetEntry[] {
   const value = raw.sidebar_widgets;
   let entries: unknown[] | null = null;
   if (Array.isArray(value)) entries = value;
   else if (typeof value === 'string' && value.trim() !== '') entries = value.split(',');
 
-  if (!entries) return [...fallback];
+  if (!entries) return fallback.map((id) => ({ id, side: null }));
+
+  const out: RawWidgetEntry[] = [];
   const seen = new Set<SidebarWidget>();
   for (const entry of entries) {
     if (typeof entry !== 'string') continue;
-    const id = entry.trim() as SidebarWidget;
-    if (WIDGETS.includes(id)) seen.add(id);
+    const parts = entry.trim().split('@');
+    if (parts.length > 2) continue;
+    const id = parts[0] as SidebarWidget;
+    if (!WIDGETS.includes(id) || seen.has(id)) continue;
+    const suffix = parts[1];
+    const side =
+      suffix === undefined
+        ? null
+        : suffix === 'left' || suffix === 'right'
+          ? suffix
+          : undefined;
+    if (side === undefined) continue;
+    seen.add(id);
+    out.push({ id, side });
   }
-  return [...seen];
+  return out;
+}
+
+function widgetPlacements(
+  raw: Raw,
+  fallback: SidebarWidget[],
+  defaultSide: SidebarSide,
+): SidebarWidgetPlacement[] {
+  return widgetEntries(raw, fallback).map((entry) => ({
+    id: entry.id,
+    side: entry.side ?? defaultSide,
+  }));
 }
 
 /**
@@ -396,6 +443,21 @@ export function buildTheme(values: Raw): ThemeConfig {
   // Missing `accent_night` (older admin) keeps the green identity instead of
   // jumping to the v1.4 schema default; a real value always wins.
   const accentNight = text(values, 'accent_night', accentValid);
+  const sidebarPosition = oneOf(values, 'sidebar_position', base.sidebar.sidebar_position, [
+    'left',
+    'right',
+  ]);
+  const sidebarPlacements = widgetPlacements(
+    values,
+    base.sidebar.sidebar_widgets,
+    sidebarPosition,
+  );
+  // A single-sided configuration docks by the side its widgets actually use,
+  // even when the global position disagrees. Mixed placements keep the
+  // configured value; the two-column CSS keys off the rendered asides.
+  const sidebarSides = new Set(sidebarPlacements.map((entry) => entry.side));
+  const onlySide = sidebarSides.size === 1 ? [...sidebarSides][0] : null;
+  const effectiveSidebarPosition: SidebarPosition = onlySide ?? sidebarPosition;
 
   return {
     basic: {
@@ -515,11 +577,9 @@ export function buildTheme(values: Raw): ThemeConfig {
       donate_alipay: text(values, 'donate_alipay', base.post.donate_alipay),
     },
     sidebar: {
-      sidebar_position: oneOf(values, 'sidebar_position', base.sidebar.sidebar_position, [
-        'left',
-        'right',
-      ]),
-      sidebar_widgets: widgetList(values, base.sidebar.sidebar_widgets),
+      sidebar_position: effectiveSidebarPosition,
+      sidebar_widgets: sidebarPlacements.map((entry) => entry.id),
+      sidebar_widget_placements: sidebarPlacements,
       sidebar_sticky: bool(values, 'sidebar_sticky', base.sidebar.sidebar_sticky),
       profile_location: text(values, 'profile_location', base.sidebar.profile_location),
       profile_stats: oneOf(values, 'profile_stats', base.sidebar.profile_stats, [

@@ -1,0 +1,151 @@
+/**
+ * Per-widget sidebar docking (SPEC §6.8 / blog-mb0).
+ *
+ * `sidebar_widgets` entries may carry `@left` / `@right`; Sidebar.astro
+ * renders one <aside> per non-empty side. A single rendered side keeps the
+ * established layout in global.css (its effective side is normalised into
+ * `data-sidebar-position` by lib/theme.ts). When both sides render, this file
+ * takes over:
+ *
+ *  - ≥1200px: a three-column grid — left widgets | content | right widgets.
+ *    Both rails stick independently (`sidebar_sticky`), and the navigation
+ *    rail steps aside because the two widget columns use its space.
+ *  - <1200px: one column in DOM order — content → left widgets → right
+ *    widgets. The rails stop being drawers and render inline, so nothing
+ *    hides behind a pill and no card is sandwiched between them.
+ *  - A side with no visible widgets renders no <aside>, so the grid never
+ *    reserves an empty column.
+ */
+
+/* An empty .post-aside (no TOC, no widgets) must not reserve a column. */
+.post-aside:not(:has(.toc-card)):not(:has(.site-sidebar)) {
+  display: none;
+}
+
+/* ------------------------------------------------------- Split mode (≥1200) */
+
+@media (min-width: 1200px) {
+  /* Listing pages: left widgets | list | right widgets. */
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) {
+    grid-template-columns:
+      minmax(200px, var(--sidebar-width, 17rem))
+      minmax(0, var(--reading-max))
+      minmax(200px, var(--sidebar-width, 17rem));
+    gap: 1.25rem;
+    justify-content: center;
+  }
+
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .page-shell__main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .site-sidebar--left {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .site-sidebar--right {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .page-rail {
+    display: none;
+  }
+
+  /* Post page: left widgets | article | TOC + right widgets. */
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) {
+    grid-template-columns:
+      minmax(200px, var(--sidebar-width, 17rem))
+      minmax(0, var(--reading-max))
+      minmax(200px, var(--rail-right));
+    gap: 1.25rem;
+    justify-content: center;
+  }
+
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) > .post-layout__main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) > .site-sidebar--left {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) > .post-aside {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) > .page-rail {
+    display: none;
+  }
+
+  /* Sticky per rail: the aside stretches with the row so its inner box has
+     room to travel. The post page's right rail (.post-aside) already sticks
+     as a whole via `post-aside--sticky`. */
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .site-sidebar--sticky,
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) > .site-sidebar--sticky {
+    align-self: stretch;
+  }
+
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .site-sidebar--sticky .site-sidebar__inner,
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) > .site-sidebar--sticky .site-sidebar__inner {
+    position: sticky;
+    top: calc(var(--header-height) + 1.25rem);
+    max-height: calc(100vh - var(--header-height) - 2.5rem);
+    overflow-y: auto;
+  }
+}
+
+/* ------------------------------------------------- Split mode (<1200) */
+
+@media (max-width: 1199.98px) {
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right),
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) {
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
+  }
+
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .page-shell__main,
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .site-sidebar,
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) > .post-layout__main,
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) > .site-sidebar,
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) > .post-aside {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  /* DOM order is the reading order below 1200: content → left → right. */
+
+  /* Both rails render inline: no pills, no off-canvas drawer, no sticky. */
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) .sidebar-toggle,
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) .site-sidebar__backdrop,
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) .sidebar-toggle,
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) .site-sidebar__backdrop {
+    display: none;
+  }
+
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) .site-sidebar__inner,
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) .site-sidebar__inner,
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) .site-sidebar.is-open .site-sidebar__inner,
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) .site-sidebar.is-open .site-sidebar__inner {
+    position: static;
+    width: auto;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    transform: none;
+    visibility: visible;
+    overflow: visible;
+  }
+
+  :root .post-layout:has(> .site-sidebar--left):has(.site-sidebar--right) > .post-aside {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}
