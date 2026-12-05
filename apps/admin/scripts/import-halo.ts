@@ -10,6 +10,7 @@
  * - HTML → Markdown：turndown + gfm（表格/删除线），保留代码语言、图片、链接、列表。
  * - 附件复制到 uploads，落 media 表（group_slug=halo），正文/封面里的 /upload/x 改写为 /uploads/y。
  * - 幂等：文章按 slug upsert；分类/标签按 slug 合并；媒体按 original_name + sha256 复用。
+ * - 实跑前对已存在的目标库自动生成 `pre-import-halo-<ts>.db` 快照（保留 5 份）。
  * - `--dry-run` 只解析与统计，不写数据库、不复制文件、不写报告。
  *
  * 退出码：0 成功；1 解析/导入失败；2 参数错误。
@@ -33,6 +34,7 @@ import {
   styleProperty,
 } from '../client/editor/image-size.ts'
 import { getDb, nowIso, repoRoot, uploadDir } from '../app/db.ts'
+import { preOpSnapshot } from '../app/snapshots.ts'
 import {
   imageExtFor,
   imageSize,
@@ -1945,6 +1947,10 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(summary))
     return
   }
+
+  // 导入会重写文章正文/标签，先留一份一致快照再打开库。
+  const snapshot = await preOpSnapshot('import-halo')
+  if (snapshot) console.log(`[import-halo] 快照：${snapshot.file}（${snapshot.bytes} bytes）`)
 
   const db = getDb()
   const summary: ImportSummary = {

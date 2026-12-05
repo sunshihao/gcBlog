@@ -44,11 +44,12 @@ apps/admin/
 ```bash
 npm install
 
-# 建库 + 种子数据：3 篇已发布（含代码块/图片/长文 TOC）+ 1 篇草稿 + 2 个标签 + 3 个分类 + 2 条已审核评论
-npm run seed -w apps/admin
+# 建库 + 种子数据：只允许 *.test.db 测试库（生产库 apps/admin/data/blog.db 禁跑 seed）。
+# 3 篇已发布（含代码块/图片/长文 TOC）+ 1 篇草稿 + 2 个标签 + 3 个分类 + 2 条已审核评论
+DB_PATH=apps/admin/data/dev.test.db npm run seed -w apps/admin -- --yes
 
 # 开发模式（esbuild watch + 服务端），http://127.0.0.1:3000
-ADMIN_PASSWORD=admin npm run dev -w apps/admin
+DB_PATH=apps/admin/data/dev.test.db ADMIN_PASSWORD=admin npm run dev -w apps/admin
 ```
 
 生产模式（先构建管理端 bundle）：
@@ -96,16 +97,43 @@ npm run test -w apps/admin      # 预览与博客端 marked 配置一致性回�
 - 上传文件：`apps/admin/data/uploads/`，通过 `GET /uploads/<file>` 公开访问。
 - 迁移：启动 / seed 时自动执行 `db/migrations/*.sql`；新增迁移只需添加排序更后的 `.sql` 文件。
   启动时会扫描 uploads 目录，把尚未登记的图片回填为 `uncategorized`（幂等）。
-- 重新生成种子：`npm run seed -w apps/admin`（会清空博客业务表后重写，幂等）。
+- 重新生成种子（仅测试库）：`DB_PATH=apps/admin/data/scratch.test.db npm run seed -w apps/admin -- --yes`
+  （会清空博客业务表后重写，幂等；目标库不以 `.test.db` 结尾会直接 exit 2）。
+- 启动日志会打印 `[admin] DB: <绝对路径>` 与 `[admin] data: posts=N published=M`；
+  posts 数异常（例如骤降）时先停服，按下方三条铁律恢复。
 
 表：`posts`、`tags`、`post_tags`、`categories`、`comments`、`guestbook`、`reactions`、`views`、`settings`、
 `media_groups`、`media`、`theme_config`，字段与 SPEC §2 / §6 / §7 / §8 一致；
 另有内部表 `_migrations` 记录迁移执行情况。时间统一为 ISO-8601 UTC 字符串。
 
-## 测试隔离（破坏性操作）
+## 三条铁律（2026-12-05 数据丢失事故复盘）
 
-**任何破坏性测试（`POST /api/theme/reset`、`npm run seed`、导入重跑）都必须在独立测试库上执行，
-禁止指向生产库 `apps/admin/data/blog.db`。**
+1. **生产库禁跑 seed。** `npm run seed` 只接受以 `.test.db` 结尾的库；对默认库
+   `apps/admin/data/blog.db` 会直接 exit 2，且不会打开数据库。确需覆盖生产库时必须
+   `--yes --force-prod` **同时**给出（危险，先确认 `backups/history/` 刚有一份快照）。
+2. **破坏性验证必须 `DB_PATH=*.test.db`。** seed、Halo 导入重跑、`POST /api/theme/reset`
+   的测试一律指向独立测试库 + 独立端口；门禁 `qa-gate.test.db` 与主题端到端
+   `theme-e2e.test.db` 就是模板。测试的存储层断言默认跳过，不再回落到生产库。
+3. **出现数据异常先用 `backups/history/` 里最近的快照恢复。** 本机看护脚本每 10 分钟
+   对生产库做在线快照（`backups/history/blog-YYYYMMDD-HHMM.db`，保留 72 份，状态见
+   `snapshot.log`）；部署机见 [`docs/DEPLOY.md`](../DEPLOY.md) §3.5。此外每次
+   seed / import-halo / theme reset 前都会自动写 `apps/admin/data/pre-<op>-<ts>.db`
+   （每种操作保留 5 份）——恢复前先停写并保留现场，步骤见
+   [`docs/admin/MONITORING.md`](MONITORING.md)。
+
+### 破坏性操作前的自动快照
+
+| 操作 | 自动快照 | 保留 |
+|---|---|---|
+| `npm run seed -w apps/admin` | `apps/admin/data/pre-seed-<ts>.db` | 5 份 |
+| `npm run import-halo -w apps/admin` | `apps/admin/data/pre-import-halo-<ts>.db` | 5 份 |
+| `POST /api/theme/reset` | `apps/admin/data/pre-theme-reset-<ts>.db` | 5 份 |
+| `POST /api/theme/reset`（主题 JSON） | `apps/admin/data/theme-backup-<ISO>.json` | 10 份 |
+
+快照使用 SQLite 在线备份 API（等价 `sqlite3 .backup`），WAL 下也是一致副本；
+目标库尚不存在（全新测试库）时不生成快照。
+
+### 测试库示例
 
 ```bash
 # 独立库 + 独立上传目录 + 独立端口（推荐；测试完删除整个目录）
@@ -113,19 +141,21 @@ rm -rf /tmp/gascity-test
 DB_PATH=/tmp/gascity-test/blog.test.db \
 UPLOAD_DIR=/tmp/gascity-test/uploads \
 ADMIN_PORT=3101 ADMIN_HOST=127.0.0.1 \
-npm run start -w apps/admin
+ADMIN_PASSWORD=admin npm run start -w apps/admin
 
-# 或使用仓库内相对路径（apps/admin/data/ 已 gitignore）
-DB_PATH=apps/admin/data/test.db UPLOAD_DIR=apps/admin/data/test-uploads \
+# 或使用仓库内相对路径（apps/admin/data/ 已 gitignore；必须以 .test.db 结尾）
+DB_PATH=apps/admin/data/scratch.test.db UPLOAD_DIR=apps/admin/data/test-uploads \
 ADMIN_PORT=3101 npm run start -w apps/admin
 ```
 
 - `POST /api/theme/reset` 必须带确认：body `{"confirm":true}` 或 query `?confirm=1`，否则
-  `400 {"error":"confirm_required"}`。重置前会把当前 `theme_config` 全量导出到数据库文件同目录的
-  `theme-backup-<ISO>.json`（响应里带 `backup` 路径），只保留最近 10 份。
-- `npm run seed` 默认拒绝执行（非 0 退出），必须显式 `--yes`；若 `DB_PATH` 不以 `.test.db`
-  结尾，会打印「这会清空 posts/settings/categories…」的醒目警告。示例：
-  `DB_PATH=apps/admin/data/test.db npm run seed -w apps/admin -- --yes`。
+  `400 {"error":"confirm_required"}`。重置前自动生成整库快照 `pre-theme-reset-*.db`
+  （保留 5 份），并把当前 `theme_config` 全量导出到数据库文件同目录的
+  `theme-backup-<ISO>.json`（响应里带 `backup` 路径，保留 10 份）。
+- `npm run seed` 默认拒绝执行（不带 `--yes` exit 1）；目标库不以 `.test.db` 结尾且没有
+  `--force-prod` 时 exit 2（两道检查都在打开数据库之前）。示例：
+  `DB_PATH=apps/admin/data/scratch.test.db npm run seed -w apps/admin -- --yes`。
+- `npm run import-halo` 实跑（非 `--dry-run`）前自动生成 `pre-import-halo-*.db` 快照。
 - 测试结束后删除测试库（含 `-wal` / `-shm`）与测试上传目录；生产数据只通过复制备份操作。
 
 ## 管理端页面

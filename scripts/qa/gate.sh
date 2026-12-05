@@ -16,6 +16,7 @@
 #
 # Environment overrides:
 #   QA_ADMIN_PORT (default 3000), QA_BLOG_PORT (default 4321),
+#   QA_GATE_DB_REL (default apps/admin/data/qa-gate.test.db; must end .test.db),
 #   QA_SKIP_INSTALL=1, QA_KEEP_ARTIFACTS=1
 set -uo pipefail
 
@@ -24,8 +25,18 @@ cd "$ROOT"
 
 # The gate is a destructive test run: keep it off the shared dev database.
 # apps/admin/app/db.ts resolves DB_PATH against the repo root.
-QA_DB_REL="apps/admin/data/qa-gate.test.db"
+QA_DB_REL="${QA_GATE_DB_REL:-apps/admin/data/qa-gate.test.db}"
 QA_DB="$ROOT/$QA_DB_REL"
+
+# Hard guard before anything destructive: the gate deletes, seeds and mutates
+# this database. It must be a scratch *.test.db, never apps/admin/data/blog.db.
+case "$QA_DB" in
+  *".test.db") ;;
+  *)
+    printf 'GATE ABORTED: QA_DB must be a *.test.db scratch database (got: %s)\n' "$QA_DB"
+    exit 1
+    ;;
+esac
 ADMIN_PORT="${QA_ADMIN_PORT:-3000}"
 BLOG_PORT="${QA_BLOG_PORT:-4321}"
 ADMIN_BASE="http://127.0.0.1:${ADMIN_PORT}"

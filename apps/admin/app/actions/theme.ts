@@ -54,5 +54,5 @@ export async function postThemeReset(context: RouteContext): Promise<Response> {
     throw validationError({ group: 'expected_string' })
   }
 
-  return json(resetTheme(typeof group === 'string' ? group : undefined))
+  return json(await resetTheme(typeof group === 'string' ? group : undefined))
 }

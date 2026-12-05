@@ -2,15 +2,17 @@
  * 种子数据：3 篇已发布（含代码块、图片、带 TOC 的长文）+ 1 篇草稿
  * + 2 个标签 + 2 条已审核评论（SPEC §7）。
  *
- * 运行：npm run seed -w apps/admin -- --yes
- * 破坏性：会清空博客业务表后重新写入；不带 --yes 时拒绝执行。
- * 独立测试库命名以 `.test.db` 结尾（如 DB_PATH=apps/admin/data/test.db）。
+ * 运行：DB_PATH=apps/admin/data/scratch.test.db npm run seed -w apps/admin -- --yes
+ * 破坏性：会清空博客业务表后重新写入。
+ * 硬性约束：只允许以 `.test.db` 结尾的库；生产库必须同时 `--yes --force-prod`。
+ * 执行前会对已存在的目标库自动生成 `pre-seed-<ts>.db` 快照（保留 5 份）。
  */
 import { excerptFrom, readingTime, slugify, UNCATEGORIZED_CATEGORY } from '@gascity/shared'
 
 import { dbPath, getDb, nowIso } from '../app/db.ts'
 import { ensureTag, setPostTags } from '../app/repo/posts.ts'
 import { ensureCategory } from '../app/repo/taxonomy.ts'
+import { preOpSnapshot } from '../app/snapshots.ts'
 
 interface SeedPost {
   slug: string
@@ -200,10 +202,13 @@ const posts: SeedPost[] = [
   },
 ]
 
-// 破坏性操作保护（SPEC §7 / 事故复盘）：必须显式 --yes，否则直接拒绝；
-// 非 `.test.db` 目标库再打印醒目警告，避免对生产库误跑。
+// 破坏性操作保护（SPEC §7 / 2026-12-05 事故复盘）：
+// 1. 必须显式 --yes；
+// 2. 目标库必须以 `.test.db` 结尾（生产库必须再加 --force-prod，两个条件同时满足）。
+// 两道检查都在打开数据库之前完成，失败时目标库不会被触碰。
 const seedArgs = process.argv.slice(2)
 const confirmed = seedArgs.includes('--yes') || seedArgs.includes('-y')
+const forceProd = seedArgs.includes('--force-prod')
 if (!confirmed) {
   console.error(
     [
@@ -212,19 +217,39 @@ if (!confirmed) {
       '        reactions / views / settings，然后重建种子数据。',
       '',
       '  确认目标是独立测试库后，追加 --yes 再运行：',
-      '    DB_PATH=apps/admin/data/test.db npm run seed -w apps/admin -- --yes',
+      '    DB_PATH=apps/admin/data/scratch.test.db npm run seed -w apps/admin -- --yes',
       '',
     ].join('\n'),
   )
   process.exit(1)
 }
 if (!dbPath.endsWith('.test.db')) {
+  if (!forceProd) {
+    console.error(
+      [
+        '',
+        '[admin] seed 已拒绝执行：DB_PATH 不是独立测试库（必须以 .test.db 结尾）。',
+        `        目标库：${dbPath}`,
+        '',
+        '  破坏性测试请改用测试库：',
+        '    DB_PATH=apps/admin/data/scratch.test.db npm run seed -w apps/admin -- --yes',
+        '',
+        '  确需覆盖生产库时，必须同时追加 --yes --force-prod（危险：会清空全部内容）：',
+        `    DB_PATH=${dbPath} npm run seed -w apps/admin -- --yes --force-prod`,
+        '',
+      ].join('\n'),
+    )
+    process.exit(2)
+  }
   console.warn('!'.repeat(78))
-  console.warn('[admin] 警告：DB_PATH 不以 .test.db 结尾 —— 这会清空 posts/settings/categories…')
+  console.warn('[admin] --force-prod：目标不是 .test.db，仍会清空 posts/settings/categories…')
   console.warn(`[admin] 目标库：${dbPath}`)
-  console.warn('[admin] 生产库请勿运行 seed；破坏性测试请用 DB_PATH=…/test.db。')
+  console.warn('[admin] 已生成 pre-seed 快照；出现问题可从快照恢复。')
   console.warn('!'.repeat(78))
 }
+
+const snapshot = await preOpSnapshot('seed')
+if (snapshot) console.log(`[admin] 快照：${snapshot.file}（${snapshot.bytes} bytes）`)
 
 const db = getDb()
 

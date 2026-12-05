@@ -19,7 +19,9 @@
 #
 # Environment overrides:
 #   QA_THEME_ADMIN_PORT (default 3311), QA_THEME_SITE_PORT (default 4411),
-#   QA_THEME_PROXY_PORT (default 4511), QA_SKIP_INSTALL=1, QA_KEEP_ARTIFACTS=1
+#   QA_THEME_PROXY_PORT (default 4511),
+#   QA_THEME_DB_REL (default apps/admin/data/theme-e2e.test.db; must end .test.db),
+#   QA_SKIP_INSTALL=1, QA_KEEP_ARTIFACTS=1
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -32,7 +34,16 @@ ADMIN_BASE="http://127.0.0.1:${ADMIN_PORT}"
 SITE_BASE="http://127.0.0.1:${SITE_PORT}"
 PROXY_BASE="http://127.0.0.1:${PROXY_PORT}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin}"
-DB_PATH="$ROOT/apps/admin/data/blog.db"
+# 破坏性脚本：只允许测试库；绝不指向生产库 apps/admin/data/blog.db。
+DB_REL="${QA_THEME_DB_REL:-apps/admin/data/theme-e2e.test.db}"
+DB_PATH="$ROOT/$DB_REL"
+case "$DB_PATH" in
+  *".test.db") ;;
+  *)
+    printf 'GATE ABORTED: DB_PATH must be a *.test.db scratch database (got: %s)\n' "$DB_PATH"
+    exit 1
+    ;;
+esac
 ARTIFACTS="${QA_ARTIFACTS_DIR:-${TMPDIR:-/tmp}}"
 ARTIFACTS="${ARTIFACTS%/}/gascity-theme-qa-artifacts"
 RESULT_FILE="$ARTIFACTS/theme-results.txt"
@@ -169,10 +180,10 @@ else
 fi
 
 rm -f "$DB_PATH" "$DB_PATH-wal" "$DB_PATH-shm"
-if npm run seed -w apps/admin >"$ARTIFACTS/seed.log" 2>&1; then
-  step_pass "0c. npm run seed -w apps/admin (fresh DB migrated + seeded)"
+if DB_PATH="$DB_REL" npm run seed -w apps/admin -- --yes >"$ARTIFACTS/seed.log" 2>&1; then
+  step_pass "0c. npm run seed -w apps/admin -- --yes (fresh scratch DB migrated + seeded)"
 else
-  step_fail "0c. npm run seed -w apps/admin"
+  step_fail "0c. npm run seed -w apps/admin -- --yes (scratch DB)"
   tail -30 "$ARTIFACTS/seed.log"
   say "GATE ABORTED: seed failed."
   exit 1
@@ -184,7 +195,7 @@ fi
 say ""
 require_free_port "$ADMIN_PORT" "admin"
 say "starting admin on $ADMIN_BASE ..."
-ADMIN_PASSWORD="$ADMIN_PASSWORD" ADMIN_PORT="$ADMIN_PORT" \
+ADMIN_PASSWORD="$ADMIN_PASSWORD" ADMIN_PORT="$ADMIN_PORT" DB_PATH="$DB_REL" \
   npm run dev -w apps/admin >"$ARTIFACTS/admin-dev.log" 2>&1 &
 ADMIN_PID=$!
 ADMIN_STARTED=1

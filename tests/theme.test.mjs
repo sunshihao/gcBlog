@@ -1,5 +1,5 @@
 /**
- * Theme config API conformance — docs/SPEC.md §6 (v1.2), bead blog-ag8 items 1/4/5.
+ * Theme config API conformance — docs/SPEC.md §6 (v1.2–v1.8), bead blog-ag8 items 1/4/5.
  *
  * Prerequisites: admin running on ADMIN_BASE_URL with a fresh seed
  * (`npm run seed -w apps/admin`); scripts/qa/theme-e2e.sh guarantees that and
@@ -24,9 +24,18 @@ import {
   login,
 } from './helpers.mjs'
 
-/** SPEC §6.1: 7 groups, 51 keys. */
-const GROUP_IDS = ['basic_info', 'basic_style', 'post', 'sidebar', 'page_config', 'pop_notice', 'custom']
-const KEY_COUNT = 51
+/** SPEC §6.1 + §6.5–§6.8: 8 groups, 107 keys (v1.2 51 + v1.4 41 + v1.6 6 + v1.7 9). */
+const GROUP_IDS = [
+  'basic_info',
+  'basic_style',
+  'post',
+  'sidebar',
+  'page_config',
+  'pop_notice',
+  'enhance',
+  'custom',
+]
+const KEY_COUNT = 107
 
 /** Spot checks against the SPEC §6.1 default column. */
 const SPEC_DEFAULTS = {
@@ -73,10 +82,11 @@ const BEAD_12 = {
   inline_css: '.qa-theme-marker{color:#7f3ac2}',
 }
 
-const DB_PATH = path.resolve(process.env.QA_DB_PATH ?? 'apps/admin/data/blog.db')
+/** 存储层断言只在显式提供测试库时执行；未设置时跳过，绝不回落到生产库。 */
+const DB_PATH = process.env.QA_DB_PATH ? path.resolve(process.env.QA_DB_PATH) : null
 
 function themeRowCount() {
-  if (!existsSync(DB_PATH)) return null
+  if (!DB_PATH || !existsSync(DB_PATH)) return null
   const db = new DatabaseSync(DB_PATH, { readOnly: true })
   try {
     return db.prepare('SELECT COUNT(*) AS n FROM theme_config').get().n
@@ -96,9 +106,13 @@ async function putTheme(values) {
 }
 
 async function resetTheme(body) {
+  // 主题重置是破坏性操作：必须显式 confirm（body true 或 query ?confirm=1），
+  // 自 2026-12-04 起服务端缺省返回 400 confirm_required。
+  const payload = body === undefined ? {} : { ...body }
+  payload.confirm = true
   return jsonRequest('/api/theme/reset', {
     method: 'POST',
-    ...(body === undefined ? {} : { json: body }),
+    json: payload,
     useSession: true,
   })
 }
@@ -133,7 +147,7 @@ test('theme: GET is public; schema/PUT/reset are 401 without a session', async (
   assertErrorBody(assert, reset.data, 'unauthorized')
 })
 
-test('theme: admin session unlocks the schema (7 groups / 51 fields)', async () => {
+test('theme: admin session unlocks the schema (8 groups / 107 fields)', async () => {
   const { res } = await login()
   assert.equal(res.status, 204)
 
@@ -166,8 +180,20 @@ test('theme: admin session unlocks the schema (7 groups / 51 fields)', async () 
   const byKey = new Map(fields.map((field) => [field.key, field]))
   assert.deepEqual(
     fields.filter((field) => field.type === 'attachment').map((field) => field.key),
-    ['author_avatar', 'logo', 'logo_night', 'hero_image', 'default_cover', 'friends_avatar_default'],
-    'attachment fields drive the media-library picker (SPEC §6.3)',
+    [
+      'author_avatar',
+      'logo',
+      'logo_night',
+      'favicon',
+      'hero_image',
+      'bg_image',
+      'default_cover',
+      'donate_wechat',
+      'donate_alipay',
+      'friends_avatar_default',
+      'cursor_custom',
+    ],
+    'attachment fields drive the media-library picker (SPEC §6.3/§6.5/§6.7)',
   )
   assert.deepEqual(byKey.get('font_size').options, [15, 16, 17, 18])
   assert.deepEqual(byKey.get('list_cover_mode').options, ['full', 'left', 'none'])
@@ -176,7 +202,7 @@ test('theme: admin session unlocks the schema (7 groups / 51 fields)', async () 
   assert.equal(byKey.get('content_width').max, 900)
 })
 
-test('theme: GET returns all 51 defaults merged, matching the schema defaults', async () => {
+test('theme: GET returns all 107 defaults merged, matching the schema defaults', async () => {
   const { res: resetRes, data: resetData } = await resetTheme({})
   assert.equal(resetRes.status, 200, 'reset before the defaults check')
   assert.ok(resetData.reset >= 0)
@@ -219,8 +245,9 @@ test('theme: PUT rejects unknown keys, bad types/enums/ranges and invalid bodies
   await expectValidation(await putTheme({ sidebar_widgets: 'profile' }), {
     sidebar_widgets: 'expected_array',
   })
-  await expectValidation(await putTheme({ sidebar_widgets: ['profile', 'profile'] }), {
-    sidebar_widgets: 'duplicate_item',
+  // v1.8：同 id 重复按「后者为准」去重，不报错；非法方向后缀才 400。
+  await expectValidation(await putTheme({ sidebar_widgets: ['profile@up'] }), {
+    sidebar_widgets: 'invalid_side',
   })
   await expectValidation(await putTheme({ sidebar_widgets: ['nope'] }), {
     sidebar_widgets: 'invalid_item',
@@ -318,11 +345,8 @@ test('theme: group reset clears only that group; full reset empties theme_config
   if (themeRowCount() !== null) assert.equal(themeRowCount(), 8)
 
   const versionBefore = afterGroup.version
-  // No body: readOptionalJsonObject treats it as {} and resets everything.
-  const allReset = await jsonRequest('/api/theme/reset', {
-    method: 'POST',
-    useSession: true,
-  })
+  // resetTheme() 会带上 confirm:true；不传 group 即重置全部。
+  const allReset = await resetTheme()
   assert.equal(allReset.res.status, 200)
   assert.equal(allReset.data.reset, 8)
 

@@ -1100,9 +1100,11 @@ test('cascade: deleting a post removes post_tags/comments/reactions/views', asyn
   assert.ok(!dump.data.comments.some((row) => row.post_id === post.id))
 
   // Verify reactions/views at the storage layer: /api/export deliberately omits them.
-  const dbPath = path.resolve(process.env.QA_DB_PATH ?? 'apps/admin/data/blog.db')
-  if (existsSync(dbPath)) {
-    const db = new DatabaseSync(dbPath, { readOnly: true })
+  // Only when a scratch DB is explicitly provided — never fall back to
+  // apps/admin/data/blog.db (2026-12-05 incident: tests must not touch production).
+  const storageDbPath = process.env.QA_DB_PATH ? path.resolve(process.env.QA_DB_PATH) : null
+  if (storageDbPath && existsSync(storageDbPath)) {
+    const db = new DatabaseSync(storageDbPath, { readOnly: true })
     try {
       for (const table of ['posts', 'post_tags', 'comments', 'reactions', 'views']) {
         const column = table === 'posts' ? 'id' : 'post_id'

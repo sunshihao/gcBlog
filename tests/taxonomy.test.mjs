@@ -40,7 +40,8 @@ import {
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const MIGRATIONS = path.join(ROOT, 'apps/admin/db/migrations')
-const DB_PATH = path.resolve(process.env.QA_DB_PATH ?? path.join(ROOT, 'apps/admin/data/blog.db'))
+/** 存储层断言只在显式提供测试库时执行；未设置时跳过，绝不回落到生产库。 */
+const DB_PATH = process.env.QA_DB_PATH ? path.resolve(process.env.QA_DB_PATH) : null
 const DIST = path.join(ROOT, 'apps/blog/dist')
 
 const SEED = {
@@ -194,7 +195,10 @@ test('migration 0004: legacy 0001→0003 data backfills categories from the firs
   }
 })
 
-test('seed: every post has a category and the first-tag rule holds on the live DB', () => {
+test(
+  'seed: every post has a category and the first-tag rule holds on the live DB',
+  { skip: DB_PATH === null ? 'QA_DB_PATH not set — refusing to read the production DB' : false },
+  () => {
   assert.ok(fs.existsSync(DB_PATH), `database at ${DB_PATH}`)
   const db = new DatabaseSync(DB_PATH, { readOnly: true })
   try {
@@ -236,7 +240,8 @@ test('seed: every post has a category and the first-tag rule holds on the live D
   } finally {
     db.close()
   }
-})
+  },
+)
 
 // ---------------------------------------------------------------------------
 // 2. Public taxonomy API

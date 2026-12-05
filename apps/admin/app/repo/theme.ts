@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import { dbPath, getDb, nowIso } from '../db.ts'
 import { validationError } from '../http.ts'
+import { preOpSnapshot } from '../snapshots.ts'
 import {
   THEME_FIELDS,
   THEME_FIELD_BY_KEY,
@@ -199,9 +200,11 @@ function writeThemeBackup(): string {
 
 /**
  * POST /api/theme/reset：`group` 缺省重置全部；未知组 400。
- * 返回实际删除的行数与备份文件路径。
+ * 重置前先对整库生成 `pre-theme-reset-<ts>.db` 快照（保留 5 份），
+ * 再把当前 `theme_config` 导出为 `theme-backup-<ISO>.json`。
+ * 返回实际删除的行数与主题 JSON 备份路径。
  */
-export function resetTheme(group?: string): { reset: number; backup: string } {
+export async function resetTheme(group?: string): Promise<{ reset: number; backup: string }> {
   const db = getDb()
   let keys: string[] | null = null
 
@@ -209,6 +212,11 @@ export function resetTheme(group?: string): { reset: number; backup: string } {
     const definition = THEME_GROUPS.find((item) => item.id === group)
     if (!definition) throw validationError({ group: 'unknown' })
     keys = definition.fields.map((field) => field.key)
+  }
+
+  const snapshot = await preOpSnapshot('theme-reset')
+  if (snapshot) {
+    console.log(`[admin] theme reset 快照：${snapshot.file}（${snapshot.bytes} bytes）`)
   }
 
   const backup = writeThemeBackup()
