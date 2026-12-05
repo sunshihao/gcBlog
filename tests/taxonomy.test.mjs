@@ -2,7 +2,8 @@
  * 标签与分类（docs/SPEC.md §7，v1.3）端到端契约 — bead blog-bzp。
  *
  * Prerequisites: admin on ADMIN_BASE_URL with a fresh seed (`npm run seed -w
- * apps/admin`); scripts/qa/gate.sh seeds and boots it. gate.sh runs this suite
+ * apps/admin -- --yes`, DB_PATH=…qa-gate.test.db); scripts/qa/gate.sh seeds
+ * and boots it. gate.sh runs this suite
  * right after the seed and before tests/api.test.mjs, so the seed taxonomy is
  * pristine. Every fixture created here is deleted again and the last test
  * asserts the seed state is restored.

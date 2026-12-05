@@ -285,3 +285,111 @@ QA_ADMIN_PORT=3001 QA_BLOG_PORT=4322 bash scripts/qa/gate.sh
 4. **公开分类列表包含 0 篇分类**：草稿独占的分类会以 `count:0` 出现在公开列表（`uncategorized` 按 §7.2 必须包含）；已断言草稿不进入计数、列表与 `?category=` 结果。
 5. **`GET /api/categories` 返回额外的 `page`/`limit`**：SPEC §7.2 只要求 `{items,total}`；额外字段是向后兼容的扩展，不算违约。
 6. **管理端 UI 无浏览器自动化**：按 bead 口径只做页面壳 + bundle 关键标记断言（既有 QA 口径一致）。
+
+---
+
+# Dream2.0 Plus 版面还原验收 — blog-4oa（docs/style-restore-dream2.md §4）
+
+- **日期**：2026-12-05（UTC）
+- **被测 commit**：`414ab9e11a5c004d58afa2536fa17922589251f3`（本地 main；另在 `4e9d93f1af4b23b8a3bfd1ff2df139838084f86e` 复跑，结果相同）
+- **干净克隆**：`/tmp/qa-dream2b`（本地仓库 clone 该 commit，工作区无 `node_modules/`、无未提交文件；开跑时 GitHub HTTPS 不可达，见「环境说明」）
+- **环境**：macOS (darwin 27.2.0)，Node **v25.9.0**，npm 11.12.1
+- **门禁**：`QA_SKIP_INSTALL=1 QA_ADMIN_PORT=3001 QA_BLOG_PORT=4322 bash scripts/qa/gate.sh`（install 单独执行：`npm install --no-audit --no-fund --cache /tmp/qa-npm-cache` → exit 0）
+- **结论**：**FAIL（verdict: iterate）** — 8 条口径 7 条 PASS；无障碍项因「文章页正文 h1 与页面标题 h1 重复」失败。taxonomy **16/16**、API **22/22**、博客输出 **13/13**、Dream2 套件 **9/10**，仓库卫生 PASS。缺陷已建 bead `blog-mtr` 回派 `gascity/blogteam.astro-dev`。
+
+## 一、逐条验收（文档第 4 节 8 条）
+
+| # | 口径 | 结果 | 证据（`tests/dream2.test.mjs`，默认种子构建 + fixture 重建两层） |
+|---|---|---|---|
+| 1 | 全部路由 200 | **PASS** | `/`、3 篇文章页、`/archives`、`/page/1/`、`/categories/`、`/categories/remix/`、`/tags/`、`/tags/remix/`、`/about`、`/search` 均 200 + `text/html` + `lang="zh-CN"`；`/404` 为真实页面 200，未知路径真 404；RSS/sitemap 由既有 3c 套件继续覆盖 |
+| 2 | 首页 Banner + 通知条 + 首篇 cover 卡 + 其余 small 卡 + 分页 | **PASS** | Banner：`aria-labelledby="hero-title"`、站名/副标题、社交链接（含 `/rss.xml`）、滚动箭头、内置 hero 图；种子 `index_notice` 为空 → 无空通知条（`data-index-notice` 不出现）；首卡 `post-item--cover card-cover`（分类/日期/阅读量/阅读时长/摘要）+ 其余 `post-item--small card-small`（精选徽章/分类 chip/日期/摘要）；`N 篇 · 第 1 / M 页`。fixture 构建写入通知条 + 6 部件顺序 + 默认封面并补 8 篇文章：通知条含关闭按钮、`sessionStorage` 键、10 卡首页 + `/page/2` 分页、small 卡缩略图全部命中 |
+| 3 | 详情面包屑 + 元信息行 + 封面 + 版权块 + 上下篇 + 相关 + 评论 | **FAIL（仅 h1）** | 面包屑（首页/分类/当前页 `aria-current`）、`article-title`、元信息（作者/日期/字数/浏览/阅读时长/分类）、`heading-anchor`、版权块（标题/原文链接/作者/CC BY-NC-SA 4.0/转载说明）、上下篇、评论挂载点、相关文章网格、TOC 侧栏 + 移动抽屉、sticky 侧栏均 PASS；fixture 构建给种子文章套默认封面 PASS。**唯一失败**：长文文章页内 `<article class="card article-card">` 有两个 h1（页面 `<h1 class="article-title">` + 正文 Markdown 首行 `<h1>`），见缺陷 `blog-mtr` |
+| 4 | `/archives` 年分组时间轴 | **PASS** | `2026 年` + 总数、`11 月` + 月计数、每篇一条 `<article class="media">`、文章/分类链接；草稿不出现在时间轴；`/page/1/` 复用同一时间轴卡片 |
+| 5 | 分类/标签网格 + 计数 | **PASS** | `/categories/`：`N 个分类 · M 篇文章`，Remix 2 篇 / SQLite 1 篇网格卡；分类归档页复用首页卡片且只含本分类文章；`/tags/`：`N 个标签 · M 次标记`，Remix 3 / SQLite 1；`/tags/remix/` 计数与列表正确 |
+| 6 | 侧栏 6 部件按配置顺序 + sticky + 移动抽屉 | **PASS** | 首页/文章页 DOM 顺序严格跟随 `theme.sidebar_widgets`（过滤无可渲染数据部件）；`site-sidebar--sticky` + 布局包装、`sidebar-toggle`/backdrop/`#sidebar-panels` 抽屉、CSS 断点 1023.98px/1024px、`.is-open` 打开态齐全；fixture 配置 `tags,recent,profile,categories,random,notice` 六部件顺序全部命中（含通知条部件） |
+| 7 | 视觉 token + 预算 | **PASS** | 暗色 `#080c28`、卡面 `rgba(40,44,52,.6)`、边框 `#414243`、阴影 `1px 1px 3px 1px #1b1b1b`、`--radius-card: 8px`；亮色 `rgba(255,255,255,.94)` / `#ebeef5`、`data-theme="light"` 手动选择器（非系统媒体查询）；`theme-color` 双主题、暗色默认；`prefers-reduced-motion`、`:focus-visible`、回到顶部控件齐全。`apps/blog/package.json` 运行时依赖未新增；文章页客户端 JS **8.95KB gzip**（预算 30KB） |
+| 8 | 无障碍（标题层级连续） | **FAIL** | 首页/归档/关于的标题层级连续 PASS，`main`/`footer`/侧栏 `aria-label` PASS；文章页因正文自带 h1 与页面标题重复，h1 计数为 2 → 文档 §4.8「标题层级连续」不达标（缺陷 `blog-mtr`） |
+
+**亮/暗 DOM/CSS 证据（替代截图）**：
+
+```
+dark : --bg #080c28 · card rgba(40,44,52,.6) · border #414243 · --radius-card 8px
+       <meta name="theme-color" content="#080c28" media="(prefers-color-scheme: dark)">
+       <html … data-default-dark="true">（暗色为默认）
+light: card rgba(255,255,255,.94) · border #ebeef5
+       :root[data-theme="light"] 选择器存在（手动切换，非 OS 强制）
+       <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+```
+
+## 二、原始输出（摘要）
+
+```
+PASS  1b. npm run build -w apps/admin (exit 0)
+PASS  1c. npm run seed -w apps/admin -- --yes (fresh scratch DB migrated + seeded)
+PASS  2a. admin boots with the README command and answers /api/auth/me
+PASS  2b. taxonomy contract suite (tests/taxonomy.test.mjs) → tests 16, pass 16, fail 0
+PASS  2c. API contract suite (tests/api.test.mjs)           → tests 22, pass 22, fail 0
+PASS  3a. BLOG_API_URL=... npm run build -w apps/blog (exit 0)
+PASS  3b. built site serves (scripts/qa/serve-dist.mjs)
+PASS  3c. blog output suite (tests/blog.test.mjs)           → tests 13, pass 13, fail 0
+FAIL  3d. Dream2.0 layout suite (tests/dream2.test.mjs)     → tests 10, pass 9, fail 1
+INFO  dist size: 812K (28 files)
+PASS  5. repository hygiene (no db/env/dist/secrets tracked)
+GATE: FAIL — see $TMPDIR/gascity-qa-artifacts/*.log
+```
+
+Dream2 套件逐用例：
+
+```
+✔ every route renders (home, post, archives, taxonomy, about, search, 404)
+✔ home: banner, cover card, small cards and card meta from seed data
+✖ post: breadcrumb, meta row, anchors, copyright, prev/next, related, comments
+✔ archives: year-grouped timeline, month headings and reuse by /page/1
+✔ taxonomy pages: category/tag grids with counts and card lists
+✔ sidebar: widgets render in theme order, sticky aside, mobile drawer
+✔ tokens: dark/light Dream2.0 values, radii, reduced motion, focus rings
+✔ a11y: heading order, breadcrumb/sidebar labels, single h1
+✔ budget: no new runtime dependencies and article JS under 30KB gzip
+✔ fixture: notice bar, configured widget order, pagination and post cover
+
+AssertionError [ERR_ASSERTION]: post article: exactly one h1
+  2 !== 1
+    at assertHeadingOrder (tests/dream2.test.mjs:134:10)
+```
+
+复现：
+
+```bash
+rm -rf /tmp/qa-dream2b && git clone <本仓库> /tmp/qa-dream2b && cd /tmp/qa-dream2b
+npm install --no-audit --no-fund --cache /tmp/qa-npm-cache
+QA_SKIP_INSTALL=1 QA_ADMIN_PORT=3001 QA_BLOG_PORT=4322 bash scripts/qa/gate.sh
+```
+
+## 三、缺陷与回派
+
+| bead | 严重度 | 属主 | 状态 | 摘要 |
+|---|---|---|---|---|
+| `blog-mtr` | P1 bug | `gascity/blogteam.astro-dev` | open（已 `gc sling`） | 文章页正文首个 h1 与页面标题重复 → 一页两个 h1 |
+
+- **复现**：`/posts/markdown-longform-guide/`（seed 三篇已发布文章均中招）同时输出 `<h1 class="article-title">…</h1>` 与正文 Markdown 首行的裸 `<h1>…</h1>`（无 id、无锚点、不进 TOC）。
+- **根因**：`apps/admin/scripts/seed.ts` 三篇种子文章均以 `# <title>` 开头；`apps/blog/src/lib/markdown.ts` 的 `addHeadingIds` 只处理 h2/h3，正文 h1 原样透传。Halo 导入的 Markdown 若自带 h1 同样触发（`import-halo.ts` 未剥离）。
+- **建议修复**：在 markdown 渲染层把正文 h1 降为 h2（页面标题保留唯一 h1），或去掉与文章标题重复的首个 h1；不建议只改 seed 内容，导入内容形态相同。
+- **验收线**：文章页 article 内恰有一个 h1、标题层级连续；`tests/dream2.test.mjs` 3d 全绿；`tests/blog.test.mjs` 13/13 无回归。
+
+## 四、门禁改动（本宗提交）
+
+| 文件 | 变更 |
+|---|---|
+| `tests/dream2.test.mjs` | 新增 Dream2.0 验收套件（10 用例，两层）：默认种子构建逐条断言 §4 结构；fixture 构建临时写入通知条/部件顺序/默认封面并补 8 篇文章 → 断言配置驱动分支与分页，`finally` 恢复主题与文章数 |
+| `scripts/qa/gate.sh` | seed 改为 `DB_PATH=apps/admin/data/qa-gate.test.db` + `--yes`（不动共享库）；管理端保持运行贯穿 3d（fixture 需要改主题配置）；新增 3d dream2 套件；EXIT trap 统一收口 |
+| `tests/blog.test.mjs` | 标签索引断言放宽为允许 `<a>` 附加属性；dist 体积预算排除 `uploads/`（构建期镜像的环境相关媒体，非站点代码） |
+| `tests/taxonomy.test.mjs` | 前置条件注释同步 scratch DB 口径（断言未改） |
+
+## 五、环境说明与已知限制
+
+1. **GitHub HTTPS 不可达**：本轮报告落盘时 `curl https://github.com` 15s 超时、`git fetch` 连不上，因此门禁在本地仓库的干净克隆（`414ab9e`，无 node_modules/未提交文件）上执行；网络恢复后补推 QA 提交。被测 commit 与背景见上。
+2. **端口**：3000/4321 被长驻 admin/astro dev 占用，门禁改用 3001/4322；`gate.sh` 的 README preview 冒烟仅在 4321 时执行（既有口径）。
+3. **dist 812K（28 files）**：包含 `uploads/` 媒体镜像；站点代码预算单独统计（`tests/blog.test.mjs` 已排除 uploads/），Dream2 的 JS 预算只计文章页脚本（8.95KB gzip）。
+4. **`qa-tag` 残留**：沿用既有口径，API 套件隐式创建的 `qa-tag` 会导致 `/tags` 出现 0 计数项；Dream2 分类/标签断言按 API 实时计数，不受影响。
+5. **无浏览器级截图**：按 bead 允许的「DOM 证据」口径，亮/暗两套以构建产物 CSS token + `theme-color`/`data-default-dark` HTML 断言之（见 §一第 7 条）。
+6. **4oa 状态**：暂留 in_progress 并标注阻塞于 `blog-mtr`；astro-dev 修复后重跑 `bash scripts/qa/gate.sh`，3d 全绿再 close。

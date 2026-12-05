@@ -4,10 +4,13 @@
 #
 # What it does, in order:
 #   1. npm install (skip with QA_SKIP_INSTALL=1)
-#   2. build admin + seed a fresh database
+#   2. build admin + seed a fresh scratch database (qa-gate.test.db — the
+#      destructive seed guard requires --yes and a standalone test DB)
 #   3. boot the admin (README's `npm run dev` command) and run
 #      tests/taxonomy.test.mjs then tests/api.test.mjs
-#   4. build the blog against that API and run tests/blog.test.mjs on the dist
+#   4. build the blog against that API and run tests/blog.test.mjs and
+#      tests/dream2.test.mjs on the dist (the admin stays up for the latter:
+#      its fixture rebuild flips theme config, then restores it)
 #   5. repository hygiene checks
 #   6. print a per-item pass/fail summary; exit non-zero on any failure
 #
@@ -19,6 +22,10 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
+# The gate is a destructive test run: keep it off the shared dev database.
+# apps/admin/app/db.ts resolves DB_PATH against the repo root.
+QA_DB_REL="apps/admin/data/qa-gate.test.db"
+QA_DB="$ROOT/$QA_DB_REL"
 ADMIN_PORT="${QA_ADMIN_PORT:-3000}"
 BLOG_PORT="${QA_BLOG_PORT:-4321}"
 ADMIN_BASE="http://127.0.0.1:${ADMIN_PORT}"
@@ -120,13 +127,13 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 2. Fresh database + seed
+# 2. Fresh scratch database + seed
 # ---------------------------------------------------------------------------
-rm -f apps/admin/data/blog.db apps/admin/data/blog.db-wal apps/admin/data/blog.db-shm
-if npm run seed -w apps/admin >"$ARTIFACTS/seed.log" 2>&1; then
-  step_pass "1c. npm run seed -w apps/admin (fresh DB migrated + seeded)"
+rm -f "$QA_DB" "$QA_DB-wal" "$QA_DB-shm"
+if DB_PATH="$QA_DB_REL" npm run seed -w apps/admin -- --yes >"$ARTIFACTS/seed.log" 2>&1; then
+  step_pass "1c. npm run seed -w apps/admin -- --yes (fresh scratch DB migrated + seeded)"
 else
-  step_fail "1c. npm run seed -w apps/admin"
+  step_fail "1c. npm run seed -w apps/admin -- --yes"
   tail -30 "$ARTIFACTS/seed.log"
 fi
 
@@ -136,7 +143,7 @@ fi
 say ""
 require_free_port "$ADMIN_PORT" "admin"
 say "starting admin on $ADMIN_BASE ..."
-ADMIN_PASSWORD=admin ADMIN_PORT="$ADMIN_PORT" \
+ADMIN_PASSWORD=admin ADMIN_PORT="$ADMIN_PORT" DB_PATH="$QA_DB_REL" \
   npm run dev -w apps/admin >"$ARTIFACTS/admin-dev.log" 2>&1 &
 ADMIN_PID=$!
 ADMIN_STARTED=1
@@ -147,14 +154,14 @@ if wait_http "$ADMIN_BASE/api/auth/me"; then
   # and rebuilds the blog once with a fixture post (category ≠ first tag)
   # before step 3a rebuilds the default site for the blog suite.
   if ADMIN_BASE_URL="$ADMIN_BASE" ADMIN_PASSWORD=admin \
-      QA_DB_PATH="$ROOT/apps/admin/data/blog.db" \
+      QA_DB_PATH="$QA_DB" \
       node --test tests/taxonomy.test.mjs >"$ARTIFACTS/taxonomy-tests.log" 2>&1; then
     step_pass "2b. taxonomy contract suite (tests/taxonomy.test.mjs)"
   else
     step_fail "2b. taxonomy contract suite (tests/taxonomy.test.mjs)"
   fi
   if ADMIN_BASE_URL="$ADMIN_BASE" ADMIN_PASSWORD=admin \
-      QA_DB_PATH="$ROOT/apps/admin/data/blog.db" \
+      QA_DB_PATH="$QA_DB" \
       node --test tests/api.test.mjs >"$ARTIFACTS/api-tests.log" 2>&1; then
     step_pass "2c. API contract suite (tests/api.test.mjs)"
   else
@@ -177,13 +184,9 @@ else
   tail -40 "$ARTIFACTS/blog-build.log"
 fi
 
-if [ -n "$ADMIN_PID" ]; then
-  kill "$ADMIN_PID" 2>/dev/null || true
-  pkill -P "$ADMIN_PID" 2>/dev/null || true
-  kill_port "$ADMIN_PORT"
-  ADMIN_PID=""
-  sleep 1
-fi
+# The admin stays up through the blog suites: tests/dream2.test.mjs flips
+# theme config (notice / widget order / default cover), rebuilds a fixture
+# site with `--outDir`, then restores the config. The EXIT trap stops it.
 
 if [ -d apps/blog/dist ]; then
   say ""
@@ -202,10 +205,18 @@ if [ -d apps/blog/dist ]; then
     else
       step_fail "3c. blog output suite (tests/blog.test.mjs)"
     fi
+    if SITE_BASE_URL="$SITE_BASE" DIST_DIR="$ROOT/apps/blog/dist" BLOG_API_URL="$ADMIN_BASE" \
+        ADMIN_BASE_URL="$ADMIN_BASE" ADMIN_PASSWORD=admin \
+        node --test tests/dream2.test.mjs >"$ARTIFACTS/dream2-tests.log" 2>&1; then
+      step_pass "3d. Dream2.0 layout suite (tests/dream2.test.mjs)"
+    else
+      step_fail "3d. Dream2.0 layout suite (tests/dream2.test.mjs)"
+    fi
   else
     step_fail "3b. built site failed to serve"
     tail -20 "$ARTIFACTS/blog-serve.log"
     step_fail "3c. blog output suite (site unavailable)"
+    step_fail "3d. Dream2.0 layout suite (site unavailable)"
   fi
 
   if [ -n "$BLOG_PID" ]; then
