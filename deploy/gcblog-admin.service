@@ -1,0 +1,32 @@
+[Unit]
+Description=GasCity Blog Admin (JSON API + 管理端)
+Documentation=file:///srv/gcblog/docs/DEPLOY.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gcblog
+Group=gcblog
+WorkingDirectory=/srv/gcblog
+EnvironmentFile=/srv/gcblog/.env.admin
+# 用 `which npm` 的输出替换下面的路径（nvm 用户尤其注意）
+ExecStart=/usr/bin/npm start -w apps/admin
+Restart=always
+RestartSec=3
+TimeoutStopSec=10
+KillSignal=SIGTERM
+
+# 加固（SQLite 需要写自己的 data 目录，其余保持只读）
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/srv/gcblog/apps/admin/data
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=gcblog-admin
+
+[Install]
+WantedBy=multi-user.target

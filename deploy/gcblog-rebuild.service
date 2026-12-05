@@ -1,0 +1,16 @@
+[Unit]
+Description=GasCity Blog 静态站重建（内容变更时）
+Documentation=file:///srv/gcblog/docs/DEPLOY.md
+Wants=gcblog-admin.service
+After=gcblog-admin.service
+
+[Service]
+Type=oneshot
+User=gcblog
+Group=gcblog
+WorkingDirectory=/srv/gcblog
+EnvironmentFile=/srv/gcblog/.env.blog
+ExecStart=/srv/gcblog/deploy/rebuild-if-changed.sh
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=gcblog-rebuild
