@@ -393,3 +393,96 @@ QA_SKIP_INSTALL=1 QA_ADMIN_PORT=3001 QA_BLOG_PORT=4322 bash scripts/qa/gate.sh
 4. **`qa-tag` 残留**：沿用既有口径，API 套件隐式创建的 `qa-tag` 会导致 `/tags` 出现 0 计数项；Dream2 分类/标签断言按 API 实时计数，不受影响。
 5. **无浏览器级截图**：按 bead 允许的「DOM 证据」口径，亮/暗两套以构建产物 CSS token + `theme-color`/`data-default-dark` HTML 断言之（见 §一第 7 条）。
 6. **4oa 状态**：暂留 in_progress 并标注阻塞于 `blog-mtr`；astro-dev 修复后重跑 `bash scripts/qa/gate.sh`，3d 全绿再 close。
+
+---
+
+# Dream2.0 Plus 版面还原验收（复跑收口） — blog-4oa
+
+> 本节为 `blog-mtr` 修复后的复跑记录，取代上文 2026-12-05 `414ab9e` 的 FAIL（9/10）结论。
+
+- **日期**：2026-12-05（UTC）
+- **被测 commit**：`120bf710fe3d7b18fbd5c13f9a6f10c1859d61be`（验收时 origin/main；含 `9a373f3` 的 blog-mtr 修复与 `120bf71` 代码窗组件 blog-cbc）
+- **干净克隆**：`/tmp/qa-blog`（`git clone /Users/ssh/HermesWorkspace/projects/gascity /tmp/qa-blog`；HEAD=`120bf71`，`git status --porcelain` 为空，无 `node_modules/`。GitHub HTTPS 本轮持续 `SSL connection timeout`，经 mayor 邮件 `ga-wisp-hpmwdz` 确认改用本地仓库干净克隆——只含已提交内容，等价于无 WIP 的干净树）
+- **环境**：macOS (darwin 27.2.0)，Node **v25.9.0**，npm 11.12.1
+- **安装**：`npm install --no-audit --no-fund --cache /tmp/qa-npm-cache` → exit 0
+- **门禁**：`QA_SKIP_INSTALL=1 QA_ADMIN_PORT=3001 QA_BLOG_PORT=4322 bash scripts/qa/gate.sh` → **exit 0 / GATE: PASS**
+- **结论**：**PASS** — 文档第 4 节 8 条口径全部通过；taxonomy **16/16**、API **22/22**、博客输出 **13/13**、Dream2 **10/10**；`blog-mtr` 修复经 3d 单 h1 断言验证；本轮无新缺陷。
+
+## 一、逐条验收（文档第 4 节 8 条）
+
+| # | 口径 | 结果 | 证据（`tests/dream2.test.mjs` 10/10，默认种子构建 + fixture 重建两层） |
+|---|---|---|---|
+| 1 | 全部路由 200 | **PASS** | `/`、3 篇文章页、`/archives`、`/page/1/`、`/categories/`、`/categories/remix/`、`/tags/`、`/tags/remix/`、`/about`、`/search` 均 200 + `text/html` + `lang="zh-CN"`；`/404` 为真实页面 200，未知路径真 404 |
+| 2 | 首页 Banner + 通知条 + 首篇 cover 卡 + 其余 small 卡 + 分页 | **PASS** | Banner：`aria-labelledby="hero-title"`、站名/副标题、社交链接（含 `/rss.xml`）、滚动箭头、内置 hero 图；种子 `index_notice` 为空 → 无空通知条；首卡 `post-item--cover card-cover`（分类/日期/阅读量/阅读时长/摘要）+ 其余 `post-item--small card-small`（精选徽章/分类 chip/日期/摘要）；`N 篇 · 第 1 / M 页`。fixture 构建写入通知条 + 6 部件顺序 + 默认封面并补 8 篇文章：通知条含关闭按钮、`sessionStorage` 键、10 卡首页 + `/page/2` 分页、small 卡缩略图全部命中 |
+| 3 | 详情面包屑 + 元信息行 + 封面 + 版权块 + 上下篇 + 相关 + 评论 | **PASS** | 面包屑（首页/分类/当前页 `aria-current`）、`article-title`、元信息（作者/日期/字数/浏览/阅读时长/分类）、`heading-anchor`、版权块（标题/原文链接/作者/CC BY-NC-SA 4.0/转载说明）、上下篇、评论挂载点、相关文章网格、TOC 侧栏 + 移动抽屉、sticky 侧栏均 PASS；fixture 构建给种子文章套默认封面 PASS；**正文 h1 已降级，article 内仅 1 个 h1**（见第 8 条） |
+| 4 | `/archives` 年分组时间轴 | **PASS** | `2026 年` + 总数、`11 月` + 月计数、每篇一条 `<article class="media">`、文章/分类链接；草稿不出现在时间轴；`/page/1/` 复用同一时间轴卡片 |
+| 5 | 分类/标签网格 + 计数 | **PASS** | `/categories/`：`N 个分类 · M 篇文章`，Remix 2 篇 / SQLite 1 篇网格卡；分类归档页复用首页卡片且只含本分类文章；`/tags/`：`N 个标签 · M 次标记`，Remix 3 / SQLite 1；`/tags/remix/` 计数与列表正确 |
+| 6 | 侧栏 6 部件按配置顺序 + sticky + 移动抽屉 | **PASS** | 首页/文章页 DOM 顺序严格跟随 `theme.sidebar_widgets`（过滤无可渲染数据部件）；`site-sidebar--sticky` + 布局包装、`sidebar-toggle`/backdrop/`#sidebar-panels` 抽屉、CSS 断点 1023.98px/1024px、`.is-open` 打开态齐全；fixture 配置 `tags,recent,profile,categories,random,notice` 六部件顺序全部命中（含通知条部件） |
+| 7 | 视觉 token + 预算 | **PASS** | 暗色 `#080c28`、卡面 `rgba(40,44,52,.6)`、边框 `#414243`、阴影 `1px 1px 3px 1px #1b1b1b`、`--radius-card: 8px`；亮色 `rgba(255,255,255,.94)` / `#ebeef5`、`data-theme="light"` 手动选择器（非系统媒体查询）；`theme-color` 双主题、暗色默认；`prefers-reduced-motion`、`:focus-visible`、回到顶部控件齐全。`apps/blog/package.json` 运行时依赖未新增；文章页客户端 JS **11.31KB gzip**（预算 30KB；`120bf71` 代码窗带来 +2.36KB，较上轮 8.95KB 仍余量充足）；dist 992K / 28 files（含 `uploads/`） |
+| 8 | 无障碍（标题层级连续） | **PASS** | 文章页 `<article class="card article-card">` 内恰有 1 个 h1（`用 Markdown 写长文：结构、节奏与可读性`）+ 7 个 h2，正文裸 h1 已由 `9a373f3` 降为 h2；首页/归档/关于标题层级连续 PASS，`main`/`footer`/侧栏 `aria-label` PASS |
+
+**亮/暗 DOM/CSS 证据（替代截图）**：
+
+```
+dark : --bg #080c28 · card rgba(40,44,52,.6) · border #414243 · --radius-card 8px
+       <meta name="theme-color" content="#080c28" media="(prefers-color-scheme: dark)">
+       <html … data-default-dark="true">（暗色为默认）
+light: card rgba(255,255,255,.94) · border #ebeef5
+       :root[data-theme="light"] 选择器存在（手动切换，非 OS 强制）
+       <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+```
+
+## 二、原始输出（摘要）
+
+```
+PASS  1b. npm run build -w apps/admin (exit 0)
+PASS  1c. npm run seed -w apps/admin -- --yes (fresh scratch DB migrated + seeded)
+PASS  2a. admin boots with the README command and answers /api/auth/me
+PASS  2b. taxonomy contract suite (tests/taxonomy.test.mjs) → tests 16, pass 16, fail 0
+PASS  2c. API contract suite (tests/api.test.mjs)           → tests 22, pass 22, fail 0
+PASS  3a. BLOG_API_URL=... npm run build -w apps/blog (exit 0)
+PASS  3b. built site serves (scripts/qa/serve-dist.mjs)
+PASS  3c. blog output suite (tests/blog.test.mjs)           → tests 13, pass 13, fail 0
+PASS  3d. Dream2.0 layout suite (tests/dream2.test.mjs)     → tests 10, pass 10, fail 0
+       [dream2] article JS: 11.31KB gzip
+INFO  dist size: 992K (28 files)
+PASS  5. repository hygiene (no db/env/dist/secrets tracked)
+GATE: PASS
+```
+
+Dream2 套件逐用例：
+
+```
+✔ dream2: every route renders (home, post, archives, taxonomy, about, search, 404)
+✔ dream2 home: banner, cover card, small cards and card meta from seed data
+✔ dream2 post: breadcrumb, meta row, anchors, copyright, prev/next, related, comments
+✔ dream2 archives: year-grouped timeline, month headings and reuse by /page/1
+✔ dream2 taxonomy pages: category/tag grids with counts and card lists
+✔ dream2 sidebar: widgets render in theme order, sticky aside, mobile drawer
+✔ dream2 tokens: dark/light Dream2.0 values, radii, reduced motion, focus rings
+✔ dream2 a11y: heading order, breadcrumb/sidebar labels, single h1
+✔ dream2 budget: no new runtime dependencies and article JS under 30KB gzip
+✔ dream2 fixture: notice bar, configured widget order, pagination and post cover
+```
+
+单 h1 证据（构建产物 `apps/blog/dist/posts/markdown-longform-guide/index.html`）：
+
+```
+article: h1=1 ("用 Markdown 写长文：结构、节奏与可读性") · h2=7 · 正文无裸 h1
+```
+
+## 三、缺陷状态
+
+| bead | 状态 | 说明 |
+|---|---|---|
+| `blog-mtr` | 已修复（`9a373f3`） | 正文 Markdown h1 降为 h2，页面标题保留唯一 h1；本轮 3d「exactly one h1」由红转绿，`tests/blog.test.mjs` 13/13 无回归 |
+
+本轮未发现新缺陷。
+
+## 四、环境说明与已知限制
+
+1. **GitHub HTTPS 不可达**：clone 两次 `SSL connection timeout`；按 mayor 邮件 `ga-wisp-hpmwdz` 改用本地仓库干净克隆 `120bf71`（HEAD 一致、无 WIP/无 node_modules），仅记录方法差异。
+2. **端口**：3000/4321 被长驻 admin/astro dev 占用，门禁用 3001/4322；`gate.sh` 的 README preview 冒烟（4a）仅在 4321 时执行（既有口径）。
+3. **dist 992K（28 files）**：含 `uploads/` 媒体镜像；站点代码预算单独统计（3c 排除 uploads/），Dream2 JS 预算只计文章页脚本（11.31KB gzip）。
+4. **`qa-tag` 残留**：沿用既有口径，API 套件隐式创建的 `qa-tag` 会导致 `/tags` 出现 0 计数项；Dream2 分类/标签断言按 API 实时计数，不受影响。
+5. **被测目标**：按 mayor 指派以 `120bf71` 为准；其后 origin/main 继续前进（`blog-z4u`/`blog-fng`），不属于本卡验收范围。
