@@ -17,6 +17,7 @@ import { formatDate, isoDay } from '../lib/format';
 import { mediaUrl } from '../lib/site';
 import { tagColorIndex } from '../lib/tag-colors';
 import { getTheme } from '../lib/theme';
+import type { SidebarWidget } from '../lib/theme';
 import type { PostSummary, Tag } from '../lib/types';
 
 interface Props {
@@ -78,6 +79,28 @@ function seededPick<T>(items: T[], count: number): T[] {
 }
 const random = seededPick(posts, 5);
 
+// A widget only enters the column when it has something to show. This keeps
+// `music_enabled=false` (and empty lists/notices) from leaving an empty drawer
+// pill or a blank aside on narrow screens.
+const musicVisible =
+  theme.sidebar.music_enabled && theme.sidebar.music_id !== '';
+const widgetHasContent: Record<SidebarWidget, boolean> = {
+  profile: true,
+  categories: categories.length > 0,
+  tags: sortedTags.length > 0,
+  recent: recent.length > 0,
+  random: random.length > 0,
+  notice: theme.basic.index_notice.trim() !== '',
+  music: musicVisible,
+};
+const visibleWidgets = widgets.filter((widget) => widgetHasContent[widget]);
+const musicType = theme.sidebar.music_type === 'playlist' ? 0 : 2;
+const musicSrc =
+  `https://music.163.com/outchain/player?type=${musicType}` +
+  `&id=${theme.sidebar.music_id}` +
+  `&auto=${theme.sidebar.music_autoplay ? 1 : 0}` +
+  `&height=${theme.sidebar.music_height}`;
+
 const avatar = mediaUrl(theme.basic.author_avatar);
 const profileInitial = (theme.basic.author_name || 'G').trim().charAt(0).toUpperCase();
 
@@ -125,7 +148,7 @@ const hasAbout = Boolean(
 );
 ---
 
-{widgets.length > 0 && (
+{visibleWidgets.length > 0 && (
 <aside
   class:list={['site-sidebar', { 'site-sidebar--sticky': theme.sidebar.sidebar_sticky }]}
   data-sidebar
@@ -150,7 +173,7 @@ const hasAbout = Boolean(
   <div class="site-sidebar__backdrop" data-sidebar-backdrop hidden></div>
 
   <div class="site-sidebar__inner" id="sidebar-panels">
-    {widgets.map((widget) => (
+    {visibleWidgets.map((widget) => (
       <>
         {widget === 'profile' && (
           <section class="widget widget-profile-card" aria-labelledby="widget-profile">
@@ -317,6 +340,24 @@ const hasAbout = Boolean(
           <section class="widget" aria-labelledby="widget-notice">
             <h2 class="widget__title" id="widget-notice">公告</h2>
             <p class="widget-notice">{theme.basic.index_notice}</p>
+          </section>
+        )}
+
+        {widget === 'music' && musicVisible && (
+          <section class="widget widget-music" aria-labelledby="widget-music">
+            <h2 class="widget__title" id="widget-music">正在播放</h2>
+            <div class="widget-music__frame">
+              <iframe
+                class="widget-music__player"
+                src={musicSrc}
+                title="网易云音乐播放器"
+                width="100%"
+                height={theme.sidebar.music_height}
+                loading="lazy"
+                allow="autoplay"
+                frameborder="0"
+              ></iframe>
+            </div>
           </section>
         )}
       </>

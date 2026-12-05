@@ -2006,6 +2006,19 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   overflow-wrap: anywhere;
 }
 
+/* Music widget (SPEC §6.6): the NetEase outchain player fills the card. */
+.widget-music__frame {
+  padding: 0.75rem;
+}
+
+.widget-music__player {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+
 /* Mobile drawer trigger (hidden on wide screens, see media query below). */
 .sidebar-toggle {
   display: none;
@@ -2159,6 +2172,43 @@ body.sidebar-open {
     align-content: start;
     position: sticky;
     top: calc(var(--header-height) + 1.25rem);
+  }
+}
+
+/* `sidebar_position=left` (SPEC §6.6): the widget column docks left of the
+   content; at the three-column width it shares the navigation rail's column
+   and stacks under it. Everything above remains the default (`right`). */
+@media (min-width: 960px) {
+  :root[data-sidebar-position="left"] .page-shell:has(> .site-sidebar) {
+    grid-template-columns: var(--sidebar-width, 17rem) minmax(0, var(--reading-max));
+    justify-content: center;
+  }
+
+  :root[data-sidebar-position="left"] .page-shell:has(> .site-sidebar) > .page-shell__main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  :root[data-sidebar-position="left"] .page-shell:has(> .site-sidebar) > .site-sidebar {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+@media (min-width: 1344px) {
+  /* The widget column replaces the navigation rail here (SPEC §6.6 allows
+     either merge or replace); the header nav keeps the routes reachable. */
+  :root[data-sidebar-position="left"] .page-shell:has(> .site-sidebar) {
+    grid-template-columns: var(--rail-left) minmax(0, var(--reading-max));
+  }
+
+  :root[data-sidebar-position="left"] .page-shell:has(> .site-sidebar) > .page-rail {
+    display: none;
+  }
+
+  :root[data-sidebar-position="left"] .page-shell:has(> .site-sidebar) > .site-sidebar {
+    grid-column: 1;
+    grid-row: 1;
   }
 }
 
@@ -3344,6 +3394,78 @@ body.sidebar-open {
     align-content: start;
     position: sticky;
     top: calc(var(--header-height) + 1.25rem);
+  }
+}
+
+/* `sidebar_position=left` (SPEC §6.6): widgets dock left; the TOC keeps its
+   right-hand column (three columns once the aside TOC appears). */
+@media (min-width: 960px) {
+  :root[data-sidebar-position="left"] .post-layout.has-sidebar {
+    grid-template-columns: minmax(220px, var(--sidebar-width, 17rem)) minmax(0, var(--reading-max));
+    gap: 1.75rem;
+    justify-content: center;
+  }
+
+  :root[data-sidebar-position="left"] .post-layout.has-sidebar .post-layout__main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  :root[data-sidebar-position="left"] .post-layout.has-sidebar > .site-sidebar {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+/* The aside TOC only exists on screen from 1024px; below that it is a drawer
+   and must not reserve a third column. */
+@media (min-width: 1024px) {
+  :root[data-sidebar-position="left"] .post-layout.has-sidebar.has-toc-aside {
+    grid-template-columns:
+      minmax(220px, var(--sidebar-width, 17rem))
+      minmax(0, var(--reading-max))
+      minmax(200px, var(--rail-right));
+  }
+
+  :root[data-sidebar-position="left"] .post-layout.has-sidebar.has-toc-aside .post-aside {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
+/* Tablet range: keep all three columns usable by narrowing the side rails. */
+@media (min-width: 1024px) and (max-width: 1343.98px) {
+  :root[data-sidebar-position="left"] .post-layout.has-sidebar.has-toc-aside {
+    grid-template-columns: minmax(200px, 260px) minmax(0, 1fr) minmax(180px, 240px);
+    gap: 1.25rem;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1151.98px) {
+  :root[data-sidebar-position="left"] .post-layout.has-sidebar.has-toc-aside {
+    grid-template-columns: minmax(200px, 220px) minmax(0, 1fr) minmax(180px, 200px);
+  }
+}
+
+@media (min-width: 1344px) {
+  /* Three-column width: widgets take the navigation rail's column and the
+     rail steps aside; the TOC keeps the right column. */
+  :root[data-sidebar-position="left"] .post-layout.has-sidebar {
+    grid-template-columns: var(--rail-left) minmax(0, var(--reading-max));
+  }
+
+  :root[data-sidebar-position="left"] .post-layout.has-sidebar.has-toc-aside {
+    grid-template-columns: var(--rail-left) minmax(0, 1fr) var(--rail-right);
+    justify-content: stretch;
+  }
+
+  :root[data-sidebar-position="left"] .post-layout.has-sidebar > .page-rail {
+    display: none;
+  }
+
+  :root[data-sidebar-position="left"] .post-layout.has-sidebar > .site-sidebar {
+    grid-column: 1;
+    grid-row: 1;
   }
 }
 

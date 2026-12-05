@@ -61,7 +61,9 @@ const showToc = theme.post.show_toc && headings.length >= 3;
 const tocStyle = theme.style.toc_style;
 const showTocAside = showToc && (tocStyle === 'aside' || tocStyle === 'both');
 const showTocDrawer = showToc && (tocStyle === 'drawer' || tocStyle === 'both');
-const hasAside = showTocAside || theme.sidebar.sidebar_widgets.length > 0;
+const sidebarPosition = theme.sidebar.sidebar_position;
+const hasSidebar = theme.sidebar.sidebar_widgets.length > 0;
+const hasAside = showTocAside || hasSidebar;
 const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
 const canonicalPath = `/posts/${post.slug}`;
 const permalink = siteUrl(canonicalPath);
@@ -129,7 +131,17 @@ const jsonLd = {
   dockToc={showToc}
 >
   <div class="container post-page">
-    <div class:list={['post-layout', { 'has-aside': hasAside }]}>
+    <div
+      class:list={[
+        'post-layout',
+        {
+          'has-aside': hasAside,
+          'has-toc-aside': showTocAside,
+          'has-sidebar': hasSidebar,
+        },
+      ]}
+      data-sidebar-position={sidebarPosition}
+    >
       <div class="post-layout__main">
         {showTocDrawer && <Toc headings={headings} variant="drawer" />}
 
@@ -331,10 +343,18 @@ const jsonLd = {
         <Comments slug={post.slug} />
       </div>
 
-      <div class:list={['post-aside', { 'post-aside--sticky': theme.sidebar.sidebar_sticky }]}>
-        {showTocAside && <Toc headings={headings} variant="aside" />}
+      {sidebarPosition === 'left' && hasSidebar && (
         <Sidebar posts={allSummaries} tags={tags} />
-      </div>
+      )}
+
+      {(showTocAside || (sidebarPosition === 'right' && hasSidebar)) && (
+        <div class:list={['post-aside', { 'post-aside--sticky': theme.sidebar.sidebar_sticky }]}>
+          {showTocAside && <Toc headings={headings} variant="aside" />}
+          {sidebarPosition === 'right' && hasSidebar && (
+            <Sidebar posts={allSummaries} tags={tags} />
+          )}
+        </div>
+      )}
 
       <PageRail />
     </div>
