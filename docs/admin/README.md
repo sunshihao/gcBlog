@@ -360,11 +360,19 @@ schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**8 组、10
 数据库只存**被改过**的键，`value` 统一 `JSON.stringify`；GET `/api/theme` 时在默认值上合并。
 保存的值与默认值相同会删除该行（回落到 schema 默认值）。
 
-- **公开读**：`GET /api/theme` → `{version, values:{key:value}, updated_at}`。
+- **公开读**：`GET /api/theme` → `{version, values:{key:value}, updated_at, widget_status}`。
   `values` 已合并默认值（107 个键齐全）。`version` 是配置 revision：首次为 1，
   每次成功保存/重置 +1，存于 `settings` 的保留键 `_theme_version`（`/api/settings` 会忽略 `_` 前缀）。
   `updated_at` 为最近一次写入时间，从未改过任何键时为 `null`。
+  `widget_status` 是侧栏部件内容自检（blog-z4u）：`{<部件 id>: {hasContent, reason}}`，
+  `reason` 在 `hasContent=false` 时给出缺什么（公告文案 / 音乐开关与 ID / 分类、标签、
+  已发布文章数），供管理端每行渲染状态点；判定口径与博客端 `Sidebar.astro` 的
+  `widgetHasContent` 一致。
 - **管理员**：`GET /api/theme/schema`、`PUT /api/theme`、`POST /api/theme/reset`（见下方 curl）。
+  `PUT /api/theme` 成功响应为 `{updated:n}`；若保存后的 `sidebar_widgets` 里有显式
+  `@left` / `@right` 的部件没有内容，会额外返回 `warnings: string[]`（不阻断保存；
+  无警告时该字段省略），文案形如「公告部件已放在左栏，但「公告内容」(basic.index_notice)
+  为空，前台不会显示该部件」。
 - **校验**：未知键 400；类型不符 400（`switch` 必须布尔；`number/range` 必须在 `min–max`；
   `color` 必须是 `#RGB` / `#RRGGBB` / `#RRGGBBAA`；`date` 必须是 `YYYY-MM-DD` 或空串；
   `select` 必须命中 `options`；`list` 必须是字符串数组，条目命中 `options`；带 `itemSides`
@@ -415,6 +423,15 @@ v1.8（SPEC §6.8）不新增键：`sidebar_widgets` 条目支持可选方向后
 带 `itemSides:["left","right"]`，管理端据此在每行渲染「默认 / 左 / 右」下拉。
 博客端按后缀决定部件所在侧（渲染属博客端职责）。
 
+侧栏部件内容自检（blog-z4u）：当某部件被显式放到左/右栏、但本身没有内容时
+（notice 的 `index_notice` 为空；music 未开启或 `music_id` 为空；分类 / 标签 /
+已发布文章数为 0），博客端会跳过该部件，某一侧全部被跳过时整列不渲染，
+很容易被误认为「侧栏方向设置没生效」。管理端把这件事显式化：
+`PUT /api/theme` 返回 `warnings`，`GET /api/theme` 返回 `widget_status`；
+`/theme` 的侧栏部件每一行带状态点（绿=有内容、灰=无内容/缺配置，hover 显示原因），
+保存后若仍有被跳过的部件，页面顶部显示一条可关闭的黄色提示条。
+`sidebar_position` 的 help 也补了「部件本身没有内容时，即使指定了方向也不会显示」。
+
 文章级赞赏三态（迁移 `0006_post_donate.sql`）：`posts.donate_enabled INTEGER NULL`，
 NULL=跟随全局、0=隐藏、1=显示；`Post` 返回布尔或 `null`，`POST/PATCH /api/posts`
 接受 `donate_enabled: true|false|null`（省略按 null）。编辑器「发布」卡片提供
@@ -429,6 +446,9 @@ attachment / code（等宽字体）/ list（可拖动排序，也可用 ↑/↓ 
 「网易云音乐」加入 `sidebar_widgets`，音乐字段的 help 提示需在网易云网页版复制歌曲/歌单链接。
 部件列表每行还带「默认 / 左 / 右」下拉：选「默认」写回纯 id，选左/右写回 `id@left` /
 `id@right`；排序仍用拖拽或 ↑/↓，方向选择不改变顺序。
+部件行首的状态点来自 `GET /api/theme` 的 `widget_status`：绿色表示前台会显示，
+灰色表示缺内容/缺配置，hover 可看到具体原因。保存后若有显式指定方向却没有内容的
+部件，页面顶部出现黄色提示条（列出每个会被跳过的部件，可关闭）。
 attachment 支持直接粘贴 URL、缩略图预览，或点「媒体库」从 `/api/media` 选图（分组筛选 + 搜索）。
 底部固定「保存」「恢复本组默认」；保存只提交相对上次加载/保存有变化的键，成功显示 toast，
 校验失败按字段标红并给出错误。页头同时显示当前配置版本与未保存数量。
@@ -744,6 +764,21 @@ curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
   -H 'Content-Type: application/json' \
   -d '{"values":{"sidebar_widgets":["profile@up"]}}'
 # -> 400 {"error":"validation","details":{"sidebar_widgets":"invalid_side"}}
+
+# 主题 blog-z4u：部件内容自检。显式放到左/右栏却缺内容的部件会在 PUT 响应的
+# warnings 里逐条说明（不阻断保存）；没有警告时该字段省略。
+curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
+  -H 'Content-Type: application/json' \
+  -d '{"values":{"sidebar_widgets":["notice@left","music@left","profile@right"]}}'
+# -> {"updated":1,"warnings":["公告部件已放在左栏，但「公告内容」(basic.index_notice) 为空，前台不会显示该部件","网易云音乐部件已放在左栏，但音乐部件未开启（sidebar.music_enabled=false）且「网易云歌曲/歌单 ID」(sidebar.music_id) 为空，前台不会显示该部件"]}
+curl -s "$BASE/api/theme" | jq -c '.widget_status | {notice, music}'
+# -> {"notice":{"hasContent":false,"reason":"「公告内容」(basic.index_notice) 为空"},"music":{"hasContent":false,"reason":"…"}}
+curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
+  -H 'Content-Type: application/json' \
+  -d '{"values":{"index_notice":"欢迎","music_enabled":true,"music_id":"1824045033"}}'
+# -> {"updated":3}（无 warnings = 当前配置下所有显式定侧的部件都能显示）
+curl -s "$BASE/api/theme" | jq -c '.widget_status | {notice, music}'
+# -> {"notice":{"hasContent":true,"reason":null},"music":{"hasContent":true,"reason":null}}
 
 # 主题：恢复某一组 / 全部默认（响应 {reset:n,backup:"…"}；enhance 组同样支持）
 # 破坏性操作必须确认：body confirm:true 或 query ?confirm=1，否则 400 confirm_required

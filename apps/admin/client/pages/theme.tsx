@@ -7,10 +7,16 @@ import { EmptyState, ErrorBox, Spinner, Toast } from '../components.tsx'
 
 type ThemeValues = Record<string, ThemeValue>
 
+interface WidgetStatus {
+  hasContent: boolean
+  reason: string | null
+}
+
 interface ThemeResponse {
   version: number
   values: ThemeValues
   updated_at: string | null
+  widget_status?: Record<string, WidgetStatus>
 }
 
 const OPTION_LABELS: Record<string, string> = {
@@ -138,6 +144,8 @@ export function ThemePage() {
   const [notice, setNotice] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [pickerKey, setPickerKey] = useState<string | null>(null)
+  const [widgetStatus, setWidgetStatus] = useState<Record<string, WidgetStatus>>({})
+  const [saveWarnings, setSaveWarnings] = useState<string[]>([])
 
   useEffect(() => {
     let alive = true
@@ -151,6 +159,7 @@ export function ThemePage() {
         setValues(theme.values)
         setSaved(theme.values)
         setVersion(theme.version)
+        setWidgetStatus(theme.widget_status ?? {})
         setActiveGroupId(schemaResult.groups[0]?.id ?? '')
       })
       .catch((err) => {
@@ -209,14 +218,24 @@ export function ThemePage() {
     setError('')
     setFieldErrors({})
     setNotice('')
+    setSaveWarnings([])
     try {
-      const result = await api<{ updated: number }>('/api/theme', {
+      const result = await api<{ updated: number; warnings?: string[] }>('/api/theme', {
         method: 'PUT',
         json: { values: changed },
       })
       setSaved(snapshot)
-      setVersion((current) => current + 1)
+      setSaveWarnings(result.warnings ?? [])
       setNotice(`已保存 ${result.updated} 项修改`)
+      // 保存会改变部件可用性（公告文案、音乐开关、文章/分类/标签数），
+      // 重新读取 GET /api/theme 刷新状态点；失败不影响保存结果。
+      try {
+        const fresh = await api<ThemeResponse>('/api/theme')
+        setWidgetStatus(fresh.widget_status ?? {})
+        setVersion(fresh.version)
+      } catch {
+        setVersion((current) => current + 1)
+      }
     } catch (err) {
       if (
         err instanceof ApiError &&
@@ -262,6 +281,14 @@ export function ThemePage() {
       })
       setVersion((current) => current + 1)
       setNotice(`已恢复「${activeGroup.label}」默认值`)
+      // 重置也可能改变部件可用性，刷新状态点；失败不影响重置结果。
+      try {
+        const fresh = await api<ThemeResponse>('/api/theme')
+        setWidgetStatus(fresh.widget_status ?? {})
+        setVersion(fresh.version)
+      } catch {
+        // 保留本地版本号
+      }
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -300,6 +327,30 @@ export function ThemePage() {
 
       {notice ? <Toast message={notice} /> : null}
       {error ? <ErrorBox message={error} /> : null}
+      {saveWarnings.length > 0 ? (
+        <div className="theme-warning" role="status">
+          <div className="theme-warning-body">
+            <strong>
+              保存成功，但有 {saveWarnings.length} 个侧栏部件没有内容，前台不会显示：
+            </strong>
+            <ul>
+              {saveWarnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+            <p className="theme-warning-hint">
+              补上对应内容后再保存，提示会自动消失。
+            </p>
+          </div>
+          <button
+            className="btn btn-ghost btn-small"
+            type="button"
+            onClick={() => setSaveWarnings([])}
+          >
+            关闭
+          </button>
+        </div>
+      ) : null}
 
       <div className="theme-layout">
         <aside className="theme-side" aria-label="主题分组">
@@ -362,6 +413,7 @@ export function ThemePage() {
                 field={field}
                 value={values[field.key]}
                 error={fieldErrors[field.key]}
+                widgetStatus={widgetStatus}
                 onChange={(next) => updateValue(field.key, next)}
                 onPick={() => setPickerKey(field.key)}
               />
@@ -418,12 +470,14 @@ function ThemeFieldRow({
   field,
   value,
   error,
+  widgetStatus,
   onChange,
   onPick,
 }: {
   field: ThemeField
   value: ThemeValue | undefined
   error?: string
+  widgetStatus: Record<string, WidgetStatus>
   onChange: (value: ThemeValue) => void
   onPick: () => void
 }) {
@@ -434,7 +488,9 @@ function ThemeFieldRow({
         <span className="theme-field-name">{field.label}</span>
         {field.help ? <span className="theme-field-help">{field.help}</span> : null}
       </div>
-      <div className="theme-field-control">{renderControl(field, value, onChange, onPick)}</div>
+      <div className="theme-field-control">
+        {renderControl(field, value, widgetStatus, onChange, onPick)}
+      </div>
       {error ? <p className="field-error">{errorText(error)}</p> : null}
     </div>
   )
@@ -443,6 +499,7 @@ function ThemeFieldRow({
 function renderControl(
   field: ThemeField,
   value: ThemeValue | undefined,
+  widgetStatus: Record<string, WidgetStatus>,
   onChange: (value: ThemeValue) => void,
   onPick: () => void,
 ) {
@@ -633,7 +690,14 @@ function renderControl(
     }
 
     case 'list':
-      return <ListEditor field={field} value={value} onChange={onChange} />
+      return (
+        <ListEditor
+          field={field}
+          value={value}
+          statusById={widgetStatus}
+          onChange={onChange}
+        />
+      )
 
     default:
       return (
@@ -647,13 +711,26 @@ function renderControl(
   }
 }
 
+function widgetStatusTitle(label: string, entry: string, status: WidgetStatus): string {
+  if (status.hasContent) return `${label}部件有内容，前台会正常显示。`
+  const side = listItemSide(entry)
+  const reason = status.reason ?? '缺少配置'
+  if (side === 'left' || side === 'right') {
+    const sideText = side === 'left' ? '左栏' : '右栏'
+    return `${label}部件已放在${sideText}，但${reason}，前台不会显示该部件。`
+  }
+  return `${label}部件没有内容（${reason}），前台不会显示该部件。`
+}
+
 function ListEditor({
   field,
   value,
+  statusById,
   onChange,
 }: {
   field: ThemeField
   value: ThemeValue | undefined
+  statusById: Record<string, WidgetStatus>
   onChange: (value: ThemeValue) => void
 }) {
   const items = Array.isArray(value) ? value : []
@@ -702,6 +779,7 @@ function ListEditor({
         {items.map((item, index) => {
           const itemId = listItemId(item)
           const itemLabel = optionLabel(field, itemId)
+          const status = statusById[itemId]
           return (
             <li
               key={`${itemId}-${index}`}
@@ -730,6 +808,22 @@ function ListEditor({
               <span className="drag-handle" aria-hidden="true">
                 ⋮⋮
               </span>
+              {status ? (
+                <span
+                  className={
+                    status.hasContent
+                      ? 'widget-status-dot is-ok'
+                      : 'widget-status-dot is-empty'
+                  }
+                  title={widgetStatusTitle(itemLabel, item, status)}
+                  role="img"
+                  aria-label={
+                    status.hasContent
+                      ? `${itemLabel}有内容`
+                      : `${itemLabel}没有内容：${status.reason ?? '缺少配置'}`
+                  }
+                />
+              ) : null}
               <span className="list-item-label">{itemLabel}</span>
               {field.itemSides && field.itemSides.length > 0 ? (
                 <select

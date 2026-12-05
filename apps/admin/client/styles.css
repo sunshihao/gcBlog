@@ -608,6 +608,38 @@ textarea {
   border-color: color-mix(in srgb, var(--red) 35%, transparent);
 }
 
+.theme-warning {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  background: var(--amber-soft);
+  color: var(--amber);
+  border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent);
+  border-radius: var(--radius-small);
+  padding: 0.65rem 0.9rem;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+}
+
+.theme-warning-body {
+  min-width: 0;
+}
+
+.theme-warning-body ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.theme-warning-body li + li {
+  margin-top: 0.2rem;
+}
+
+.theme-warning-hint {
+  margin: 0.45rem 0 0;
+  opacity: 0.85;
+}
+
 .empty-state {
   text-align: center;
   color: var(--text-muted);
@@ -1952,6 +1984,26 @@ textarea {
 .list-item-label {
   flex: 1;
   font-size: 0.9rem;
+}
+
+/* 侧栏部件内容状态点：绿=前台会显示，灰=无内容/缺配置（blog-z4u）。 */
+.widget-status-dot {
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--text-muted);
+  opacity: 0.45;
+}
+
+.widget-status-dot.is-ok {
+  background: var(--green);
+  opacity: 1;
+}
+
+.widget-status-dot.is-empty {
+  background: var(--text-muted);
+  opacity: 0.55;
 }
 
 .list-item-side {

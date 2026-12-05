@@ -502,7 +502,7 @@ export const THEME_GROUPS: ThemeGroup[] = [
         type: 'select',
         options: ['left', 'right'],
         default: 'right',
-        help: '未单独指定方向的部件默认停靠在这侧；选「左侧」时与左栏导航同列，目录仍留在右侧。',
+        help: '未单独指定方向的部件默认停靠在这侧；选「左侧」时与左栏导航同列，目录仍留在右侧。部件本身没有内容时，即使指定了方向也不会显示。',
       },
       {
         key: 'sidebar_widgets',

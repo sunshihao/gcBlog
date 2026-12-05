@@ -13,6 +13,12 @@ import {
   type ThemeField,
   type ThemeValue,
 } from '../theme/schema.ts'
+import {
+  sidebarWidgetStatuses,
+  sidebarWidgetWarnings,
+  type SidebarWidgetId,
+  type SidebarWidgetStatus,
+} from './widget-status.ts'
 
 /**
  * 主题配置读写（SPEC §6）。
@@ -29,6 +35,14 @@ export interface ThemePayload {
   version: number
   values: Record<string, ThemeValue>
   updated_at: string | null
+  /** 侧栏部件是否「有东西可展示」，供管理端渲染状态点（blog-z4u）。 */
+  widget_status: Record<SidebarWidgetId, SidebarWidgetStatus>
+}
+
+export interface SaveThemeResult {
+  updated: number
+  /** 保存后仍会被前台跳过的显式侧栏部件；没有问题时省略该字段。 */
+  warnings?: string[]
 }
 
 interface ThemeRow {
@@ -62,8 +76,8 @@ function bumpThemeVersion(): void {
     .run(THEME_VERSION_SETTING, JSON.stringify(next))
 }
 
-/** GET /api/theme：合并默认值后的完整配置。 */
-export function getThemePayload(): ThemePayload {
+/** 读取 `theme_config` 并在 schema 默认值上合并（不含 widget_status）。 */
+function mergedTheme(): { values: Record<string, ThemeValue>; updatedAt: string | null } {
   const rows = getDb()
     .prepare('SELECT key, value, updated_at FROM theme_config')
     .all() as ThemeRow[]
@@ -83,7 +97,18 @@ export function getThemePayload(): ThemePayload {
     }
   }
 
-  return { version: readThemeVersion(), values, updated_at: updatedAt }
+  return { values, updatedAt }
+}
+
+/** GET /api/theme：合并默认值后的完整配置 + 侧栏部件状态。 */
+export function getThemePayload(): ThemePayload {
+  const { values, updatedAt } = mergedTheme()
+  return {
+    version: readThemeVersion(),
+    values,
+    updated_at: updatedAt,
+    widget_status: sidebarWidgetStatuses(values),
+  }
 }
 
 function sameValue(a: ThemeValue, b: ThemeValue): boolean {
@@ -100,12 +125,18 @@ function assertThemeRelations(values: Record<string, ThemeValue>): void {
   }
 }
 
+/** 保存结果：有部件会被前台跳过时附带 `warnings`（无问题则省略字段）。 */
+function saveResult(updated: number, values: Record<string, ThemeValue>): SaveThemeResult {
+  const warnings = sidebarWidgetWarnings(values)
+  return warnings.length > 0 ? { updated, warnings } : { updated }
+}
+
 /**
  * PUT /api/theme：部分更新。
  * 未知键、类型/枚举/范围不符 -> 400 {error:"validation",details}。
  * 值等于默认值的键会被删除（库里只存被改过的键）。
  */
-export function saveThemeValues(input: Record<string, unknown>): { updated: number } {
+export function saveThemeValues(input: Record<string, unknown>): SaveThemeResult {
   const errors: Record<string, string> = {}
   const accepted: Array<{ field: ThemeField; value: ThemeValue }> = []
 
@@ -121,9 +152,9 @@ export function saveThemeValues(input: Record<string, unknown>): { updated: numb
   }
 
   if (Object.keys(errors).length > 0) throw validationError(errors)
-  if (accepted.length === 0) return { updated: 0 }
+  if (accepted.length === 0) return saveResult(0, mergedTheme().values)
 
-  const nextValues = getThemePayload().values
+  const nextValues = mergedTheme().values
   for (const { field, value } of accepted) nextValues[field.key] = value
   assertThemeRelations(nextValues)
 
@@ -143,7 +174,7 @@ export function saveThemeValues(input: Record<string, unknown>): { updated: numb
     bumpThemeVersion()
   })()
 
-  return { updated: accepted.length }
+  return saveResult(accepted.length, nextValues)
 }
 
 const BACKUP_PREFIX = 'theme-backup-'
