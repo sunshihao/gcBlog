@@ -1954,6 +1954,17 @@ textarea {
   font-size: 0.9rem;
 }
 
+.list-item-side {
+  flex: none;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: var(--radius-small);
+  padding: 0.15rem 0.35rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
 .list-item-actions {
   display: inline-flex;
   gap: 0.1rem;

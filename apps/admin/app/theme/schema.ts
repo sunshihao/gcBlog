@@ -31,6 +31,11 @@ export interface ThemeField {
   default: ThemeValue
   /** select / list 的合法取值。 */
   options?: Array<string | number>
+  /**
+   * list 字段专用：条目允许的可选方向后缀（SPEC §6.8）。
+   * 设置后条目可为 `id` 或 `id@left` / `id@right`；未设置的 list 只接受纯 id。
+   */
+  itemSides?: string[]
   help?: string
   min?: number
   max?: number
@@ -58,6 +63,16 @@ export function parseMusicId(input: string): string | null {
   if (/^\d+$/.test(value)) return value
   const match = /(?:^|[?&#])id=(\d+)/.exec(value)
   return match ? match[1] : null
+}
+
+/**
+ * 拆分 list 条目里的可选方向后缀（SPEC §6.8）：`profile@left` →
+ * `{ id: 'profile', side: 'left' }`；`profile` → `{ id: 'profile', side: null }`。
+ */
+export function splitListItem(entry: string): { id: string; side: string | null } {
+  const at = entry.indexOf('@')
+  if (at === -1) return { id: entry, side: null }
+  return { id: entry.slice(0, at), side: entry.slice(at + 1) }
 }
 
 export const THEME_GROUPS: ThemeGroup[] = [
@@ -487,7 +502,7 @@ export const THEME_GROUPS: ThemeGroup[] = [
         type: 'select',
         options: ['left', 'right'],
         default: 'right',
-        help: '部件侧栏停靠在左侧还是右侧；选「左侧」时与左栏导航同列，目录仍留在右侧。',
+        help: '未单独指定方向的部件默认停靠在这侧；选「左侧」时与左栏导航同列，目录仍留在右侧。',
       },
       {
         key: 'sidebar_widgets',
@@ -495,7 +510,8 @@ export const THEME_GROUPS: ThemeGroup[] = [
         type: 'list',
         default: ['profile', 'categories', 'tags', 'recent', 'random', 'notice'],
         options: ['profile', 'categories', 'tags', 'recent', 'random', 'notice', 'music'],
-        help: '展示哪些部件及顺序（可拖动或用 ↑/↓ 调整）：资料卡、分类、标签、最近文章、随机文章、公告、网易云音乐。',
+        itemSides: ['left', 'right'],
+        help: '展示哪些部件及顺序（可拖动或用 ↑/↓ 调整）：资料卡、分类、标签、最近文章、随机文章、公告、网易云音乐。每个部件可单独选「左 / 右」，选「默认」则跟随上方侧栏位置。',
       },
       {
         key: 'sidebar_sticky',
@@ -838,6 +854,7 @@ export function themeSchemaGroups(): Array<{
     type: ThemeFieldType
     default: ThemeValue
     options?: Array<string | number>
+    itemSides?: string[]
     help?: string
     min?: number
     max?: number
@@ -852,6 +869,7 @@ export function themeSchemaGroups(): Array<{
       type: field.type,
       default: copyDefault(field.default),
       ...(field.options ? { options: [...field.options] } : {}),
+      ...(field.itemSides ? { itemSides: [...field.itemSides] } : {}),
       ...(field.help ? { help: field.help } : {}),
       ...(field.min !== undefined ? { min: field.min } : {}),
       ...(field.max !== undefined ? { max: field.max } : {}),
@@ -933,16 +951,26 @@ export function validateThemeValue(field: ThemeField, value: unknown): ThemeVali
 
     case 'list': {
       if (!Array.isArray(value)) return { ok: false, error: 'expected_array' }
-      const seen = new Set<string>()
       const items: string[] = []
+      // key = 条目 id（不含 @side）；去重按 id，重复时以后出现的取值为准（SPEC §6.8）。
+      const indexById = new Map<string, number>()
       for (const entry of value) {
         if (typeof entry !== 'string') return { ok: false, error: 'expected_string_item' }
-        if (field.options && !field.options.some((option) => String(option) === entry)) {
+        const { id, side } = splitListItem(entry)
+        if (field.options && !field.options.some((option) => String(option) === id)) {
           return { ok: false, error: 'invalid_item' }
         }
-        if (seen.has(entry)) return { ok: false, error: 'duplicate_item' }
-        seen.add(entry)
-        items.push(entry)
+        if (side !== null && (!field.itemSides || !field.itemSides.includes(side))) {
+          // 非法后缀直接 400，不静默丢弃（SPEC §6.8）。
+          return { ok: false, error: 'invalid_side' }
+        }
+        const existing = indexById.get(id)
+        if (existing !== undefined) {
+          items[existing] = entry
+        } else {
+          indexById.set(id, items.length)
+          items.push(entry)
+        }
       }
       return { ok: true, value: items }
     }

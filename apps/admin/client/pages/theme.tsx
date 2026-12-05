@@ -72,7 +72,7 @@ const FIELD_ERROR_LABELS: Record<string, string> = {
   expected_date: '应为合法日期（YYYY-MM-DD）',
   expected_music_id: '应为网易云歌曲/歌单 ID（纯数字，或包含 id= 数字的链接）',
   invalid_item: '包含不允许的条目',
-  duplicate_item: '不允许重复条目',
+  invalid_side: '方向后缀非法（只支持 @left / @right）',
   too_small: '小于允许的最小值',
   too_large: '超过允许的最大值',
   too_long: '内容过长',
@@ -85,6 +85,26 @@ const FIELD_ERROR_LABELS: Record<string, string> = {
 function optionLabel(field: ThemeField, option: string | number): string {
   const text = String(option)
   return OPTION_LABELS[`${field.key}:${text}`] ?? OPTION_LABELS[text] ?? text
+}
+
+/** list 条目的方向后缀显示名（SPEC §6.8）。 */
+const ITEM_SIDE_LABELS: Record<string, string> = {
+  left: '左',
+  right: '右',
+}
+
+function listItemId(entry: string): string {
+  const at = entry.indexOf('@')
+  return at === -1 ? entry : entry.slice(0, at)
+}
+
+function listItemSide(entry: string): string {
+  const at = entry.indexOf('@')
+  return at === -1 ? '' : entry.slice(at + 1)
+}
+
+function withListItemSide(entry: string, side: string): string {
+  return side ? `${listItemId(entry)}@${side}` : listItemId(entry)
 }
 
 /** 用两段式选择器渲染的 select 字段（选项仍由 schema 下发）。 */
@@ -641,8 +661,11 @@ function ListEditor({
   const [overIndex, setOverIndex] = useState<number | null>(null)
   const [addValue, setAddValue] = useState('')
 
+  // 同一部件只允许出现一次（方向不同也算同一个），按基础 id 判断（SPEC §6.8）。
   const available = field.options
-    ? field.options.map(String).filter((option) => !items.includes(option))
+    ? field.options
+        .map(String)
+        .filter((option) => !items.some((item) => listItemId(item) === option))
     : []
 
   function move(from: number, to: number) {
@@ -657,9 +680,17 @@ function ListEditor({
     onChange(items.filter((_, position) => position !== index))
   }
 
+  function updateSide(index: number, side: string) {
+    const current = items[index]
+    if (current === undefined) return
+    const next = [...items]
+    next[index] = withListItemSide(current, side)
+    onChange(next)
+  }
+
   function add() {
     const entry = addValue.trim()
-    if (!entry || items.includes(entry)) return
+    if (!entry || items.some((item) => listItemId(item) === entry)) return
     if (field.options && !field.options.some((option) => String(option) === entry)) return
     onChange([...items, entry])
     setAddValue('')
@@ -668,58 +699,77 @@ function ListEditor({
   return (
     <div className="list-editor-wrap">
       <ul className="list-editor">
-        {items.map((item, index) => (
-          <li
-            key={`${item}-${index}`}
-            className={overIndex === index ? 'list-item is-over' : 'list-item'}
-            draggable
-            onDragStart={(event) => {
-              setDragIndex(index)
-              event.dataTransfer.effectAllowed = 'move'
-            }}
-            onDragOver={(event) => {
-              event.preventDefault()
-              setOverIndex(index)
-            }}
-            onDragLeave={() => setOverIndex((current) => (current === index ? null : current))}
-            onDrop={(event) => {
-              event.preventDefault()
-              if (dragIndex !== null) move(dragIndex, index)
-              setDragIndex(null)
-              setOverIndex(null)
-            }}
-            onDragEnd={() => {
-              setDragIndex(null)
-              setOverIndex(null)
-            }}
-          >
-            <span className="drag-handle" aria-hidden="true">
-              ⋮⋮
-            </span>
-            <span className="list-item-label">{optionLabel(field, item)}</span>
-            <span className="list-item-actions">
-              <button
-                type="button"
-                disabled={index === 0}
-                aria-label={`上移 ${item}`}
-                onClick={() => move(index, index - 1)}
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                disabled={index === items.length - 1}
-                aria-label={`下移 ${item}`}
-                onClick={() => move(index, index + 1)}
-              >
-                ↓
-              </button>
-              <button type="button" aria-label={`移除 ${item}`} onClick={() => remove(index)}>
-                ✕
-              </button>
-            </span>
-          </li>
-        ))}
+        {items.map((item, index) => {
+          const itemId = listItemId(item)
+          const itemLabel = optionLabel(field, itemId)
+          return (
+            <li
+              key={`${itemId}-${index}`}
+              className={overIndex === index ? 'list-item is-over' : 'list-item'}
+              draggable
+              onDragStart={(event) => {
+                setDragIndex(index)
+                event.dataTransfer.effectAllowed = 'move'
+              }}
+              onDragOver={(event) => {
+                event.preventDefault()
+                setOverIndex(index)
+              }}
+              onDragLeave={() => setOverIndex((current) => (current === index ? null : current))}
+              onDrop={(event) => {
+                event.preventDefault()
+                if (dragIndex !== null) move(dragIndex, index)
+                setDragIndex(null)
+                setOverIndex(null)
+              }}
+              onDragEnd={() => {
+                setDragIndex(null)
+                setOverIndex(null)
+              }}
+            >
+              <span className="drag-handle" aria-hidden="true">
+                ⋮⋮
+              </span>
+              <span className="list-item-label">{itemLabel}</span>
+              {field.itemSides && field.itemSides.length > 0 ? (
+                <select
+                  className="list-item-side"
+                  value={listItemSide(item)}
+                  aria-label={`${itemLabel}显示在哪一侧`}
+                  onChange={(event) => updateSide(index, event.target.value)}
+                >
+                  <option value="">默认</option>
+                  {field.itemSides.map((side) => (
+                    <option key={side} value={side}>
+                      {ITEM_SIDE_LABELS[side] ?? side}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              <span className="list-item-actions">
+                <button
+                  type="button"
+                  disabled={index === 0}
+                  aria-label={`上移 ${itemLabel}`}
+                  onClick={() => move(index, index - 1)}
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  disabled={index === items.length - 1}
+                  aria-label={`下移 ${itemLabel}`}
+                  onClick={() => move(index, index + 1)}
+                >
+                  ↓
+                </button>
+                <button type="button" aria-label={`移除 ${itemLabel}`} onClick={() => remove(index)}>
+                  ✕
+                </button>
+              </span>
+            </li>
+          )
+        })}
       </ul>
 
       {items.length === 0 ? <p className="muted list-add-hint">尚未添加部件。</p> : null}

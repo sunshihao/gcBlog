@@ -424,3 +424,21 @@ guestbook(id INTEGER PK, author TEXT, email TEXT, body TEXT,
 | `cursor_click_effect` | select(none / ripple) | none | ripple=点击处扩散一圈强调色波纹（纯 CSS 动画，≤20 行 JS） |
 
 明确不做：主题那 12 套预设光标资源（OwO/UwU/breeze/mellow…）——体积与授权都不合适；鼠标拖尾/跟随特效同样不做（吃性能）。`cursor_click_effect` 必须在 `prefers-reduced-motion` 下自动关闭。
+
+### 6.8 v1.8：侧栏部件单独指定左/右
+
+在不新增键的前提下，`sidebar_widgets` 数组的条目支持可选方向后缀：
+
+```json
+["profile", "categories@left", "music@right"]
+```
+
+- 条目语法：`id` / `id@left` / `id@right`。
+  - 无后缀 = 跟随 `sidebar_position`（现有行为不变；已存库的旧数组无需迁移）。
+  - `@left` / `@right` = 该部件固定停靠在该侧；同侧内部顺序仍按数组顺序。
+- 白名单不变（profile / categories / tags / recent / random / notice / music）；`@` 前的 id 必须命中 `options`，否则 400 `invalid_item`。
+- 非法后缀（如 `profile@up`、`profile@`）→ 400 `{error:"validation",details:{sidebar_widgets:"invalid_side"}}`，不静默丢弃。
+- 去重按 id：同一部件以不同后缀出现两次时，保留首次出现的位置、取后出现条目的值（`["tags@left","tags@right"]` → `["tags@right"]`）。
+- `GET /api/theme` 原样返回带后缀的字符串数组；`PUT /api/theme` 接受同样形状，`GET /api/theme/schema` 的该字段带 `itemSides:["left","right"]`。
+- 管理端 `/theme` 侧栏部件列表每行提供「默认 / 左 / 右」下拉（另有拖拽与 ↑/↓ 排序）；选「默认」写回纯 id。`sidebar_position` 的 help 文案：「未单独指定方向的部件默认停靠在这侧」。
+- 博客端：按条目的后缀决定渲染在哪一侧；无后缀部件落在 `sidebar_position` 指定的一侧。

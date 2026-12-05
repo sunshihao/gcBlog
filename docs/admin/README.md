@@ -321,7 +321,7 @@ npm run import-halo -w apps/admin -- \
 尺寸与体积。支持多选、拖拽或选择文件批量上传到当前分组、批量移动、批量删除、单张改名/
 分组/caption/alt、复制 URL / Markdown；删除被引用图片时提示占用并可选强制删除。
 
-## 主题配置（v1.2 / v1.4 / v1.6 / v1.7）
+## 主题配置（v1.2 / v1.4 / v1.6 / v1.7 / v1.8）
 
 契约见 SPEC §6；表为 `theme_config(id, key UNIQUE, value TEXT, updated_at TEXT)`。
 schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**8 组、107 个键**
@@ -337,7 +337,9 @@ schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**8 组、10
 - **管理员**：`GET /api/theme/schema`、`PUT /api/theme`、`POST /api/theme/reset`（见下方 curl）。
 - **校验**：未知键 400；类型不符 400（`switch` 必须布尔；`number/range` 必须在 `min–max`；
   `color` 必须是 `#RGB` / `#RRGGBB` / `#RRGGBBAA`；`date` 必须是 `YYYY-MM-DD` 或空串；
-  `select` 必须命中 `options`；`list` 必须是无重复的字符串数组且命中 `options`）。
+  `select` 必须命中 `options`；`list` 必须是字符串数组，条目命中 `options`；带 `itemSides`
+  的 list（目前只有 `sidebar_widgets`）允许 `id@left` / `id@right`，非法后缀 400
+  `invalid_side`，重复 id 取后出现条目的值，不报错）。
   错误统一 `{error:"validation",details:{<key>:"<code>"}}`；数字型 select 接受 `"17"` 并归一化为 `17`。
   `music_id` 额外校验：纯数字或含 `id=<数字>` 的链接，保存时归一化为纯数字 ID，否则 400
   `{"details":{"music_id":"expected_music_id"}}`；空串表示未设置。
@@ -376,6 +378,13 @@ v1.7 扩展（SPEC §6.7）补 9 键，合计 107 键：
   400 `{"details":{"cursor_custom":"required_when_custom"}}`（分两次 PUT 也绕不过，
   校验基于合并后的完整取值）。
 
+v1.8（SPEC §6.8）不新增键：`sidebar_widgets` 条目支持可选方向后缀 `id` / `id@left` /
+`id@right`，无后缀跟随 `sidebar_position`（旧数组无需迁移）。校验：id 必须命中白名单，
+后缀只支持 `left` / `right`（否则 400 `invalid_side`）；同一部件重复出现时按 id 去重、
+以靠后条目的值为准。`GET /api/theme` 原样返回带后缀数组；`/api/theme/schema` 的该字段
+带 `itemSides:["left","right"]`，管理端据此在每行渲染「默认 / 左 / 右」下拉。
+博客端按后缀决定部件所在侧（渲染属博客端职责）。
+
 文章级赞赏三态（迁移 `0006_post_donate.sql`）：`posts.donate_enabled INTEGER NULL`，
 NULL=跟随全局、0=隐藏、1=显示；`Post` 返回布尔或 `null`，`POST/PATCH /api/posts`
 接受 `donate_enabled: true|false|null`（省略按 null）。编辑器「发布」卡片提供
@@ -388,6 +397,8 @@ text / textarea / switch / select / color（取色器 + 文本）/ number / rang
 attachment / code（等宽字体）/ list（可拖动排序，也可用 ↑/↓ 按钮）。
 `sidebar_position` 虽然也是 `select`，但用两段式选择器（左 / 右）渲染；侧栏部件列表可把
 「网易云音乐」加入 `sidebar_widgets`，音乐字段的 help 提示需在网易云网页版复制歌曲/歌单链接。
+部件列表每行还带「默认 / 左 / 右」下拉：选「默认」写回纯 id，选左/右写回 `id@left` /
+`id@right`；排序仍用拖拽或 ↑/↓，方向选择不改变顺序。
 attachment 支持直接粘贴 URL、缩略图预览，或点「媒体库」从 `/api/media` 选图（分组筛选 + 搜索）。
 底部固定「保存」「恢复本组默认」；保存只提交相对上次加载/保存有变化的键，成功显示 toast，
 校验失败按字段标红并给出错误。页头同时显示当前配置版本与未保存数量。
@@ -691,6 +702,18 @@ curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
   -H 'Content-Type: application/json' \
   -d '{"values":{"cursor_style":"custom","cursor_custom":"/uploads/cursor.png","cursor_click_effect":"ripple"}}'
 # -> {"updated":3}
+
+# 主题 v1.8：侧栏部件单独指定左/右（无后缀跟随 sidebar_position；旧数组照常可用）
+curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
+  -H 'Content-Type: application/json' \
+  -d '{"values":{"sidebar_widgets":["profile@left","categories","tags@right","recent","random","notice"]}}'
+# -> {"updated":1}
+curl -s "$BASE/api/theme" | jq -c '.values.sidebar_widgets'
+# -> ["profile@left","categories","tags@right","recent","random","notice"]
+curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
+  -H 'Content-Type: application/json' \
+  -d '{"values":{"sidebar_widgets":["profile@up"]}}'
+# -> 400 {"error":"validation","details":{"sidebar_widgets":"invalid_side"}}
 
 # 主题：恢复某一组 / 全部默认（响应 {reset:n,backup:"…"}；enhance 组同样支持）
 # 破坏性操作必须确认：body confirm:true 或 query ?confirm=1，否则 400 confirm_required
