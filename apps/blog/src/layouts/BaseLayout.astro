@@ -48,6 +48,10 @@ const rawPath = canonicalPath ?? Astro.url.pathname;
 const normalizedPath = rawPath !== '/' ? rawPath.replace(/\/+$/, '') : '/';
 const canonical = siteUrl(normalizedPath);
 const ogImage = mediaUrl(image);
+const customCursor = mediaUrl(theme.enhance.cursor_custom);
+const customCursorActive =
+  theme.enhance.cursor_style === 'custom' && Boolean(customCursor);
+const policeIcpUrl = theme.basic.police_icp_url.trim();
 
 // Nav entries render only when the corresponding route file exists, so
 // removing a page from src/pages never leaves a dead header link behind.
@@ -123,6 +127,9 @@ const htmlStyle = [
   `--reading-max:${theme.style.content_width}px`,
   `--sidebar-width:${theme.style.sidebar_width}px`,
   `--image-max-height:${theme.post.image_max_height}px`,
+  ...(customCursorActive
+    ? [`--cursor-custom:url(${JSON.stringify(customCursor)})`]
+    : []),
   // Round 2 scale: the configured font size stays the root scale, while the
   // Dream2.0 body/title ladder (15.5 / 22 / 18 / 16 at the 17px default)
   // moves proportionally with it.
@@ -136,6 +143,8 @@ const htmlStyle = [
   lang="zh-CN"
   data-default-dark={theme.style.default_dark ? 'true' : 'false'}
   data-sidebar-position={theme.sidebar.sidebar_position}
+  data-cursor-style={customCursorActive ? 'custom' : 'none'}
+  data-cursor-click={theme.enhance.cursor_click_effect}
   data-font={theme.style.font_family}
   data-toc-style={theme.style.toc_style}
   data-tag-colors={theme.page.tag_colors ? 'true' : 'false'}
@@ -317,15 +326,34 @@ const htmlStyle = [
       <div class="container site-footer__inner">
         <div class="site-footer__meta">
           {theme.basic.footer_text && <p>{theme.basic.footer_text}</p>}
-          {theme.basic.icp && (
-            <p class="site-footer__icp">
-              <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
-                {theme.basic.icp}
-              </a>
+          {(theme.basic.icp || theme.basic.police_icp) && (
+            <p class="site-footer__legal">
+              {theme.basic.icp && (
+                <a
+                  class="site-footer__icp"
+                  href="https://beian.miit.gov.cn/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {theme.basic.icp}
+                </a>
+              )}
+              {theme.basic.police_icp && (
+                <span class="site-footer__police">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3 19 6v5.5c0 4.4-2.9 7.4-7 9.5-4.1-2.1-7-5.1-7-9.5V6l7-3Z"></path>
+                    <path d="m9 12 2 2 4-4.5"></path>
+                  </svg>
+                  {policeIcpUrl ? (
+                    <a href={policeIcpUrl} target="_blank" rel="noopener noreferrer">
+                      {theme.basic.police_icp}
+                    </a>
+                  ) : (
+                    <span>{theme.basic.police_icp}</span>
+                  )}
+                </span>
+              )}
             </p>
-          )}
-          {theme.basic.police_icp && (
-            <p class="site-footer__police">{theme.basic.police_icp}</p>
           )}
           {daysOnline !== null && (
             <p class="site-footer__uptime">已运行 {daysOnline.toLocaleString('zh-CN')} 天</p>
@@ -944,6 +972,22 @@ const htmlStyle = [
         is:inline
         set:html={`(function(){var h=${JSON.stringify(theme.basic.document_hidden_title)},v=${JSON.stringify(theme.basic.document_visible_title)},base=document.title;if(!h&&!v)return;document.addEventListener('visibilitychange',function(){document.title=document.hidden?(h||base):(v||base);});})();`}
       />
+    )}
+
+    {theme.enhance.cursor_click_effect === 'ripple' && (
+      <script is:inline>
+        (function () {
+          if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+          document.addEventListener('click', function (event) {
+            var dot = document.createElement('span');
+            dot.className = 'click-ripple';
+            dot.style.left = event.clientX + 'px';
+            dot.style.top = event.clientY + 'px';
+            document.body.appendChild(dot);
+            setTimeout(function () { dot.remove(); }, 220);
+          }, { passive: true });
+        })();
+      </script>
     )}
 
     {theme.custom.external_js && (

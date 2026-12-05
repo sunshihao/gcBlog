@@ -64,6 +64,16 @@ const showTocDrawer = showToc && (tocStyle === 'drawer' || tocStyle === 'both');
 const sidebarPosition = theme.sidebar.sidebar_position;
 const hasSidebar = theme.sidebar.sidebar_widgets.length > 0;
 const hasAside = showTocAside || hasSidebar;
+
+// Appreciation block (SPEC §6.7.2): per-post tri-state overrides the theme
+// default; the block only exists when at least one payment QR is configured.
+const donateEnabled =
+  post.donate_enabled === true ||
+  ((post.donate_enabled ?? null) === null && theme.post.donate_enabled);
+const donateTitle = theme.post.donate_title || '赞赏';
+const donateWechat = mediaUrl(theme.post.donate_wechat);
+const donateAlipay = mediaUrl(theme.post.donate_alipay);
+const showDonate = donateEnabled && Boolean(donateWechat || donateAlipay);
 const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
 const canonicalPath = `/posts/${post.slug}`;
 const permalink = siteUrl(canonicalPath);
@@ -290,6 +300,43 @@ const jsonLd = {
                   </a>
                 </span>
                 {copyrightText && <span class="copyright-meta__note">{copyrightText}</span>}
+              </div>
+            </aside>
+          )}
+
+          {showDonate && (
+            <aside class="donate" aria-labelledby="donate-title">
+              <h2 class="donate__title" id="donate-title">{donateTitle}</h2>
+              {theme.post.donate_note && (
+                <p class="donate__note">{theme.post.donate_note}</p>
+              )}
+              <div class="donate__channels">
+                {donateWechat && (
+                  <figure class="donate__channel">
+                    <img
+                      src={donateWechat}
+                      alt="微信收款二维码"
+                      width="160"
+                      height="160"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                    <figcaption>微信</figcaption>
+                  </figure>
+                )}
+                {donateAlipay && (
+                  <figure class="donate__channel">
+                    <img
+                      src={donateAlipay}
+                      alt="支付宝收款二维码"
+                      width="160"
+                      height="160"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                    <figcaption>支付宝</figcaption>
+                  </figure>
+                )}
               </div>
             </aside>
           )}

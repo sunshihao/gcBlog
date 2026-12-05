@@ -325,6 +325,48 @@ hr {
   }
 }
 
+/* `enhance.cursor_style=custom` (SPEC §6.7.3): theme-provided pointer. */
+:root[data-cursor-style="custom"] {
+  cursor: var(--cursor-custom) 0 0, auto;
+}
+
+:root[data-cursor-style="custom"] a,
+:root[data-cursor-style="custom"] button,
+:root[data-cursor-style="custom"] summary,
+:root[data-cursor-style="custom"] [role="button"] {
+  cursor: pointer;
+}
+
+/* `enhance.cursor_click_effect=ripple` — 200ms accent ripple at the click. */
+.click-ripple {
+  position: fixed;
+  z-index: 260;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: click-ripple 0.2s ease-out forwards;
+}
+
+@keyframes click-ripple {
+  from {
+    opacity: 0.85;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .click-ripple {
+    display: none;
+  }
+}
+
 /* ------------------------------------------------------------- Layout */
 
 main {
@@ -2949,6 +2991,73 @@ body.sidebar-open {
   font-size: 0.74rem;
 }
 
+/* `post.donate_*` (SPEC §6.7.2) — article-end appreciation block. */
+.donate {
+  margin-top: 1.35rem;
+  padding: 1.05rem 1.1rem 1.15rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-lift, var(--surface));
+  text-align: center;
+}
+
+.donate__title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+
+.donate__note {
+  margin: 0.35rem auto 0;
+  max-width: 34rem;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+.donate__channels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.25rem;
+  margin-top: 0.9rem;
+}
+
+.donate__channel {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.donate__channel img {
+  width: 160px;
+  height: 160px;
+  max-width: 100%;
+  object-fit: contain;
+  padding: 6px;
+  border-radius: 8px;
+  background: #fff;
+  transition: transform 0.2s ease;
+}
+
+.donate__channel:hover img {
+  transform: scale(1.03);
+}
+
+.donate__channel figcaption {
+  color: var(--faint);
+  font-size: 0.76rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .donate__channel img {
+    transition: none;
+  }
+}
+
 /* `post.show_share` — copy link / Weibo buttons after the tags. */
 .article-share {
   display: flex;
@@ -4393,6 +4502,27 @@ body.sidebar-open {
 .site-footer__meta {
   display: grid;
   gap: 0.15rem;
+}
+
+.site-footer__legal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.9rem;
+  margin: 0;
+  font-size: 0.76rem;
+}
+
+.site-footer__police {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.site-footer__police svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  flex: none;
 }
 
 .site-footer__icp,
