@@ -43,6 +43,11 @@ npm run preview -w apps/blog
 | `PUBLIC_API_URL` | 回退到 `BLOG_API_URL` | 浏览器侧请求（评论/点赞/浏览量）与封面图使用的 API 源 |
 | `SITE_AUTHOR` | `Gas City` | 文章未写作者时的默认作者 |
 
+> 构建期（`getStaticPaths`/frontmatter 里的取数）**只**走 `BLOG_API_URL`
+> （代码里的 `serverApiBase`）；`PUBLIC_API_URL` 只用于产物里的
+> `data-api-base` 和浏览器 fetch。生产环境可以把 `PUBLIC_API_URL` 指向站点域名，
+> 构建机仍能通过内网地址取数，不依赖反向代理先起好。
+
 `.env` 放在仓库根即可（Astro 配置了 `envDir: '../../'`）；也可以直接内联：
 
 ```bash

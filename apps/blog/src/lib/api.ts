@@ -11,14 +11,21 @@ import type { Category, Post, PostListResponse, PostSummary, Tag } from './types
 
 export const PAGE_SIZE = 10;
 
-const API_BASE = (
+/**
+ * Origin used for every build-time (SSR) fetch. This must stay the internal
+ * address of the admin API (`BLOG_API_URL`), never the public origin the
+ * browser uses — during a production deploy the public origin may not be
+ * reachable yet while the static site is being generated. Browser-facing URLs
+ * go through `publicApiBase` in `lib/site.ts` instead.
+ */
+export const serverApiBase = (
   process.env.BLOG_API_URL ||
   import.meta.env.BLOG_API_URL ||
   'http://127.0.0.1:3000'
 ).replace(/\/+$/, '');
 
 async function request<T>(path: string): Promise<T> {
-  const url = `${API_BASE}${path}`;
+  const url = `${serverApiBase}${path}`;
   let response: Response;
   try {
     response = await fetch(url, {
@@ -191,7 +198,7 @@ let categoriesWarned = false;
  */
 export function fetchCategories(): Promise<Category[]> {
   categoriesPromise ??= (async () => {
-    const url = `${API_BASE}/api/categories`;
+    const url = `${serverApiBase}/api/categories`;
     try {
       const payload = await request<unknown>('/api/categories');
       const items = Array.isArray(payload)

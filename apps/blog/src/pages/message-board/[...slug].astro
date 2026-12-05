@@ -18,7 +18,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageRail from '../../components/PageRail.astro';
 import Sidebar from '../../components/Sidebar.astro';
-import { fetchAllSummaries, fetchTags } from '../../lib/api';
+import { fetchAllSummaries, fetchTags, serverApiBase } from '../../lib/api';
 import { publicApiBase } from '../../lib/site';
 import { getTheme } from '../../lib/theme';
 
@@ -46,9 +46,13 @@ interface GuestbookPage {
   limit: number;
 }
 
-/** Build-time fetch of the public, approved-only guestbook list (SPEC §8.2). */
+/**
+ * Build-time fetch of the public, approved-only guestbook list (SPEC §8.2).
+ * Goes straight to the admin API (`serverApiBase`); `publicApiBase` is only
+ * for the browser-side `data-api-base`/fetch below.
+ */
 async function fetchGuestbookPage(page = 1, limit = PAGE_SIZE): Promise<GuestbookPage> {
-  const url = `${publicApiBase}/api/guestbook?page=${page}&limit=${limit}`;
+  const url = `${serverApiBase}/api/guestbook?page=${page}&limit=${limit}`;
   let response: Response;
   try {
     response = await fetch(url, {
