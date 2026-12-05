@@ -90,9 +90,13 @@ function addHeadingIds(html: string): { html: string; headings: Heading[] } {
   const seen = new Map<string, number>();
 
   const withIds = html.replace(
-    /<h([2-3])([^>]*)>([\s\S]*?)<\/h\1>/g,
+    /<h([1-3])([^>]*)>([\s\S]*?)<\/h\1>/g,
     (_match, levelText: string, rawAttrs: string, inner: string) => {
-      const level = Number(levelText);
+      // The post page renders the article title as the page's only <h1>.
+      // Seed and Halo-imported markdown often repeats the title as a leading
+      // `# heading`, so body h1s are demoted to h2 (they keep an id and join
+      // the TOC) instead of leaking a second h1 into the article.
+      const level = Math.max(2, Number(levelText));
       const text = decodeEntities(inner.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
       if (!text) return `<h${level}${rawAttrs}>${inner}</h${level}>`;
 

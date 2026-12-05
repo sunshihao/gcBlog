@@ -113,6 +113,17 @@ for (const placement of placements) {
 const sidesToRender = (side ? [side] : (['left', 'right'] as SidebarSide[])).filter(
   (name) => sideWidgets[name].length > 0,
 );
+// Both rails (SPEC §6.8) need side-suffixed classes and panel ids so CSS can
+// place each column and ids stay unique. With a single rail we keep the
+// classic markup (`site-sidebar--sticky`, `id="sidebar-panels"`) that the
+// Dream2 suite and the pre-existing CSS/scripts expect. The two-rail check
+// looks at every placement, not just this instance's side, because the post
+// page mounts one Sidebar per side.
+const sideWidgetCounts: Record<SidebarSide, number> = { left: 0, right: 0 };
+for (const placement of placements) {
+  if (widgetHasContent[placement.id]) sideWidgetCounts[placement.side] += 1;
+}
+const twoRails = sideWidgetCounts.left > 0 && sideWidgetCounts.right > 0;
 const musicType = theme.sidebar.music_type === 'playlist' ? 0 : 2;
 const musicSrc =
   `https://music.163.com/outchain/player?type=${musicType}` +
@@ -174,17 +185,17 @@ const hasAbout = Boolean(
 
 {sidesToRender.map((sideName) => {
   const widgetsForSide = sideWidgets[sideName];
-  const panelId = `sidebar-panels-${sideName}`;
+  const panelId = twoRails ? `sidebar-panels-${sideName}` : 'sidebar-panels';
   return (
 <aside
   class:list={[
     'site-sidebar',
-    `site-sidebar--${sideName}`,
+    twoRails ? `site-sidebar--${sideName}` : null,
     { 'site-sidebar--sticky': theme.sidebar.sidebar_sticky },
   ]}
   data-sidebar
   data-sidebar-side={sideName}
-  aria-label={sideName === 'left' ? '左侧栏' : '右侧栏'}
+  aria-label="侧栏"
 >
   <button
     class="sidebar-toggle"
