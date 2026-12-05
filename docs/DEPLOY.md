@@ -239,6 +239,17 @@ npm run seed -w apps/admin -- --yes     # 会清空 posts/settings；生产环�
 
 ### 4.5 启动（systemd）
 
+先给静态重建准备一份独立环境文件（`deploy/gcblog-rebuild.service` 会读它）：
+
+```bash
+cat > /srv/gcblog/.env.blog <<'EOF'
+BLOG_API_URL=http://127.0.0.1:3000
+PUBLIC_API_URL=https://blog.example.com
+SITE_URL=https://blog.example.com
+EOF
+chmod 600 /srv/gcblog/.env.blog
+```
+
 仓库里有现成单元文件，见 `deploy/gcblog-admin.service`：
 
 ```bash
@@ -394,3 +405,37 @@ npm run build -w apps/blog
 # 回滚：git checkout <旧 commit> && npm ci && npm run build && systemctl restart
 #      并用 pre-upgrade 的备份覆盖 blog.db（迁移不回退）
 ```
+
+---
+
+## 附录 A：本机（macOS）开发环境常驻
+
+服务器上用 systemd；本机开发用看护脚本即可：
+
+```bash
+# 启动（掉线自动拉起，日志在 ~/HermesWorkspace/state/logs/）
+nohup bash /Users/ssh/HermesWorkspace/scripts/gcblog-supervise.sh \
+  >/tmp/gcblog-supervise.log 2>&1 &
+
+# 查看
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3000/
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:4321/
+tail -f ~/HermesWorkspace/state/logs/supervise.log
+```
+
+`launchctl` 方式在本机被 Hermes 网关限制，别用；服务器上不受影响。
+
+## 附录 B：环境变量总表
+
+| 变量 | 谁读 | 生产值 | 备注 |
+|---|---|---|---|
+| `ADMIN_HOST` | admin | `127.0.0.1` | 只给 nginx |
+| `ADMIN_PORT` | admin | `3000` | |
+| `ADMIN_PASSWORD` | admin | 强口令 | 默认 `admin`，必须改 |
+| `TRUST_PROXY` | admin | `1` | nginx 后面设，用于取真实 IP |
+| `DB_PATH` | admin | 默认 | 相对仓库根；测试用 `data/test.db` |
+| `UPLOAD_DIR` | admin | 默认 | 相对仓库根 |
+| `BLOG_API_URL` | blog 构建 | `http://127.0.0.1:3000` | 构建期取数 |
+| `PUBLIC_API_URL` | blog 构建+运行时 | 站点公开域名 | 浏览器调 API 用 |
+| `SITE_URL` | blog 构建 | 站点公开域名 | canonical/RSS/sitemap |
+| `SITE_TITLE` / `SITE_AUTHOR` / `SITE_DESCRIPTION` | blog 构建 | 可选 | 不设则读主题配置 |
