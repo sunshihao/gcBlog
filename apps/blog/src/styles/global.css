@@ -46,6 +46,9 @@
   /* Code */
   --code-bg: #10131c;
   --code-inline: #b9d3a2;
+  --table-head-bg: #1b1b1a;
+  --diff-add: #3fb950;
+  --diff-del: #f85149;
   --hl-comment: #7f87a4;
   --hl-keyword: #e58f7c;
   --hl-string: #a8c98a;
@@ -149,6 +152,9 @@
 
   --code-bg: #f2f6fc;
   --code-inline: #3f5a2e;
+  --table-head-bg: #eef1f6;
+  --diff-add: #1a7f37;
+  --diff-del: #cf222e;
   --hl-comment: #6e6a5f;
   --hl-keyword: #9a3b26;
   --hl-string: #3f6b2d;
@@ -2597,7 +2603,7 @@ body.sidebar-open {
   max-width: 100%;
   height: auto;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-img);
+  border-radius: var(--radius-card);
 }
 
 /* `post.image_max_height` — long screenshots shrink instead of towering. */
@@ -2733,18 +2739,59 @@ body.sidebar-open {
 .code-window.is-folded pre {
   max-height: 24rem;
   overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 3.2rem), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 3.2rem), transparent);
 }
 
-.code-window.is-folded::after {
-  content: "";
-  position: absolute;
-  left: 1px;
-  right: 1px;
-  bottom: 1px;
-  height: 4.5rem;
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
-  background: linear-gradient(transparent, var(--code-bg));
-  pointer-events: none;
+.code-window__foldbar {
+  display: flex;
+  justify-content: center;
+  padding: 0.45rem 0.6rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.code-window__foldbar .code-window__button {
+  min-width: 8.5rem;
+}
+
+/* `{3,5-7}` fence highlighting and diff +/- rows. */
+.code-window .code-line.is-highlight {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.code-window .code-line.is-add {
+  background: color-mix(in srgb, var(--diff-add) 14%, transparent);
+  box-shadow: inset 2px 0 var(--diff-add);
+}
+
+.code-window .code-line.is-del {
+  background: color-mix(in srgb, var(--diff-del) 14%, transparent);
+  box-shadow: inset 2px 0 var(--diff-del);
+}
+
+/* `run` / `preview` sandbox iframe. */
+.code-window__preview {
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-deep);
+}
+
+.code-window__preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.35rem 0.6rem;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--faint);
+  font-size: 0.72rem;
+}
+
+.code-window__frame {
+  display: block;
+  width: 100%;
+  height: 320px;
+  border: 0;
+  background: #ffffff;
 }
 
 /* `enhance.lightbox` — native <dialog> overlay. */
@@ -2829,12 +2876,13 @@ body.sidebar-open {
 .prose th,
 .prose td {
   border: 1px solid var(--border-subtle);
-  padding: 0.45em 0.7em;
+  padding: 8px 12px;
   text-align: left;
 }
 
 .prose th {
-  background: var(--accent-soft);
+  background: var(--table-head-bg);
+  color: var(--text-strong);
   font-weight: 600;
 }
 

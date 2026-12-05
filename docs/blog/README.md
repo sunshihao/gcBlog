@@ -206,7 +206,7 @@ apps/blog/
 | `style.toc_style` / `sidebar_width` / `show_progress` | 目录 aside / drawer / both、桌面侧栏宽度（220–380px）、文章页顶部进度条 |
 | `post.top_cover_mode` / `show_breadcrumb` | 首篇封面 full / small / none、详情面包屑开关 |
 | `post.show_copyright` / `copyright_text` | 版权块开关；文案支持 `{{author}}` / `{{url}}` 占位符 |
-| `post.image_max_height` / `code_fold` / `show_share` | 正文图片最大高度（CSS 变量）、>20 行代码折叠、复制链接 / 微博分享 |
+| `post.image_max_height` / `code_fold` / `show_share` | 正文图片最大高度（CSS 变量）、无语言标记兜底代码块的 >20 行折叠（有语言的代码窗恒定默认折叠）、复制链接 / 微博分享 |
 | `post.list_page_size` | 首页与 `/page/n` 的分页大小（6–24，构建期传给列表 API） |
 | `sidebar.widget_categories_limit` / `widget_tags_limit` / `widget_recent_limit` | 侧栏三个部件的条数上限 |
 | `page.search_enabled` / `message_board_*` / `friends_apply_url` / `tag_colors` | 搜索入口、`/message-board` 页与说明、友链申请按钮、按 slug 哈希的稳定标签配色 |
@@ -275,9 +275,14 @@ apps/blog/
   上下篇 → 相关 → 评论。正文字号 15.5px / 行高 1.75，标题阶梯 22 / 18 / 16px，
   元信息保持 13px。TOC ≥1024px 是 sticky 侧栏，窄屏是左下角「目录」抽屉
   （`<details>`，无 JS 也能开）。
-- **代码窗**：正文代码块由内联脚本改造成 macOS 窗：红黄绿三点、`language-*`
-  徽标、CSS 计数器行号、复制按钮；`post.code_fold` 开启时超过 20 行先折叠为
-  「展开全部」。无 JS 时退回普通 `<pre>`。
+- **代码窗**：构建期（`src/components/code-window.ts`）把
+  `pre>code[class*=language-]` 升级为 macOS 窗：红黄绿三点、`language-*` 徽标、
+  CSS 计数器行号、复制按钮；超过 20 行默认折叠，底部显示「展开全部 N 行」。
+  fence 信息串支持 `{3,5-7}` 行高亮、`diff` 语言 +/- 着色（左侧 2px 条），
+  `html … preview` / `js … run` 会在头部加「运行」按钮（sandbox
+  `allow-scripts` + `srcdoc`，关闭即销毁）。按钮与行号依赖 JS，未启用时正文
+  仍是普通 `<pre>` 可读；无语言标记的 `<pre>` 由运行时兜底改造，其折叠仍受
+  `post.code_fold` 控制。
 - **目录**：条目带前置小图标（二级=方块、三级=圆点），滚动时由 scroll spy 给
   当前项加实底高亮 + 左侧 2px 强调条（`aria-current="true"`）。
 - **归档**：`/archives` 按 `page.archives_group` 分组，年份标签带计数、月份是

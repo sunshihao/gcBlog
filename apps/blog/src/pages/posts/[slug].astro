@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import Comments from '../../components/Comments.astro';
+import { enhanceCodeWindows } from '../../components/code-window';
 import PageRail from '../../components/PageRail.astro';
 import PostInteractions from '../../components/PostInteractions.astro';
 import PostItem from '../../components/PostItem.astro';
@@ -52,10 +53,15 @@ const [theme, tags, allSummaries] = await Promise.all([
   fetchAllSummaries(),
 ]);
 const { html, headings } = renderMarkdown(post.content_md ?? '');
+// blog-cbc: fenced code becomes the code window (dots / badge / line numbers /
+// copy / fold / run) at build time, after marked has done its work.
+const codeHtml = enhanceCodeWindows(html, post.content_md ?? '', {
+  copy: theme.enhance.code_copy,
+});
 // blog-rlq §2: content images load lazily and reserve a 16:9 box before they
 // arrive (the public API exposes no media dimensions, so 16:9 is the agreed
 // fallback). Attributes already present in the markdown/raw HTML win.
-const contentHtml = html.replace(/<img\b[^>]*>/gi, (tag) => {
+const contentHtml = codeHtml.replace(/<img\b[^>]*>/gi, (tag) => {
   let next = tag;
   if (!/\bloading=/i.test(next)) next = next.replace(/<img\b/i, '<img loading="lazy"');
   if (!/\bdecoding=/i.test(next)) next = next.replace(/<img\b/i, '<img decoding="async"');

@@ -684,15 +684,147 @@ const htmlStyle = [
           });
         }
 
-        // Code windows — macOS dots, language badge, per-line spans for CSS
-        // counters, copy button and >20-line folding (docs/style-restore-
-        // dream2.md §5 item 3).
+        // Code windows — the chrome (dots / language badge / copy / run /
+        // fold bar) and per-line spans ship in the build-time HTML
+        // (src/components/code-window.ts); this wires the buttons. Plain
+        // <pre> blocks without a language keep the runtime fallback below.
         if (proseRoot) {
           var codeCopy = docRoot.dataset.codeCopy === 'true';
           var codeFold = docRoot.dataset.codeFold === 'true';
+          var canCopy = !!(navigator.clipboard && navigator.clipboard.writeText);
+          var canRun = 'srcdoc' in document.createElement('iframe');
+
+          var codeSource = function (pre) {
+            var code = pre.querySelector('code');
+            if (!code) return '';
+            var lineEls = code.querySelectorAll('.code-line');
+            if (lineEls.length) {
+              var parts = [];
+              for (var lineIndex = 0; lineIndex < lineEls.length; lineIndex += 1) {
+                parts.push(lineEls[lineIndex].textContent || '');
+              }
+              return parts.join('\n');
+            }
+            return code.textContent || '';
+          };
+
+          var wireCopy = function (button, pre) {
+            if (!codeCopy || !canCopy) {
+              button.remove();
+              return;
+            }
+            button.hidden = false;
+            button.addEventListener('click', function () {
+              navigator.clipboard.writeText(codeSource(pre)).then(function () {
+                button.textContent = '已复制';
+                setTimeout(function () {
+                  button.textContent = '复制';
+                }, 1600);
+              }, function () {
+                /* clipboard blocked */
+              });
+            });
+          };
+
+          var wireFold = function (button, win) {
+            button.addEventListener('click', function () {
+              var folded = win.classList.toggle('is-folded');
+              var lineCount = win.getAttribute('data-lines') || '0';
+              button.textContent = folded ? '展开全部 ' + lineCount + ' 行' : '折叠代码';
+              button.setAttribute('aria-expanded', folded ? 'false' : 'true');
+            });
+          };
+
+          var wireRun = function (button, win, pre) {
+            if (!canRun) {
+              button.remove();
+              return;
+            }
+            button.hidden = false;
+            var mode = button.getAttribute('data-code-run') || 'html';
+            var preview = win.querySelector('[data-code-preview]');
+            var frame = null;
+            var close = function () {
+              if (frame) {
+                frame.src = 'about:blank';
+                if (frame.parentNode) frame.parentNode.removeChild(frame);
+                frame = null;
+              }
+              if (preview) {
+                preview.hidden = true;
+                preview.textContent = '';
+              }
+              button.textContent = '运行';
+              button.setAttribute('aria-expanded', 'false');
+            };
+            button.addEventListener('click', function () {
+              if (frame) {
+                close();
+                return;
+              }
+              if (!preview) return;
+              var source = codeSource(pre);
+              var doc;
+              if (mode === 'js') {
+                var safe = source.replace(/<\/script/gi, '<\\/script');
+                doc = '<!doctype html><meta charset="utf-8">' +
+                  '<style>html,body{margin:0;background:#0d1230;color:#d6d6d6;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace}pre{margin:0;padding:10px 12px;white-space:pre-wrap;word-break:break-word}</style>' +
+                  '<pre id="__gc_out"></pre><script>' +
+                  'var __gc_out=document.getElementById("__gc_out");' +
+                  'function __gc_log(v){__gc_out.textContent+=(__gc_out.textContent?"\\n":"")+String(v);}' +
+                  '["log","info","warn"].forEach(function(k){var f=console[k];console[k]=function(){for(var i=0;i<arguments.length;i+=1)__gc_log(arguments[i]);if(f)f.apply(console,arguments);};});' +
+                  'console.error=function(){for(var i=0;i<arguments.length;i+=1)__gc_log(arguments[i]);};' +
+                  'window.onerror=function(m,s,l,c){__gc_log("Error: "+m+" ("+l+":"+c+")");};' +
+                  'try{' + safe + '}catch(e){__gc_log("Error: "+(e&&e.stack||e));}' +
+                  '<\/script>';
+              } else {
+                doc = source;
+              }
+              frame = document.createElement('iframe');
+              frame.className = 'code-window__frame';
+              frame.setAttribute('sandbox', 'allow-scripts');
+              frame.setAttribute('title', mode === 'js' ? 'JavaScript 运行结果' : 'HTML 预览');
+              frame.srcdoc = doc;
+              preview.textContent = '';
+              var bar = document.createElement('div');
+              bar.className = 'code-window__preview-bar';
+              var label = document.createElement('span');
+              label.textContent = mode === 'js' ? '运行结果' : '预览';
+              var closeButton = document.createElement('button');
+              closeButton.type = 'button';
+              closeButton.className = 'code-window__button';
+              closeButton.textContent = '关闭';
+              closeButton.addEventListener('click', close);
+              bar.appendChild(label);
+              bar.appendChild(closeButton);
+              preview.appendChild(bar);
+              preview.appendChild(frame);
+              preview.hidden = false;
+              button.textContent = '关闭';
+              button.setAttribute('aria-expanded', 'true');
+            });
+          };
+
+          // 1. Build-time windows: wire copy / run / fold.
+          var builtWindows = proseRoot.querySelectorAll('.code-window');
+          for (var windowIndex = 0; windowIndex < builtWindows.length; windowIndex += 1) {
+            (function (win) {
+              var winPre = win.querySelector('pre');
+              if (!winPre) return;
+              var copyButton = win.querySelector('[data-code-copy]');
+              if (copyButton) wireCopy(copyButton, winPre);
+              var runButton = win.querySelector('[data-code-run]');
+              if (runButton) wireRun(runButton, win, winPre);
+              var foldButton = win.querySelector('[data-code-fold]');
+              if (foldButton) wireFold(foldButton, win);
+            })(builtWindows[windowIndex]);
+          }
+
+          // 2. Runtime fallback for language-less <pre> blocks.
           var preBlocks = proseRoot.querySelectorAll('pre');
           for (var blockIndex = 0; blockIndex < preBlocks.length; blockIndex += 1) {
             (function (pre) {
+              if (pre.closest('.code-window')) return;
               var code = pre.querySelector('code');
               if (!code) return;
               var rawText = code.textContent || '';
