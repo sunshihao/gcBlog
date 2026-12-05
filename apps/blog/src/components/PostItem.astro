@@ -108,10 +108,12 @@ const classes = [
     </article>
   ) : variant === 'small' ? (
     <article class:list={classes}>
-      {hasCover && (
+      {hasCover ? (
         <a class="post-item__thumb" href={href} tabindex="-1" aria-hidden="true">
           <img class="small-image" src={cover!} alt="" loading="lazy" decoding="async" />
         </a>
+      ) : (
+        <span class="post-item__thumb post-item__thumb--art" aria-hidden="true"></span>
       )}
       <div class="card-content main">
         <Heading class="title">
@@ -142,10 +144,12 @@ const classes = [
     </article>
   ) : (
     <article class:list={classes}>
-      {hasCover && (
+      {hasCover ? (
         <a class="post-item__thumb" href={href} tabindex="-1" aria-hidden="true">
           <img class="thumbnail-image" src={cover!} alt="" loading="lazy" decoding="async" />
         </a>
+      ) : (
+        <span class="post-item__thumb post-item__thumb--art" aria-hidden="true"></span>
       )}
       <div class="card-content main">
         <div class="meta post-meta">

@@ -832,9 +832,13 @@ body.has-hero main {
 
 /* ------------------------------------------------------------- Banner */
 
+/* Experience polish (blog-rlq): the hero no longer eats the whole first
+   screen — it stops at 70vh so the top of the newest card peeks above the
+   fold. Phones get a shorter 56vh stage further down in the Mobile block. */
 .home-hero {
   position: relative;
-  min-height: calc(100svh - var(--header-height));
+  height: 70vh;
+  min-height: 26rem;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -991,7 +995,8 @@ body.has-hero main {
 /* hero_full = false: the same cover as a compact banner. */
 .home-hero--compact,
 .banner--compact {
-  min-height: 54vh;
+  height: 54vh;
+  min-height: 22rem;
 }
 
 .home-hero--compact .home-hero__content,
@@ -1423,6 +1428,10 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   margin: 0;
   font-size: calc(20px * var(--font-scale));
   line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .post-item--cover .details .title a {
@@ -1465,7 +1474,7 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   font-size: 0.9rem;
   line-height: 1.65;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -1481,21 +1490,40 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   min-height: 12rem;
 }
 
+/* blog-rlq §3: every list cover is a uniform 16:9 crop; the thumb is
+   vertically centred in the card so short cards keep an even rhythm. */
 .post-item--small .post-item__thumb {
   flex: 0 0 34%;
   display: block;
   overflow: hidden;
   position: relative;
-  min-height: 100%;
+  align-self: center;
+  aspect-ratio: 16 / 9;
+  min-height: 0;
   clip-path: polygon(0 0, 100% 0, 92% 100%, 0 100%);
 }
 
 .post-item--small .post-item__thumb img {
   width: 100%;
   height: 100%;
-  min-height: 12rem;
+  min-height: 0;
   object-fit: cover;
   transition: transform 0.5s ease;
+}
+
+/* blog-rlq §3: no cover is not a blank hole — a quiet gradient stands in. */
+.post-item__thumb--art {
+  background:
+    radial-gradient(90% 120% at 80% 0%, var(--accent-soft), transparent 55%),
+    radial-gradient(90% 120% at 10% 100%, rgba(93, 147, 219, 0.16), transparent 60%),
+    linear-gradient(145deg, #10152f 0%, #0a0f27 55%, #080c28 100%);
+}
+
+:root[data-theme="light"] .post-item__thumb--art {
+  background:
+    radial-gradient(90% 120% at 80% 0%, var(--accent-soft), transparent 55%),
+    radial-gradient(90% 120% at 10% 100%, rgba(93, 147, 219, 0.1), transparent 60%),
+    linear-gradient(145deg, #f2f5fb 0%, #e9eef7 55%, #dfe5f0 100%);
 }
 
 .post-item--small:hover .post-item__thumb img {
@@ -1525,7 +1553,7 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   font-size: 0.9rem;
   line-height: 1.65;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -1565,10 +1593,6 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
 .post-item--card .post-item__category:hover {
   color: var(--accent-hover);
   text-decoration: underline;
-}
-
-.post-item--no-thumb .card-content.main {
-  width: 100%;
 }
 
 /* --- Variant: card (related / grid) ----------------------------------- */
@@ -3142,6 +3166,25 @@ body.sidebar-open {
   font-size: 0.84rem;
 }
 
+/* blog-rlq §2: long reads end with a quiet "回到顶部" pill. */
+.article-back-to-top {
+  display: flex;
+  width: fit-content;
+  margin: 1.6rem auto 0.2rem;
+  padding: 0.45rem 1.05rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-decoration: none;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.article-back-to-top:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 /* Previous / next — one card with two quiet links (Dream2.0). */
 .post-navigation {
   margin-top: 1.1rem;
@@ -4059,6 +4102,39 @@ body.sidebar-open {
   overflow: hidden;
 }
 
+/* blog-rlq §6: matched terms glow inside the excerpt. */
+.search-result__excerpt mark {
+  padding: 0 0.12em;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* blog-rlq §6: the empty state offers recommended tag queries. */
+.search-suggestions {
+  margin-top: 1.6rem;
+  text-align: center;
+}
+
+.search-suggestions__label {
+  margin: 0 0 0.7rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.search-suggestions__tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.search-suggestions .tag-pill {
+  cursor: pointer;
+  font: inherit;
+}
+
 .search-fallback {
   margin-top: 1rem;
 }
@@ -4475,12 +4551,12 @@ body.sidebar-open {
   margin: 0;
 }
 
+/* blog-rlq §7: three quiet centred rows — legal, socials, copyright. */
 .site-footer__inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.7rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.55rem;
+  text-align: center;
 }
 
 .site-footer a {
@@ -4496,18 +4572,31 @@ body.sidebar-open {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 1rem;
 }
 
-.site-footer__meta {
-  display: grid;
-  gap: 0.15rem;
+.site-footer__socials {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.site-footer__bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem 1rem;
 }
 
 .site-footer__legal {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 0.15rem 0.9rem;
   margin: 0;
   font-size: 0.76rem;
@@ -4531,24 +4620,44 @@ body.sidebar-open {
   font-size: 0.76rem;
 }
 
-/* `basic.footer_layout = two-col` — meta left, links right. */
+/* `basic.footer_layout = two-col` — legal/copyright left, socials right. */
 .site-footer--two-col .site-footer__inner {
-  display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   align-items: start;
+  justify-items: start;
+  text-align: left;
 }
 
-.site-footer--two-col .site-footer__links {
+.site-footer--two-col .site-footer__legal,
+.site-footer--two-col .site-footer__bottom {
+  justify-content: flex-start;
+}
+
+.site-footer--two-col .site-footer__socials {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  justify-self: end;
+  align-self: center;
   justify-content: flex-end;
 }
 
 @media (max-width: 640px) {
   .site-footer--two-col .site-footer__inner {
     grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
   }
 
-  .site-footer--two-col .site-footer__links {
-    justify-content: flex-start;
+  .site-footer--two-col .site-footer__socials {
+    grid-column: auto;
+    grid-row: auto;
+    justify-self: center;
+    justify-content: center;
+  }
+
+  .site-footer--two-col .site-footer__legal,
+  .site-footer--two-col .site-footer__bottom {
+    justify-content: center;
   }
 }
 
@@ -4843,6 +4952,12 @@ body.noise-overlay::after {
 /* ------------------------------------------------------------- Mobile */
 
 @media (max-width: 640px) {
+  /* blog-rlq §1: a 56vh hero on phones so the first card still peeks. */
+  .home-hero {
+    height: 56vh;
+    min-height: 20rem;
+  }
+
   .article-meta {
     flex-direction: column;
     align-items: flex-start;
@@ -4873,8 +4988,9 @@ body.noise-overlay::after {
   .post-item--small .post-item__thumb {
     flex: none;
     width: 100%;
-    aspect-ratio: 16 / 7;
+    aspect-ratio: 16 / 9;
     min-height: 0;
+    align-self: stretch;
     clip-path: none;
   }
 

@@ -52,6 +52,18 @@ const [theme, tags, allSummaries] = await Promise.all([
   fetchAllSummaries(),
 ]);
 const { html, headings } = renderMarkdown(post.content_md ?? '');
+// blog-rlq §2: content images load lazily and reserve a 16:9 box before they
+// arrive (the public API exposes no media dimensions, so 16:9 is the agreed
+// fallback). Attributes already present in the markdown/raw HTML win.
+const contentHtml = html.replace(/<img\b[^>]*>/gi, (tag) => {
+  let next = tag;
+  if (!/\bloading=/i.test(next)) next = next.replace(/<img\b/i, '<img loading="lazy"');
+  if (!/\bdecoding=/i.test(next)) next = next.replace(/<img\b/i, '<img decoding="async"');
+  if (!/\bwidth=/i.test(next) && !/\bheight=/i.test(next)) {
+    next = next.replace(/<img\b/i, '<img width="960" height="540"');
+  }
+  return next;
+});
 const readingMinutes =
   post.reading_minutes && post.reading_minutes > 0
     ? post.reading_minutes
@@ -100,6 +112,8 @@ const latinCount = (
   plainText.replace(/[㐀-鿿豈-﫿]/g, ' ').match(/[A-Za-z0-9]+/g) ?? []
 ).length;
 const wordCount = cjkCount + latinCount;
+// blog-rlq §2: reads over 30k characters get a 回到顶部 pill at the end.
+const isLongRead = plainText.length > 30000;
 const views = post.views ?? 0;
 
 // Copyright copy is theme-configurable (`post.copyright_text`, docs/SPEC.md
@@ -242,11 +256,11 @@ const jsonLd = {
 
           {cover && (
             <figure class="article-cover">
-              <img src={cover} alt="" decoding="async" />
+              <img src={cover} alt="" width="1200" height="675" decoding="async" />
             </figure>
           )}
 
-          <div class="prose" set:html={html} />
+          <div class="prose" set:html={contentHtml} />
 
           {theme.post.meta_tags && tagPills.length > 0 && (
             <div class="article-operation article-tags tag-row">
@@ -347,6 +361,10 @@ const jsonLd = {
           )}
 
           <PostInteractions slug={post.slug} likes={post.likes ?? 0} views={views} />
+
+          {isLongRead && (
+            <a class="article-back-to-top" href="#top">回到顶部 ↑</a>
+          )}
         </article>
 
         {theme.post.show_prev_next && (prev || next) && (

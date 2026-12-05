@@ -1,10 +1,14 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { fetchAllSummaries } from '../lib/api';
+import { fetchAllSummaries, fetchTags } from '../lib/api';
 import { formatDate } from '../lib/format';
 import { getTheme } from '../lib/theme';
 
-const [posts, theme] = await Promise.all([fetchAllSummaries(), getTheme()]);
+const [posts, theme, tags] = await Promise.all([
+  fetchAllSummaries(),
+  getTheme(),
+  fetchTags(),
+]);
 ---
 
 <BaseLayout
@@ -32,6 +36,7 @@ const [posts, theme] = await Promise.all([fetchAllSummaries(), getTheme()]);
           name="q"
           placeholder="输入关键词…"
           autocomplete="off"
+          autofocus
           data-search-input
         />
       </label>
@@ -42,6 +47,18 @@ const [posts, theme] = await Promise.all([fetchAllSummaries(), getTheme()]);
     </p>
 
     <ol class="search-results" data-search-results></ol>
+
+    <div class="search-suggestions" data-search-suggestions hidden>
+      <p class="search-suggestions__label">没找到，试试别的词：</p>
+      <div class="search-suggestions__tags">
+        {tags.slice(0, 12).map((tag) => (
+          <button class="tag-pill" type="button" data-search-suggestion={tag.name}>
+            {tag.name}
+            <span class="tag-pill__count">{tag.count}</span>
+          </button>
+        ))}
+      </div>
+    </div>
 
     <noscript>
       <div class="search-fallback">
@@ -84,6 +101,10 @@ const [posts, theme] = await Promise.all([fetchAllSummaries(), getTheme()]);
     const input = document.querySelector<HTMLInputElement>('[data-search-input]');
     const results = document.querySelector<HTMLOListElement>('[data-search-results]');
     const status = document.querySelector<HTMLElement>('[data-search-status]');
+    const suggestions = document.querySelector<HTMLElement>('[data-search-suggestions]');
+    const suggestionButtons = document.querySelectorAll<HTMLButtonElement>(
+      '[data-search-suggestion]',
+    );
 
     if (form && input && results) {
       let entriesPromise: Promise<SearchEntry[]> | null = null;
@@ -99,7 +120,35 @@ const [posts, theme] = await Promise.all([fetchAllSummaries(), getTheme()]);
         return entriesPromise;
       }
 
-      function render(entries: SearchEntry[]): void {
+      /** Wrap every query term inside `text` with <mark>, DOM-safe. */
+      function highlightTerms(text: string, terms: string[]): DocumentFragment {
+        const fragment = document.createDocumentFragment();
+        const escaped = terms
+          .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+          .filter(Boolean);
+        if (escaped.length === 0) {
+          fragment.append(text);
+          return fragment;
+        }
+        const pattern = new RegExp(`(${escaped.join('|')})`, 'gi');
+        let lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = pattern.exec(text)) !== null) {
+          if (match[0].length === 0) {
+            pattern.lastIndex += 1;
+            continue;
+          }
+          fragment.append(text.slice(lastIndex, match.index));
+          const mark = document.createElement('mark');
+          mark.textContent = match[0];
+          fragment.append(mark);
+          lastIndex = match.index + match[0].length;
+        }
+        fragment.append(text.slice(lastIndex));
+        return fragment;
+      }
+
+      function render(entries: SearchEntry[], terms: string[]): void {
         results.replaceChildren();
         for (const entry of entries) {
           const item = document.createElement('li');
@@ -116,7 +165,7 @@ const [posts, theme] = await Promise.all([fetchAllSummaries(), getTheme()]);
           if (entry.excerpt) {
             const excerpt = document.createElement('p');
             excerpt.className = 'search-result__excerpt';
-            excerpt.textContent = entry.excerpt;
+            excerpt.append(highlightTerms(entry.excerpt, terms));
             item.append(excerpt);
           }
 
@@ -128,6 +177,7 @@ const [posts, theme] = await Promise.all([fetchAllSummaries(), getTheme()]);
         const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
         if (terms.length === 0) {
           results.replaceChildren();
+          if (suggestions) suggestions.hidden = true;
           if (status) status.textContent = '输入关键词开始搜索。';
           if (updateUrl) history.replaceState(null, '', location.pathname);
           return;
@@ -164,18 +214,23 @@ const [posts, theme] = await Promise.all([fetchAllSummaries(), getTheme()]);
 
           matches.sort((a, b) => b.score - a.score);
           const top = matches.slice(0, 20);
-          render(top.map((match) => match.entry));
+          render(
+            top.map((match) => match.entry),
+            terms,
+          );
+          if (suggestions) suggestions.hidden = top.length > 0;
           if (status) {
             status.textContent =
               top.length > 0
                 ? `找到 ${top.length} 篇相关文章`
-                : '没有找到匹配的文章，换个关键词试试。';
+                : '没找到，试试别的词。';
           }
           if (updateUrl) {
             history.replaceState(null, '', `${location.pathname}?q=${encodeURIComponent(query)}`);
           }
         } catch {
           results.replaceChildren();
+          if (suggestions) suggestions.hidden = true;
           if (status) status.textContent = '搜索索引加载失败，请刷新页面重试。';
         }
       }
@@ -192,6 +247,18 @@ const [posts, theme] = await Promise.all([fetchAllSummaries(), getTheme()]);
           void search(input.value.trim());
         }, 150);
       });
+
+      // Empty state: a recommended tag runs its own search in place.
+      for (const button of suggestionButtons) {
+        button.addEventListener('click', () => {
+          const term = button.getAttribute('data-search-suggestion') ?? '';
+          if (!term) return;
+          clearTimeout(timer);
+          input.value = term;
+          input.focus();
+          void search(term);
+        });
+      }
 
       form.addEventListener('submit', (event) => {
         event.preventDefault();
