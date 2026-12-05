@@ -2078,17 +2078,83 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   overflow-wrap: anywhere;
 }
 
-/* Music widget (SPEC §6.6): the NetEase outchain player fills the card. */
+/* Music widget (SPEC §6.6 + blog-fng): the NetEase outchain player sits in a
+   dark matte frame so its light 330-grid layout does not glare on the dark
+   card. The theme's music_height only seeds --music-player-height (already
+   clamped server-side); the frame keeps its own dark surface in both themes. */
+.widget-music .widget__title::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.widget-music__external {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+  border-radius: 6px;
+  color: var(--muted);
+}
+
+.widget-music__external:hover,
+.widget-music__external:focus-visible {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
 .widget-music__frame {
-  padding: 0.75rem;
+  position: relative;
+  margin: 0.75rem;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--music-frame-bg, #161616);
+  color-scheme: dark;
+  overflow: hidden;
+}
+
+/* Pure-CSS fallback: painted behind the iframe, so it only shows when the
+   player fails to paint anything of its own. Never blocks the player. */
+.widget-music__frame::after {
+  content: "播放器加载失败，点右上角在新窗口打开";
+  position: absolute;
+  inset: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 0.75rem;
+  line-height: 1.6;
+  text-align: center;
+  pointer-events: none;
 }
 
 .widget-music__player {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
+  max-width: 330px; /* NetEase's own 330px grid; fills narrower rails */
+  height: var(--music-player-height, 66px);
+  margin: 0 auto;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
+}
+
+/* Phones and the drawer overlay: keep the player compact either way. */
+@media (max-width: 767.98px) {
+  .widget-music__player {
+    max-height: 160px;
+  }
+}
+
+.site-sidebar.is-open .widget-music__player {
+  max-height: 160px;
 }
 
 /* Mobile drawer trigger (hidden on wide screens, see media query below). */

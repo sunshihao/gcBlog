@@ -124,12 +124,23 @@ for (const placement of placements) {
   if (widgetHasContent[placement.id]) sideWidgetCounts[placement.side] += 1;
 }
 const twoRails = sideWidgetCounts.left > 0 && sideWidgetCounts.right > 0;
-const musicType = theme.sidebar.music_type === 'playlist' ? 0 : 2;
+const musicIsPlaylist = theme.sidebar.music_type === 'playlist';
+const musicType = musicIsPlaylist ? 0 : 2;
+// The theme's music_height is a reference, not a command (blog-fng): the
+// outchain player is designed as a 66px bar for a song and a 330-grid card
+// for a playlist, so clamp it before it reaches the URL and the iframe box.
+const musicPlayerHeight = Math.min(
+  musicIsPlaylist ? 420 : 86,
+  Math.max(musicIsPlaylist ? 120 : 66, theme.sidebar.music_height),
+);
 const musicSrc =
   `https://music.163.com/outchain/player?type=${musicType}` +
   `&id=${theme.sidebar.music_id}` +
   `&auto=${theme.sidebar.music_autoplay ? 1 : 0}` +
-  `&height=${theme.sidebar.music_height}`;
+  `&height=${musicPlayerHeight}`;
+const musicExternalUrl =
+  `https://music.163.com/#/${musicIsPlaylist ? 'playlist' : 'song'}` +
+  `?id=${theme.sidebar.music_id}`;
 
 const avatar = mediaUrl(theme.basic.author_avatar);
 const profileInitial = (theme.basic.author_name || 'G').trim().charAt(0).toUpperCase();
@@ -388,17 +399,36 @@ const hasAbout = Boolean(
 
         {widget === 'music' && musicVisible && (
           <section class="widget widget-music" aria-labelledby="widget-music">
-            <h2 class="widget__title" id="widget-music">正在播放</h2>
-            <div class="widget-music__frame">
+            <h2 class="widget__title" id="widget-music">
+              <span>网易云音乐</span>
+              <a
+                class="widget-music__external"
+                href={musicExternalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="在新窗口打开网易云音乐"
+                title="在新窗口打开"
+              >
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 4h6v6"></path>
+                  <path d="M20 4 10 14"></path>
+                  <path d="M20 13v5.5A1.5 1.5 0 0 1 18.5 20h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4H11"></path>
+                </svg>
+              </a>
+            </h2>
+            <div
+              class="widget-music__frame"
+              style={`--music-player-height:${musicPlayerHeight}px`}
+            >
               <iframe
                 class="widget-music__player"
                 src={musicSrc}
                 title="网易云音乐播放器"
                 width="100%"
-                height={theme.sidebar.music_height}
+                height={musicPlayerHeight}
                 loading="lazy"
                 allow="autoplay"
-                frameborder="0"
+                referrerpolicy="no-referrer"
               ></iframe>
             </div>
           </section>
