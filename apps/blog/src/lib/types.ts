@@ -42,6 +42,8 @@ export interface Post extends PostSummary {
   updated_at: string | null;
   likes: number;
   views: number;
+  /** 赞赏三态（SPEC §6.7.2）：null=跟随主题全局，true/false=文章级覆盖。 */
+  donate_enabled: boolean | null;
 }
 
 export interface Tag {

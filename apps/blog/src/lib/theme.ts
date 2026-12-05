@@ -17,9 +17,14 @@ export type SidebarWidget =
   | 'tags'
   | 'recent'
   | 'random'
-  | 'notice';
+  | 'notice'
+  | 'music';
 
 export type CoverMode = 'full' | 'left' | 'none';
+export type SidebarPosition = 'left' | 'right';
+export type MusicType = 'song' | 'playlist';
+export type CursorStyle = 'none' | 'custom';
+export type CursorClickEffect = 'none' | 'ripple';
 export type TopCoverMode = 'full' | 'small' | 'none';
 export type TimeFormat = 'YYYY-MM-DD' | 'YYYY年M月D日' | 'MMM D, YYYY';
 export type FontFamily = 'system' | 'serif' | 'rounded' | 'mono';
@@ -47,6 +52,7 @@ export interface ThemeConfig {
     favicon: string;
     time_format: TimeFormat;
     police_icp: string;
+    police_icp_url: string;
     site_birthday: string;
     copy_notice: string;
     footer_layout: FooterLayout;
@@ -91,8 +97,14 @@ export interface ThemeConfig {
     code_fold: boolean;
     show_share: boolean;
     list_page_size: number;
+    donate_enabled: boolean;
+    donate_title: string;
+    donate_note: string;
+    donate_wechat: string;
+    donate_alipay: string;
   };
   sidebar: {
+    sidebar_position: SidebarPosition;
     sidebar_widgets: SidebarWidget[];
     sidebar_sticky: boolean;
     profile_location: string;
@@ -100,6 +112,11 @@ export interface ThemeConfig {
     widget_categories_limit: number;
     widget_tags_limit: number;
     widget_recent_limit: number;
+    music_enabled: boolean;
+    music_type: MusicType;
+    music_id: string;
+    music_autoplay: boolean;
+    music_height: number;
   };
   page: {
     friends_intro: string;
@@ -118,6 +135,9 @@ export interface ThemeConfig {
     external_new_tab: boolean;
     reading_progress: boolean;
     smooth_scroll: boolean;
+    cursor_style: CursorStyle;
+    cursor_custom: string;
+    cursor_click_effect: CursorClickEffect;
   };
   pop: {
     pop_enabled: boolean;
@@ -145,6 +165,7 @@ const WIDGETS: SidebarWidget[] = [
   'recent',
   'random',
   'notice',
+  'music',
 ];
 
 const API_BASE = (
@@ -188,6 +209,7 @@ function defaults(): ThemeConfig {
       favicon: '',
       time_format: 'YYYY-MM-DD',
       police_icp: '',
+      police_icp_url: 'https://beian.mps.gov.cn/',
       site_birthday: '',
       copy_notice: '',
       footer_layout: 'simple',
@@ -232,8 +254,14 @@ function defaults(): ThemeConfig {
       code_fold: false,
       show_share: false,
       list_page_size: 10,
+      donate_enabled: false,
+      donate_title: '赞赏',
+      donate_note: '如果这篇文章对你有帮助，可以请作者喝杯咖啡。',
+      donate_wechat: '',
+      donate_alipay: '',
     },
     sidebar: {
+      sidebar_position: 'right',
       sidebar_widgets: [...WIDGETS],
       sidebar_sticky: true,
       profile_location: '',
@@ -241,6 +269,11 @@ function defaults(): ThemeConfig {
       widget_categories_limit: 8,
       widget_tags_limit: 15,
       widget_recent_limit: 5,
+      music_enabled: false,
+      music_type: 'song',
+      music_id: '',
+      music_autoplay: false,
+      music_height: 66,
     },
     page: {
       friends_intro: '',
@@ -259,6 +292,9 @@ function defaults(): ThemeConfig {
       external_new_tab: true,
       reading_progress: true,
       smooth_scroll: true,
+      cursor_style: 'none',
+      cursor_custom: '',
+      cursor_click_effect: 'none',
     },
     pop: {
       pop_enabled: false,
@@ -338,6 +374,20 @@ function widgetList(raw: Raw, fallback: SidebarWidget[]): SidebarWidget[] {
   return [...seen];
 }
 
+/**
+ * Normalise the NetEase music ID (SPEC §6.6): a bare number is kept, a full
+ * link yields the digits after `id=`, anything else falls back to ''.
+ * Mirrors the admin normaliser so old or hand-edited values still work.
+ */
+function musicId(raw: Raw): string {
+  const value = raw.music_id;
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) return trimmed;
+  const match = /(?:^|[?&#])id=(\d+)/.exec(trimmed);
+  return match ? match[1] : '';
+}
+
 /** Merge the API's flat `values` object over the built-in defaults. */
 export function buildTheme(values: Raw): ThemeConfig {
   const base = defaults();
@@ -379,6 +429,7 @@ export function buildTheme(values: Raw): ThemeConfig {
         'MMM D, YYYY',
       ]),
       police_icp: text(values, 'police_icp', base.basic.police_icp),
+      police_icp_url: text(values, 'police_icp_url', base.basic.police_icp_url),
       site_birthday: text(values, 'site_birthday', base.basic.site_birthday),
       copy_notice: text(values, 'copy_notice', base.basic.copy_notice),
       footer_layout: oneOf(values, 'footer_layout', base.basic.footer_layout, [
@@ -457,8 +508,17 @@ export function buildTheme(values: Raw): ThemeConfig {
       code_fold: bool(values, 'code_fold', base.post.code_fold),
       show_share: bool(values, 'show_share', base.post.show_share),
       list_page_size: int(values, 'list_page_size', base.post.list_page_size, 6, 24),
+      donate_enabled: bool(values, 'donate_enabled', base.post.donate_enabled),
+      donate_title: text(values, 'donate_title', base.post.donate_title),
+      donate_note: text(values, 'donate_note', base.post.donate_note),
+      donate_wechat: text(values, 'donate_wechat', base.post.donate_wechat),
+      donate_alipay: text(values, 'donate_alipay', base.post.donate_alipay),
     },
     sidebar: {
+      sidebar_position: oneOf(values, 'sidebar_position', base.sidebar.sidebar_position, [
+        'left',
+        'right',
+      ]),
       sidebar_widgets: widgetList(values, base.sidebar.sidebar_widgets),
       sidebar_sticky: bool(values, 'sidebar_sticky', base.sidebar.sidebar_sticky),
       profile_location: text(values, 'profile_location', base.sidebar.profile_location),
@@ -487,6 +547,20 @@ export function buildTheme(values: Raw): ThemeConfig {
         base.sidebar.widget_recent_limit,
         3,
         10,
+      ),
+      music_enabled: bool(values, 'music_enabled', base.sidebar.music_enabled),
+      music_type: oneOf(values, 'music_type', base.sidebar.music_type, [
+        'song',
+        'playlist',
+      ]),
+      music_id: musicId(values),
+      music_autoplay: bool(values, 'music_autoplay', base.sidebar.music_autoplay),
+      music_height: int(
+        values,
+        'music_height',
+        base.sidebar.music_height,
+        66,
+        430,
       ),
     },
     page: {
@@ -529,6 +603,17 @@ export function buildTheme(values: Raw): ThemeConfig {
         base.enhance.reading_progress,
       ),
       smooth_scroll: bool(values, 'smooth_scroll', base.enhance.smooth_scroll),
+      cursor_style: oneOf(values, 'cursor_style', base.enhance.cursor_style, [
+        'none',
+        'custom',
+      ]),
+      cursor_custom: text(values, 'cursor_custom', base.enhance.cursor_custom),
+      cursor_click_effect: oneOf(
+        values,
+        'cursor_click_effect',
+        base.enhance.cursor_click_effect,
+        ['none', 'ripple'],
+      ),
     },
     pop: {
       pop_enabled: bool(values, 'pop_enabled', base.pop.pop_enabled),
