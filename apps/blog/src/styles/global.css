@@ -331,47 +331,7 @@ hr {
   }
 }
 
-/* `enhance.cursor_style=custom` (SPEC §6.7.3): theme-provided pointer. */
-:root[data-cursor-style="custom"] {
-  cursor: var(--cursor-custom) 0 0, auto;
-}
-
-:root[data-cursor-style="custom"] a,
-:root[data-cursor-style="custom"] button,
-:root[data-cursor-style="custom"] summary,
-:root[data-cursor-style="custom"] [role="button"] {
-  cursor: pointer;
-}
-
-/* `enhance.cursor_click_effect=ripple` — 200ms accent ripple at the click. */
-.click-ripple {
-  position: fixed;
-  z-index: 260;
-  width: 12px;
-  height: 12px;
-  margin: -6px 0 0 -6px;
-  border: 2px solid var(--accent);
-  border-radius: 50%;
-  pointer-events: none;
-  animation: click-ripple 0.2s ease-out forwards;
-}
-
-@keyframes click-ripple {
-  from {
-    opacity: 0.85;
-    transform: scale(0.4);
-  }
-  to {
-    opacity: 0;
-    transform: scale(3.2);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .click-ripple {
-    display: none;
-  }
-}
+/* Cursor presets and click effects live in styles/cursor.css (blog-qtc). */
 
 /* ------------------------------------------------------------- Layout */
 

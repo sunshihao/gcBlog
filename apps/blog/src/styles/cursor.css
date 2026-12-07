@@ -1,0 +1,203 @@
+/**
+ * Cursor presets and click effects (blog-qtc).
+ *
+ * Everything here is inert unless the theme opts in through the
+ * `data-cursor-*` attributes on <html>. Presets only apply to devices with a
+ * fine pointer; click effects additionally require no reduced-motion
+ * preference, which the inline runtime checks before attaching listeners.
+ */
+
+/* ------------------------------------------------------------- Presets */
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-cursor-preset="custom"] {
+    cursor: var(--cursor-custom) var(--cursor-hotspot, 4 4), auto;
+  }
+
+  :root[data-cursor-preset="dot"] {
+    cursor: var(--cursor-dot) 10 10, auto;
+  }
+
+  :root[data-cursor-preset="crosshair"] {
+    cursor: crosshair;
+  }
+
+  /* Keep the native pointer affordances on interactive controls. */
+  :root:is(
+      [data-cursor-preset="custom"],
+      [data-cursor-preset="dot"],
+      [data-cursor-preset="crosshair"]
+    )
+    :is(a, button, summary, select, label[for], [role="button"]):not(:disabled) {
+    cursor: pointer;
+  }
+
+  /* Text fields keep the I-beam cursor, per the accessibility rule. */
+  :root:is(
+      [data-cursor-preset="custom"],
+      [data-cursor-preset="dot"],
+      [data-cursor-preset="crosshair"]
+    )
+    :is(input, textarea, [contenteditable="true"]):not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="color"],
+      [type="file"],
+      [type="submit"],
+      [type="button"]
+    ) {
+    cursor: text;
+  }
+}
+
+/* ------------------------------------------------------- Click effects */
+
+.cursor-ripple,
+.cursor-spark,
+.cursor-dot,
+.cursor-trail {
+  position: fixed;
+  z-index: 260;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.cursor-ripple {
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 2px solid var(--cursor-effect-color, var(--accent));
+  border-radius: 50%;
+  animation: cursor-ripple 0.4s ease-out forwards;
+}
+
+@keyframes cursor-ripple {
+  from {
+    opacity: 0.85;
+    transform: scale(0.35);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
+
+.cursor-spark {
+  width: 0;
+  height: 0;
+}
+
+.cursor-spark i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+  border-radius: 50%;
+  background: var(--cursor-effect-color, var(--accent));
+  animation: cursor-spark 0.4s ease-out forwards;
+}
+
+.cursor-spark i:nth-child(1) {
+  --dx: 20px;
+  --dy: 0px;
+}
+
+.cursor-spark i:nth-child(2) {
+  --dx: 10px;
+  --dy: 17px;
+}
+
+.cursor-spark i:nth-child(3) {
+  --dx: -10px;
+  --dy: 17px;
+}
+
+.cursor-spark i:nth-child(4) {
+  --dx: -20px;
+  --dy: 0px;
+}
+
+.cursor-spark i:nth-child(5) {
+  --dx: -10px;
+  --dy: -17px;
+}
+
+.cursor-spark i:nth-child(6) {
+  --dx: 10px;
+  --dy: -17px;
+}
+
+@keyframes cursor-spark {
+  from {
+    opacity: 0.9;
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.2);
+  }
+}
+
+.cursor-dot {
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--cursor-effect-color, var(--accent));
+  animation: cursor-dot 0.4s ease-out forwards;
+}
+
+@keyframes cursor-dot {
+  from {
+    opacity: 0.9;
+    transform: scale(0.2);
+  }
+  60% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+.cursor-trail {
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--cursor-effect-color, var(--accent));
+  opacity: 0.5;
+  animation: cursor-trail 0.35s linear forwards;
+}
+
+@keyframes cursor-trail {
+  to {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+/* Effects are decoration only: hide them for reduced motion and in print. */
+@media (prefers-reduced-motion: reduce) {
+  .cursor-ripple,
+  .cursor-spark,
+  .cursor-spark i,
+  .cursor-dot,
+  .cursor-trail {
+    display: none !important;
+  }
+}
+
+@media print {
+  .cursor-ripple,
+  .cursor-spark,
+  .cursor-dot,
+  .cursor-trail {
+    display: none !important;
+  }
+}

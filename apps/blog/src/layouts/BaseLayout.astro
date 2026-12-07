@@ -9,6 +9,7 @@ import type { NavItemId } from '../lib/theme';
 import '../styles/global.css';
 import '../styles/nav-order.css';
 import '../styles/sidebar-flat.css';
+import '../styles/cursor.css';
 
 interface Props {
   title?: string;
@@ -54,9 +55,21 @@ const rawPath = canonicalPath ?? Astro.url.pathname;
 const normalizedPath = rawPath !== '/' ? rawPath.replace(/\/+$/, '') : '/';
 const canonical = siteUrl(normalizedPath);
 const ogImage = mediaUrl(image);
-const customCursor = mediaUrl(theme.enhance.cursor_custom);
-const customCursorActive =
-  theme.enhance.cursor_style === 'custom' && Boolean(customCursor);
+const customCursor = mediaUrl(theme.enhance.cursor_image || theme.enhance.cursor_custom);
+// A `custom` preset without a usable image falls back to the system pointer.
+const cursorPreset =
+  theme.enhance.cursor_preset === 'custom' && !customCursor
+    ? 'system'
+    : theme.enhance.cursor_preset;
+const cursorHotspot = theme.enhance.cursor_hotspot.replace(',', ' ');
+const cursorEffect = theme.enhance.cursor_click_effect;
+const cursorTrail = theme.enhance.cursor_trail;
+const cursorEffectColor = theme.enhance.cursor_effect_color || 'var(--accent)';
+// `dot` is a pure-CSS pointer: an inline SVG dot in the accent colour.
+const cursorDotUrl = `url("data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">` +
+    `<circle cx="10" cy="10" r="4" fill="${theme.style.accent_color}" stroke="#fff" stroke-width="1.5"/></svg>`,
+)}")`;
 const policeIcpUrl = theme.basic.police_icp_url.trim();
 
 // Nav entries render only when the corresponding route file exists, so
@@ -225,8 +238,15 @@ const htmlStyle = [
   `--sidebar-width:${theme.style.sidebar_width}px`,
   `--image-max-height:${theme.post.image_max_height}px`,
   `--float-dock-h:${floatDockHeight}rem`,
-  ...(customCursorActive
-    ? [`--cursor-custom:url(${JSON.stringify(customCursor)})`]
+  ...(cursorPreset === 'custom' && customCursor
+    ? [
+        `--cursor-custom:url(${JSON.stringify(customCursor)})`,
+        `--cursor-hotspot:${cursorHotspot}`,
+      ]
+    : []),
+  ...(cursorPreset === 'dot' ? [`--cursor-dot:${cursorDotUrl}`] : []),
+  ...(cursorEffect !== 'none' || cursorTrail
+    ? [`--cursor-effect-color:${cursorEffectColor}`]
     : []),
   // Round 2 scale: the configured font size stays the root scale, while the
   // Dream2.0 body/title ladder (15.5 / 22 / 18 / 16 at the 17px default)
@@ -242,8 +262,9 @@ const htmlStyle = [
   data-default-dark={theme.style.default_dark ? 'true' : 'false'}
   data-sidebar-position={theme.sidebar.sidebar_position}
   data-sidebar-sticky={theme.sidebar.sidebar_sticky ? 'true' : 'false'}
-  data-cursor-style={customCursorActive ? 'custom' : 'none'}
-  data-cursor-click={theme.enhance.cursor_click_effect}
+  data-cursor-preset={cursorPreset}
+  data-cursor-click={cursorEffect}
+  data-cursor-trail={cursorTrail ? 'true' : 'false'}
   data-font={theme.style.font_family}
   data-toc-style={theme.style.toc_style}
   data-tag-colors={theme.page.tag_colors ? 'true' : 'false'}
@@ -1215,20 +1236,71 @@ const htmlStyle = [
       />
     )}
 
-    {theme.enhance.cursor_click_effect === 'ripple' && (
-      <script is:inline>
-        (function () {
-          if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-          document.addEventListener('click', function (event) {
-            var dot = document.createElement('span');
-            dot.className = 'click-ripple';
-            dot.style.left = event.clientX + 'px';
-            dot.style.top = event.clientY + 'px';
-            document.body.appendChild(dot);
-            setTimeout(function () { dot.remove(); }, 220);
-          }, { passive: true });
-        })();
-      </script>
+    {(cursorEffect !== 'none' ||
+      cursorTrail ||
+      (cursorPreset === 'custom' && customCursor)) && (
+      <script
+        is:inline
+        set:html={`
+(function () {
+  var root = document.documentElement;
+  var fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (${JSON.stringify(cursorPreset)} === 'custom') {
+    var probe = new Image();
+    probe.onerror = function () { root.removeAttribute('data-cursor-preset'); };
+    probe.src = ${JSON.stringify(customCursor)};
+  }
+  if (!fine || calm) return;
+  var effect = ${JSON.stringify(cursorEffect)};
+  var live = [];
+  if (effect !== 'none') {
+    document.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0) return;
+      var node = document.createElement('span');
+      node.className = 'cursor-' + effect;
+      node.style.left = event.clientX + 'px';
+      node.style.top = event.clientY + 'px';
+      if (effect === 'spark') {
+        for (var i = 0; i < 6; i += 1) node.appendChild(document.createElement('i'));
+      }
+      if (live.length >= 8) live.shift().remove();
+      live.push(node);
+      document.body.appendChild(node);
+      setTimeout(function () {
+        var at = live.indexOf(node);
+        if (at > -1) live.splice(at, 1);
+        node.remove();
+      }, 400);
+    }, { passive: true });
+  }
+  if (${JSON.stringify(cursorTrail)}) {
+    var trail = [];
+    var lastX = 0;
+    var lastY = 0;
+    document.addEventListener('pointermove', function (event) {
+      var dx = event.clientX - lastX;
+      var dy = event.clientY - lastY;
+      if (dx * dx + dy * dy < 48) return;
+      lastX = event.clientX;
+      lastY = event.clientY;
+      var node = document.createElement('span');
+      node.className = 'cursor-trail';
+      node.style.left = lastX + 'px';
+      node.style.top = lastY + 'px';
+      document.body.appendChild(node);
+      trail.push(node);
+      if (trail.length > 6) trail.shift().remove();
+      setTimeout(function () {
+        var at = trail.indexOf(node);
+        if (at > -1) trail.splice(at, 1);
+        node.remove();
+      }, 350);
+    }, { passive: true });
+  }
+})();
+`}
+      />
     )}
 
     {theme.custom.external_js && (

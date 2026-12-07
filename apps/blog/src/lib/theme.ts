@@ -74,8 +74,11 @@ export type ProseImageMaxWidth = '100%' | '720px' | '560px';
 export type ProseImageAlign = 'center' | 'left' | 'right';
 export type SidebarPosition = 'left' | 'right';
 export type MusicType = 'song' | 'playlist';
+/** Legacy `cursor_style` (SPEC §6.7.3); superseded by `cursor_preset`. */
 export type CursorStyle = 'none' | 'custom';
-export type CursorClickEffect = 'none' | 'ripple';
+/** `cursor_preset` (blog-qtc): built-in pointer or uploaded image. */
+export type CursorPreset = 'system' | 'custom' | 'dot' | 'crosshair';
+export type CursorClickEffect = 'none' | 'ripple' | 'spark' | 'dot';
 export type TopCoverMode = 'full' | 'small' | 'none';
 export type TimeFormat = 'YYYY-MM-DD' | 'YYYY年M月D日' | 'MMM D, YYYY';
 export type FontFamily = 'system' | 'serif' | 'rounded' | 'mono';
@@ -210,6 +213,14 @@ export interface ThemeConfig {
     cursor_style: CursorStyle;
     cursor_custom: string;
     cursor_click_effect: CursorClickEffect;
+    /** blog-qtc keys; older admin builds omit them, so defaults apply. */
+    cursor_preset: CursorPreset;
+    cursor_image: string;
+    /** Normalised `x,y` pointer hotspot for `custom` (default 4,4). */
+    cursor_hotspot: string;
+    /** `''` means the effect inherits `--accent` at render time. */
+    cursor_effect_color: string;
+    cursor_trail: boolean;
   };
   pop: {
     pop_enabled: boolean;
@@ -384,6 +395,11 @@ function defaults(): ThemeConfig {
       cursor_style: 'none',
       cursor_custom: '',
       cursor_click_effect: 'none',
+      cursor_preset: 'system',
+      cursor_image: '',
+      cursor_hotspot: '4,4',
+      cursor_effect_color: '',
+      cursor_trail: false,
     },
     pop: {
       pop_enabled: false,
@@ -555,6 +571,34 @@ function musicId(raw: Raw): string {
   return match ? match[1] : '';
 }
 
+/**
+ * Normalise `cursor_hotspot` (blog-qtc) to `x,y`: two non-negative integers
+ * separated by a comma or space, each clamped to the pointer box. A malformed
+ * value falls back to the theme default so the CSS never sees junk.
+ */
+function cursorHotspot(raw: Raw, fallback: string): string {
+  const value = raw.cursor_hotspot;
+  if (typeof value !== 'string') return fallback;
+  const match = /^\s*(\d{1,2})\s*[, ]\s*(\d{1,2})\s*$/.exec(value);
+  if (!match) return fallback;
+  const clamp = (n: number) => Math.min(64, Math.max(0, n));
+  return `${clamp(Number(match[1]))},${clamp(Number(match[2]))}`;
+}
+
+/**
+ * Validate `cursor_effect_color` (blog-qtc): a hex colour is accepted, an
+ * empty value means "inherit --accent". Anything else is dropped so the value
+ * can be interpolated into the inline style attribute safely.
+ */
+function cursorColor(raw: Raw): string {
+  const value = raw.cursor_effect_color;
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  return /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(trimmed)
+    ? trimmed
+    : '';
+}
+
 /** Merge the API's flat `values` object over the built-in defaults. */
 export function buildTheme(values: Raw): ThemeConfig {
   const base = defaults();
@@ -578,6 +622,24 @@ export function buildTheme(values: Raw): ThemeConfig {
   const sidebarSides = new Set(sidebarPlacements.map((entry) => entry.side));
   const onlySide = sidebarSides.size === 1 ? [...sidebarSides][0] : null;
   const effectiveSidebarPosition: SidebarPosition = onlySide ?? sidebarPosition;
+
+  // Cursor keys (blog-qtc). The legacy `cursor_style=custom` + `cursor_custom`
+  // pair maps onto the new preset, so an older admin build keeps working;
+  // `cursor_image` wins when the newer schema is present.
+  const legacyCursorStyle = oneOf(values, 'cursor_style', base.enhance.cursor_style, [
+    'none',
+    'custom',
+  ]);
+  const legacyCursorImage = text(values, 'cursor_custom', base.enhance.cursor_custom);
+  const cursorImage = text(values, 'cursor_image', '') || legacyCursorImage;
+  const legacyPreset: CursorPreset =
+    legacyCursorStyle === 'custom' && legacyCursorImage ? 'custom' : 'system';
+  const cursorPreset = oneOf<CursorPreset>(
+    values,
+    'cursor_preset',
+    legacyPreset,
+    ['system', 'custom', 'dot', 'crosshair'],
+  );
 
   return {
     basic: {
@@ -803,17 +865,19 @@ export function buildTheme(values: Raw): ThemeConfig {
         base.enhance.reading_progress,
       ),
       smooth_scroll: bool(values, 'smooth_scroll', base.enhance.smooth_scroll),
-      cursor_style: oneOf(values, 'cursor_style', base.enhance.cursor_style, [
-        'none',
-        'custom',
-      ]),
-      cursor_custom: text(values, 'cursor_custom', base.enhance.cursor_custom),
+      cursor_style: legacyCursorStyle,
+      cursor_custom: legacyCursorImage,
       cursor_click_effect: oneOf(
         values,
         'cursor_click_effect',
         base.enhance.cursor_click_effect,
-        ['none', 'ripple'],
+        ['none', 'ripple', 'spark', 'dot'],
       ),
+      cursor_preset: cursorPreset,
+      cursor_image: cursorImage,
+      cursor_hotspot: cursorHotspot(values, base.enhance.cursor_hotspot),
+      cursor_effect_color: cursorColor(values),
+      cursor_trail: bool(values, 'cursor_trail', base.enhance.cursor_trail),
     },
     pop: {
       pop_enabled: bool(values, 'pop_enabled', base.pop.pop_enabled),
