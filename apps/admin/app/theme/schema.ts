@@ -2,8 +2,9 @@
  * 主题配置 schema（docs/SPEC.md §6.1 + §6.5 + §6.6，binding）。
  *
  * 8 组键：basic_info / basic_style / post / sidebar / page_config / pop_notice /
- * enhance / custom，合计 119 个键（v1.2 的 51 键 + v1.4 的 41 键 + v1.6 的 6 键 +
- * v1.7 的 9 键 + v1.9 的 12 键：nav_items、friends_enabled、image_* 6、wave_* 4）。
+ * enhance / custom，合计 121 个键（v1.2 的 51 键 + v1.4 的 41 键 + v1.6 的 6 键 +
+ * v1.7 的 9 键 + v1.9 的 14 键：nav_items、friends_enabled、image_* 6、wave_* 4、
+ * music_dark_fit、music_auto_height）。
  * 缺省值只存在代码里；数据库 `theme_config` 只存被改过的键（SPEC §6）。
  * 参考 halo-theme-dream2.0-plus（MIT）的设置结构，字段与文案按本项目重写。
  */
@@ -684,7 +685,21 @@ export const THEME_GROUPS: ThemeGroup[] = [
         min: 66,
         max: 430,
         default: 66,
-        help: '播放器高度（px）：单曲建议 66，歌单建议 430。',
+        help: '播放器高度（px）：单曲建议 66，歌单建议 430。开启「高度自适应」时忽略本值。',
+      },
+      {
+        key: 'music_dark_fit',
+        label: '播放器深色适配',
+        type: 'switch',
+        default: true,
+        help: '播放器外框使用深色衬底，与深色主题融合；关闭时跟随页面主题的浅色外观。',
+      },
+      {
+        key: 'music_auto_height',
+        label: '播放器高度自适应',
+        type: 'switch',
+        default: true,
+        help: '按类型自动取高度（单曲 66px、歌单 430px），忽略「播放器高度」；关闭时按该值渲染。',
       },
     ],
   },

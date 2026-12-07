@@ -443,7 +443,7 @@ guestbook(id INTEGER PK, author TEXT, email TEXT, body TEXT,
 - 管理端 `/theme` 侧栏部件列表每行提供「默认 / 左 / 右」下拉（另有拖拽与 ↑/↓ 排序）；选「默认」写回纯 id。`sidebar_position` 的 help 文案：「未单独指定方向的部件默认停靠在这侧」。
 - 博客端：按条目的后缀决定渲染在哪一侧；无后缀部件落在 `sidebar_position` 指定的一侧。
 
-### 6.9 v1.9：导航 / 友链 / 文章图片 / 顶部波浪
+### 6.9 v1.9：导航 / 友链 / 文章图片 / 顶部波浪 / 音乐开关
 
 #### 6.9.1 顶部导航（page_config 组，+1）
 
@@ -482,4 +482,11 @@ guestbook(id INTEGER PK, author TEXT, email TEXT, body TEXT,
 | `wave_speed` | number(0–3) | 1 | 动画速度倍率，0 表示静止 |
 | `wave_opacity` | number(0–1) | 1 | 波浪不透明度 |
 
-附：本版把 `sidebar_sticky` 的默认值从 `true` 改为 `false`（左右侧栏默认不吸顶滚动）；老配置里显式存了 `true` 的仍按 `true` 渲染，无需迁移。文章置顶见 6.9.5。
+#### 6.9.5 音乐播放器开关（sidebar 组，+2）
+
+| 键 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `music_dark_fit` | switch | true | 播放器外框深色适配：开启时外框使用深色衬底，与深色主题融合；关闭时跟随页面主题的浅色外观 |
+| `music_auto_height` | switch | true | 播放器高度自适应：开启时按类型自动取高度（单曲 66px、歌单 430px），忽略 `music_height`；关闭时按 `music_height` 渲染 |
+
+附：本版把 `sidebar_sticky` 的默认值从 `true` 改为 `false`（左右侧栏默认不吸顶滚动）；老配置里显式存了 `true` 的仍按 `true` 渲染，无需迁移。文章置顶见 6.9.6。

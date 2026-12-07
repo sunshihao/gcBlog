@@ -354,14 +354,14 @@ npm run import-halo -w apps/admin -- \
 ## 主题配置（v1.2 / v1.4 / v1.6 / v1.7 / v1.8 / v1.9）
 
 契约见 SPEC §6；表为 `theme_config(id, key UNIQUE, value TEXT, updated_at TEXT)`。
-schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**8 组、119 个键**
-（SPEC §6.1 的 51 键 + §6.5 的 41 键 + §6.6 的 6 键 + §6.7 的 9 键 + §6.9 的 12 键；SPEC 引言的「约 46」是约数）。
+schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**8 组、121 个键**
+（SPEC §6.1 的 51 键 + §6.5 的 41 键 + §6.6 的 6 键 + §6.7 的 9 键 + §6.9 的 14 键；SPEC 引言的「约 46」是约数）。
 每个字段带 `key / label / type / default / options? / help? / min? / max?`。
 数据库只存**被改过**的键，`value` 统一 `JSON.stringify`；GET `/api/theme` 时在默认值上合并。
 保存的值与默认值相同会删除该行（回落到 schema 默认值）。
 
 - **公开读**：`GET /api/theme` → `{version, values:{key:value}, updated_at, widget_status}`。
-  `values` 已合并默认值（119 个键齐全）。`version` 是配置 revision：首次为 1，
+  `values` 已合并默认值（121 个键齐全）。`version` 是配置 revision：首次为 1，
   每次成功保存/重置 +1，存于 `settings` 的保留键 `_theme_version`（`/api/settings` 会忽略 `_` 前缀）。
   `updated_at` 为最近一次写入时间，从未改过任何键时为 `null`。
   `widget_status` 是侧栏部件内容自检（blog-z4u）：`{<部件 id>: {hasContent, reason}}`，
@@ -416,7 +416,7 @@ v1.7 扩展（SPEC §6.7）补 9 键，合计 107 键：
   400 `{"details":{"cursor_custom":"required_when_custom"}}`（分两次 PUT 也绕不过，
   校验基于合并后的完整取值）。
 
-v1.9 扩展（SPEC §6.9）补 12 键，合计 119 键：
+v1.9 扩展（SPEC §6.9）补 14 键，合计 121 键：
 - `page_config`：`nav_items`（list，默认 `home,archives,tags,categories,about,guestbook,friends`；
   可选再加上 `search`/`rss`，顺序即显示顺序，空数组/缺失时前台回退默认顺序；
   未知条目 400 `{"details":{"nav_items":"invalid_nav_item"}}`）、
@@ -426,6 +426,8 @@ v1.9 扩展（SPEC §6.9）补 12 键，合计 119 键：
   `image_shadow`（switch false）、`image_zoom`（switch true）、`image_caption`（switch true）。
 - `basic_style`：`wave_enabled`（switch true）、`wave_height`（number 24–160，默认 60）、
   `wave_speed`（number 0–3，默认 1）、`wave_opacity`（number 0–1，默认 1）。
+- `sidebar`：`music_dark_fit`（switch true，播放器外框深色适配）、
+  `music_auto_height`（switch true，按类型自动高度：单曲 66px / 歌单 430px，忽略 `music_height`）。
 - `sidebar_sticky` 默认值改为 `false`（左右侧栏默认不吸顶）；旧配置显式存 `true` 的仍为 `true`。
 - 管理端 `/theme` 的导航列表用带中文名的排序控件（首页/归档/标签/分类/关于/留言板/友链/搜索/RSS），
   支持拖拽、↑/↓ 与移除/添加；`friends_enabled` 为普通开关。
