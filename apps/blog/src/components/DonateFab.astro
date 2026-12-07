@@ -1,0 +1,149 @@
+---
+/**
+ * 赞赏悬浮按钮 (blog-apg, SPEC §6.7.2).
+ *
+ * A 48px heart FAB at the lower right replaces the old in-article donate
+ * card. Hover / keyboard focus / tap opens a QR popover on desktop; at
+ * ≤768px the popover becomes a bottom drawer over a closing mask. Only
+ * rendered by the post page when at least one QR is configured and the
+ * per-post tri-state enables it, so a disabled site ships no DOM at all.
+ */
+interface Props {
+  title: string;
+  note?: string;
+  wechat: string | null;
+  alipay: string | null;
+}
+
+const { title, note = '', wechat, alipay } = Astro.props;
+---
+
+<div class="donate-widget" data-donate>
+  <button
+    class="donate-fab"
+    type="button"
+    data-donate-toggle
+    aria-label="赞赏"
+    aria-haspopup="dialog"
+    aria-expanded="false"
+    aria-controls="donate-pop"
+  >
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"></path>
+    </svg>
+  </button>
+
+  <div class="donate-pop" id="donate-pop" data-donate-pop role="dialog" aria-label={title} hidden>
+    <h2 class="donate-pop__title">{title}</h2>
+    {note && <p class="donate-pop__note">{note}</p>}
+    <div class="donate-pop__channels">
+      {wechat && (
+        <figure class="donate-pop__channel">
+          <img
+            src={wechat}
+            alt="微信收款二维码"
+            width="150"
+            height="150"
+            decoding="async"
+          />
+          <figcaption>微信</figcaption>
+        </figure>
+      )}
+      {alipay && (
+        <figure class="donate-pop__channel">
+          <img
+            src={alipay}
+            alt="支付宝收款二维码"
+            width="150"
+            height="150"
+            decoding="async"
+          />
+          <figcaption>支付宝</figcaption>
+        </figure>
+      )}
+    </div>
+  </div>
+
+  <div class="donate-pop__mask" data-donate-mask hidden></div>
+</div>
+
+<script is:inline>
+  (function () {
+    var root = document.querySelector('[data-donate]');
+    if (!root) return;
+    var fab = root.querySelector('[data-donate-toggle]');
+    var pop = root.querySelector('[data-donate-pop]');
+    var mask = root.querySelector('[data-donate-mask]');
+    if (!fab || !pop) return;
+
+    var hoverable = window.matchMedia('(hover: hover)').matches;
+    var pinned = false;
+    var suppressFocus = false;
+    var timer = 0;
+    var isOpen = function () {
+      return !pop.hidden;
+    };
+    var open = function () {
+      window.clearTimeout(timer);
+      pop.hidden = false;
+      if (mask) mask.hidden = false;
+      fab.setAttribute('aria-expanded', 'true');
+    };
+    var close = function (focusBack) {
+      window.clearTimeout(timer);
+      pop.hidden = true;
+      if (mask) mask.hidden = true;
+      pinned = false;
+      fab.setAttribute('aria-expanded', 'false');
+      if (focusBack) {
+        suppressFocus = true;
+        fab.focus();
+        suppressFocus = false;
+      }
+    };
+    var closeSoon = function () {
+      timer = window.setTimeout(function () {
+        if (!pinned) close();
+      }, 150);
+    };
+
+    // Click / tap: first click pins an open popover, a click on a pinned
+    // popover closes it (hover alone never pins).
+    fab.addEventListener('click', function (event) {
+      event.preventDefault();
+      if (!isOpen()) {
+        open();
+        pinned = true;
+      } else if (pinned) {
+        close();
+      } else {
+        pinned = true;
+      }
+    });
+
+    if (hoverable) {
+      root.addEventListener('mouseenter', function () {
+        if (!isOpen()) open();
+      });
+      root.addEventListener('mouseleave', function () {
+        if (!pinned) closeSoon();
+      });
+    }
+
+    // Keyboard: focus opens, Esc closes and returns focus to the button.
+    root.addEventListener('focusin', function () {
+      if (!suppressFocus && !isOpen()) open();
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && isOpen()) close(true);
+    });
+    document.addEventListener('pointerdown', function (event) {
+      if (isOpen() && !root.contains(event.target)) close();
+    });
+    if (mask) {
+      mask.addEventListener('click', function () {
+        close();
+      });
+    }
+  })();
+</script>

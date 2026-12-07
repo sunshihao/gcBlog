@@ -3129,50 +3129,154 @@ body.sidebar-open {
   font-size: 0.74rem;
 }
 
-/* `post.donate_*` (SPEC §6.7.2) — article-end appreciation block. */
-.donate {
-  margin-top: 1.35rem;
-  padding: 1.05rem 1.1rem 1.15rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--surface-lift, var(--surface));
-  text-align: center;
+/* `post.donate_*` (SPEC §6.7.2) — floating 赞赏 FAB + QR popover (blog-apg).
+   The old in-article card is gone; only a 48px heart button shows, stacked
+   above 回到顶部 (mobile) or above the desktop floating dock. The popover
+   sits 12px to the left, vertically centred on the button; ≤768px it turns
+   into a bottom drawer over a closing mask. */
+.donate-widget {
+  /* On phones 回到顶部 sits at 1rem + pill offset (2.7rem + 0.55rem above the
+     bottom pills); the FAB stacks 16px above its 2.4rem-tall top. */
+  --donate-fab-bottom: calc(
+    1rem + 2.7rem + 0.55rem + 2.4rem + 1rem + env(safe-area-inset-bottom, 0px)
+  );
 }
 
-.donate__title {
+@media (min-width: 1024px) {
+  .donate-widget {
+    /* Above the desktop dock (whose lowest button is 回到顶部). */
+    --donate-fab-bottom: calc(
+      5.25rem + var(--float-dock-h, 0rem) + 0.9rem +
+        env(safe-area-inset-bottom, 0px)
+    );
+  }
+}
+
+.donate-fab {
+  position: fixed;
+  right: 1rem;
+  bottom: var(--donate-fab-bottom);
+  z-index: 221;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.donate-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+}
+
+.donate-fab:focus-visible {
+  outline: 2px solid var(--accent-hover);
+  outline-offset: 3px;
+}
+
+.donate-fab svg {
+  width: 22px;
+  height: 22px;
+}
+
+.donate-pop {
+  position: fixed;
+  right: calc(1rem + 60px);
+  bottom: calc(var(--donate-fab-bottom) + 24px);
+  z-index: 221;
+  width: 340px;
+  max-width: calc(100vw - 6rem);
+  margin: 0;
+  /* 12px inline padding keeps two 150px QRs + 12px gap on one row:
+     340 − 24 − 2(border) = 314 ≥ 312. */
+  padding: 14px 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  text-align: center;
+  /* Centre the popover on the FAB (bottom + 24px is the button centre). */
+  transform: translateY(50%);
+}
+
+.donate-pop[hidden] {
+  display: none;
+}
+
+.donate-pop:not([hidden]) {
+  animation: donate-pop-in 0.12s ease-out;
+}
+
+@keyframes donate-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(50% + 6px));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(50%);
+  }
+}
+
+@media (min-width: 769px) {
+  .donate-pop::after {
+    content: "";
+    position: absolute;
+    right: -5px;
+    top: calc(50% - 5px);
+    width: 10px;
+    height: 10px;
+    background: var(--surface-panel);
+    border-top: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    transform: rotate(45deg);
+  }
+}
+
+.donate-pop__title {
   margin: 0;
   color: var(--text-strong);
   font-size: 0.98rem;
   font-weight: 600;
 }
 
-.donate__note {
+.donate-pop__note {
   margin: 0.35rem auto 0;
-  max-width: 34rem;
+  max-width: 19rem;
   color: var(--muted);
   font-size: 0.84rem;
   line-height: 1.7;
   white-space: pre-line;
 }
 
-.donate__channels {
+.donate-pop__channels {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 1.25rem;
-  margin-top: 0.9rem;
+  gap: 12px;
+  margin-top: 14px;
 }
 
-.donate__channel {
+.donate-pop__channel {
   display: grid;
   justify-items: center;
-  gap: 0.4rem;
+  gap: 6px;
   margin: 0;
 }
 
-.donate__channel img {
-  width: 160px;
-  height: 160px;
+.donate-pop__channel img {
+  width: 150px;
+  height: 150px;
   max-width: 100%;
   object-fit: contain;
   padding: 6px;
@@ -3181,18 +3285,87 @@ body.sidebar-open {
   transition: transform 0.2s ease;
 }
 
-.donate__channel:hover img {
+.donate-pop__channel:hover img {
   transform: scale(1.03);
 }
 
-.donate__channel figcaption {
+.donate-pop__channel figcaption {
   color: var(--faint);
   font-size: 0.76rem;
 }
 
+/* Desktop only — the drawer's mask covers the page on phones. */
+.donate-pop__mask {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .donate-pop {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-width: 100%;
+    padding: 18px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 16px 16px 0 0;
+    transform: none;
+  }
+
+  .donate-pop__channel img {
+    width: 140px;
+    height: 140px;
+  }
+
+  .donate-pop:not([hidden]) {
+    animation: donate-drawer-in 0.12s ease-out;
+  }
+
+  .donate-pop__mask {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 220;
+    background: rgba(4, 8, 24, 0.55);
+  }
+
+  .donate-pop__mask[hidden] {
+    display: none;
+  }
+}
+
+@keyframes donate-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .donate__channel img {
+  .donate-fab,
+  .donate-pop:not([hidden]) {
+    animation: none;
     transition: none;
+  }
+
+  .donate-fab:hover {
+    transform: none;
+  }
+
+  .donate-pop__channel img {
+    transition: none;
+  }
+}
+
+/* Floating fixed elements never belong on paper. */
+@media print {
+  .donate-widget {
+    display: none !important;
   }
 }
 
