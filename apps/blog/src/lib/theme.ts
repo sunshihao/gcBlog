@@ -320,7 +320,7 @@ function defaults(): ThemeConfig {
       sidebar_position: 'right',
       sidebar_widgets: [...WIDGETS],
       sidebar_widget_placements: WIDGETS.map((id) => ({ id, side: 'right' as const })),
-      sidebar_sticky: true,
+      sidebar_sticky: false,
       profile_location: '',
       profile_stats: 'posts',
       widget_categories_limit: 8,

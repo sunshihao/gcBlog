@@ -8,6 +8,7 @@ import { getTheme } from '../lib/theme';
 import type { NavItemId } from '../lib/theme';
 import '../styles/global.css';
 import '../styles/nav-order.css';
+import '../styles/sidebar-flat.css';
 
 interface Props {
   title?: string;
@@ -240,6 +241,7 @@ const htmlStyle = [
   lang="zh-CN"
   data-default-dark={theme.style.default_dark ? 'true' : 'false'}
   data-sidebar-position={theme.sidebar.sidebar_position}
+  data-sidebar-sticky={theme.sidebar.sidebar_sticky ? 'true' : 'false'}
   data-cursor-style={customCursorActive ? 'custom' : 'none'}
   data-cursor-click={theme.enhance.cursor_click_effect}
   data-font={theme.style.font_family}

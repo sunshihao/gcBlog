@@ -1,0 +1,49 @@
+/**
+ * Sidebar sticky switch (blog-43z / SPEC §6.9.6).
+ *
+ * `sidebar_sticky` now defaults to false: both widget rails and the TOC
+ * column scroll with the page instead of sticking below the header. The
+ * existing sticky rules in global.css / sidebar-sides.css still key off the
+ * `--sticky` classes (which Sidebar.astro / the post page only emit while the
+ * switch is on), and this file makes the switch explicit: `<html>` and every
+ * `<aside>` carry `data-sidebar-sticky`, and sticky positioning is re-asserted
+ * only for `true`. The `false` rules win over the class-based declarations by
+ * specificity, so a stale class can never sneak sticky back in.
+ *
+ * With the switch off, grid items align to `start`: a non-sticky rail ends
+ * where its cards end instead of being stretched to the article's height, and
+ * the content column keeps its measure. With the switch on the previous
+ * behaviour is untouched — including the two-rail `align-self: stretch` rule
+ * in sidebar-sides.css that gives the inner box room to travel.
+ */
+
+/* Default: no sticky rail, no fixed-height scroll box, no TOC pinning. */
+:root[data-sidebar-sticky="false"] .site-sidebar--sticky .site-sidebar__inner,
+:root[data-sidebar-sticky="false"] .post-aside--sticky {
+  position: static;
+  max-height: none;
+  overflow: visible;
+}
+
+/* A flat rail must not stretch in the row (post pages: listing pages already
+   align to start at every width). */
+:root[data-sidebar-sticky="false"] .post-layout {
+  align-items: start;
+}
+
+/* Opt-in regression: sticky behaviour is available only via the switch. */
+@media (min-width: 960px) {
+  :root[data-sidebar-sticky="true"] .site-sidebar--sticky .site-sidebar__inner {
+    position: sticky;
+    top: calc(var(--header-height) + 1.25rem);
+    max-height: calc(100vh - var(--header-height) - 2.5rem);
+    overflow-y: auto;
+  }
+
+  :root[data-sidebar-sticky="true"] .post-aside--sticky {
+    position: sticky;
+    top: calc(var(--header-height) + 1.25rem);
+    max-height: calc(100vh - var(--header-height) - 2.5rem);
+    overflow-y: auto;
+  }
+}
