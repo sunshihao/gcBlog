@@ -773,9 +773,12 @@ function preprocessHtml(html: string, stats: NormalizeStats): string {
   const withoutDivs = unwrapNoiseDivs(withoutSpans)
   const withTables = normalizeTables(withoutDivs, stats)
   const withLanguages = annotateCodeLanguages(withTables, stats.code)
-  return withLanguages.replace(TAG_RE, (whole, tagName: string, attrText: string) =>
+  const rewritten = withLanguages.replace(TAG_RE, (whole, tagName: string, attrText: string) =>
     rewriteAttributes(tagName, attrText),
   )
+  // 兜底：Halo 原文里的 /upload/x 若没有对应附件（没走映射表），这里统一改写成本站的
+  // /uploads/，否则前台会整片 404（2026-12-07 事故：14 篇 17 处）。
+  return rewritten.replace(/(\b(?:src|href)=["'])\/upload\//gi, '$1/uploads/')
 }
 
 // ---------------------------------------------------------------------------
