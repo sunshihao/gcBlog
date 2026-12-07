@@ -185,6 +185,14 @@ export interface ThemeConfig {
     music_id: string;
     music_autoplay: boolean;
     music_height: number;
+    /**
+     * SPEC §6.9.5 (blog-ct9): dark-filter the cross-origin player so the white
+     * card fits the dark theme, and derive the card height from the player
+     * type instead of passing `music_height` through verbatim. Both default on;
+     * older admin builds that don't expose the keys still get the new look.
+     */
+    music_dark_fit: boolean;
+    music_auto_height: boolean;
   };
   page: {
     /**
@@ -372,6 +380,8 @@ function defaults(): ThemeConfig {
       music_id: '',
       music_autoplay: false,
       music_height: 66,
+      music_dark_fit: true,
+      music_auto_height: true,
     },
     page: {
       nav_items: [...DEFAULT_NAV_ITEMS],
@@ -821,6 +831,16 @@ export function buildTheme(values: Raw): ThemeConfig {
         base.sidebar.music_height,
         66,
         430,
+      ),
+      music_dark_fit: bool(
+        values,
+        'music_dark_fit',
+        base.sidebar.music_dark_fit,
+      ),
+      music_auto_height: bool(
+        values,
+        'music_auto_height',
+        base.sidebar.music_auto_height,
       ),
     },
     page: {

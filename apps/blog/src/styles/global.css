@@ -2038,10 +2038,10 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   overflow-wrap: anywhere;
 }
 
-/* Music widget (SPEC §6.6 + blog-fng): the NetEase outchain player sits in a
-   dark matte frame so its light 330-grid layout does not glare on the dark
-   card. The theme's music_height only seeds --music-player-height (already
-   clamped server-side); the frame keeps its own dark surface in both themes. */
+/* Music widget (SPEC §6.6, §6.9.5; blog-fng / blog-ct9): the NetEase
+   outchain player sits in a dark matte frame, its white card is inverted to
+   match the theme (`music_dark_fit`) and the bottom logo band is clipped by
+   `.widget-music__screen` (`music_auto_height` snaps the card to whole rows). */
 .widget-music .widget__title::before {
   width: 6px;
   height: 6px;
@@ -2076,12 +2076,26 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   overflow: hidden;
 }
 
+/* The screen owns the visible card height so the player's cross-origin
+   footer (the "网易云音乐" logo band) can be clipped away without JS
+   (SPEC §6.9.5 / blog-ct9). The height is snapped server-side to whole
+   playlist rows; the surface underneath prevents a white flash while the
+   iframe paints. */
+.widget-music__screen {
+  position: relative;
+  height: var(--music-card-height, 221px);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
 /* Pure-CSS fallback: painted behind the iframe, so it only shows when the
    player fails to paint anything of its own. Never blocks the player. */
-.widget-music__frame::after {
+.widget-music__screen::after {
   content: "播放器加载失败，点右上角在新窗口打开";
   position: absolute;
-  inset: 12px;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2099,22 +2113,29 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   display: block;
   width: 100%;
   max-width: 330px; /* NetEase's own 330px grid; fills narrower rails */
-  height: var(--music-player-height, 66px);
-  margin: 0 auto;
+  height: var(--music-iframe-height, 261px);
+  margin: var(--music-player-offset, 0px) auto 0;
   border: 0;
-  border-radius: 10px;
   background: transparent;
 }
 
-/* Phones and the drawer overlay: keep the player compact either way. */
+/* Dark fit (default true): turn 163's white card into the theme's dark
+   surface. The hue rotation restores cover art roughly to its real colours;
+   a plain invert would turn covers into negatives. */
+.widget-music--dark-fit .widget-music__player {
+  filter: invert(0.92) hue-rotate(180deg) saturate(0.9) contrast(0.95);
+}
+
+/* Phones and the drawer overlay cap the playlist card at 240px while keeping
+   the row snap computed at build time. */
 @media (max-width: 767.98px) {
-  .widget-music__player {
-    max-height: 160px;
+  .widget-music__screen {
+    height: var(--music-mobile-card-height, var(--music-card-height, 221px));
   }
 }
 
-.site-sidebar.is-open .widget-music__player {
-  max-height: 160px;
+.site-sidebar.is-open .widget-music__screen {
+  height: var(--music-mobile-card-height, var(--music-card-height, 221px));
 }
 
 /* Mobile drawer trigger (hidden on wide screens, see media query below). */

@@ -126,18 +126,95 @@ for (const placement of placements) {
 const twoRails = sideWidgetCounts.left > 0 && sideWidgetCounts.right > 0;
 const musicIsPlaylist = theme.sidebar.music_type === 'playlist';
 const musicType = musicIsPlaylist ? 0 : 2;
-// The theme's music_height is a reference, not a command (blog-fng): the
-// outchain player is designed as a 66px bar for a song and a 330-grid card
-// for a playlist, so clamp it before it reaches the URL and the iframe box.
-const musicPlayerHeight = Math.min(
-  musicIsPlaylist ? 420 : 86,
-  Math.max(musicIsPlaylist ? 120 : 66, theme.sidebar.music_height),
-);
+const musicDarkFit = theme.sidebar.music_dark_fit;
+const musicAutoHeight = theme.sidebar.music_auto_height;
+
+// NetEase's outchain player, measured from the live 163 page (SPEC §6.9.5 /
+// blog-ct9): the iframe body adds a 10px top margin, the cover/control header
+// of the playlist layout is 90px, playlist rows are 30px tall, and the
+// "网易云音乐" logo band is the bottom 40px. The `height` query parameter
+// picks the layout (32/66/90 are compact song bars, anything else is the
+// playlist card), so URL height and element height are tracked separately.
+// Cross-origin rules make the inside untouchable: the card clips the footer
+// away and snaps its height to whole rows instead of poking at the iframe.
+const MUSIC_TOP_PAD = 10;
+const MUSIC_LIST_TOP = 101; // 10px margin + 90px header + 1px list border
+const MUSIC_ROW = 30;
+const MUSIC_FOOTER = 40;
+const MUSIC_CARD_MIN = 220;
+const MUSIC_CARD_MAX = 360;
+const MUSIC_MOBILE_MAX = 240;
+const MUSIC_COMPACT_HEIGHTS = [32, 66, 90];
+const isCompactMusic = (height: number) =>
+  MUSIC_COMPACT_HEIGHTS.includes(height);
+
+let musicUrlHeight: number; // 163 `height` param; also selects the layout
+let musicIframeHeight: number; // iframe viewport height
+let musicCardHeight: number;
+let musicMobileCardHeight: number;
+let musicPlayerOffset = 0; // cancels the page's top margin on compact bars
+
+if (musicAutoHeight && !musicIsPlaylist) {
+  // A single song is a 66px bar. Give the iframe the page's 10px top margin
+  // too, so the bar's bottom (progress/time) is not clipped by its viewport,
+  // then tuck that padding above the screen — the visible card stays 66px.
+  musicUrlHeight = 66;
+  musicCardHeight = 66;
+  musicIframeHeight = 66 + MUSIC_TOP_PAD;
+  musicPlayerOffset = -MUSIC_TOP_PAD;
+} else if (musicAutoHeight) {
+  // Playlist: clamp the configured height into 220–360, then grow the card
+  // to the next whole row so the crop never slices one in half.
+  const target = Math.min(
+    MUSIC_CARD_MAX,
+    Math.max(MUSIC_CARD_MIN, theme.sidebar.music_height),
+  );
+  const maxRows = Math.floor((MUSIC_CARD_MAX - MUSIC_LIST_TOP) / MUSIC_ROW);
+  const rows = Math.min(
+    maxRows,
+    Math.max(1, Math.ceil((target - MUSIC_LIST_TOP) / MUSIC_ROW)),
+  );
+  musicCardHeight = MUSIC_LIST_TOP + rows * MUSIC_ROW;
+  // Ask 163 for one footer band more than we show: the extra 40px is the
+  // logo strip the screen crops away.
+  musicUrlHeight = musicCardHeight + MUSIC_FOOTER;
+  musicIframeHeight = musicUrlHeight;
+} else {
+  // Manual height: pass music_height through untouched (user control), then
+  // snap the visible card down to a row boundary below it.
+  musicUrlHeight = theme.sidebar.music_height;
+  musicIframeHeight = musicUrlHeight;
+  if (isCompactMusic(musicUrlHeight)) {
+    musicCardHeight = musicUrlHeight;
+    musicIframeHeight = musicUrlHeight + MUSIC_TOP_PAD;
+    musicPlayerOffset = -MUSIC_TOP_PAD;
+  } else {
+    const rows = Math.floor(
+      (musicUrlHeight - MUSIC_FOOTER - MUSIC_LIST_TOP) / MUSIC_ROW,
+    );
+    musicCardHeight =
+      rows >= 1 ? MUSIC_LIST_TOP + rows * MUSIC_ROW : musicUrlHeight;
+  }
+}
+// Phones cap the list-layout card at 240px while staying row-aligned (221px).
+if (isCompactMusic(musicUrlHeight)) {
+  musicMobileCardHeight = musicCardHeight;
+} else {
+  const mobileRows = Math.max(
+    1,
+    Math.floor((MUSIC_MOBILE_MAX - MUSIC_LIST_TOP) / MUSIC_ROW),
+  );
+  musicMobileCardHeight = Math.min(
+    musicCardHeight,
+    MUSIC_LIST_TOP + mobileRows * MUSIC_ROW,
+  );
+}
+
 const musicSrc =
   `https://music.163.com/outchain/player?type=${musicType}` +
   `&id=${theme.sidebar.music_id}` +
   `&auto=${theme.sidebar.music_autoplay ? 1 : 0}` +
-  `&height=${musicPlayerHeight}`;
+  `&height=${musicUrlHeight}`;
 const musicExternalUrl =
   `https://music.163.com/#/${musicIsPlaylist ? 'playlist' : 'song'}` +
   `?id=${theme.sidebar.music_id}`;
@@ -399,7 +476,14 @@ const hasAbout = Boolean(
         )}
 
         {widget === 'music' && musicVisible && (
-          <section class="widget widget-music" aria-labelledby="widget-music">
+          <section
+            class:list={[
+              'widget',
+              'widget-music',
+              musicDarkFit && 'widget-music--dark-fit',
+            ]}
+            aria-labelledby="widget-music"
+          >
             <h2 class="widget__title" id="widget-music">
               <span>网易云音乐</span>
               <a
@@ -417,20 +501,22 @@ const hasAbout = Boolean(
                 </svg>
               </a>
             </h2>
-            <div
-              class="widget-music__frame"
-              style={`--music-player-height:${musicPlayerHeight}px`}
-            >
-              <iframe
-                class="widget-music__player"
-                src={musicSrc}
-                title="网易云音乐播放器"
-                width="100%"
-                height={musicPlayerHeight}
-                loading="lazy"
-                allow="autoplay"
-                referrerpolicy="no-referrer"
-              ></iframe>
+            <div class="widget-music__frame">
+              <div
+                class="widget-music__screen"
+                style={`--music-card-height:${musicCardHeight}px;--music-mobile-card-height:${musicMobileCardHeight}px;--music-iframe-height:${musicIframeHeight}px;--music-player-offset:${musicPlayerOffset}px`}
+              >
+                <iframe
+                  class="widget-music__player"
+                  src={musicSrc}
+                  title="网易云音乐播放器"
+                  width="100%"
+                  height={musicIframeHeight}
+                  loading="lazy"
+                  allow="autoplay"
+                  referrerpolicy="no-referrer"
+                ></iframe>
+              </div>
             </div>
           </section>
         )}

@@ -196,7 +196,8 @@ apps/blog/
 | `index_notice` | 首页顶部通知条（可关闭，sessionStorage 记忆） |
 | `post.list_cover_mode` / `default_cover` | 列表封面：full / left / none |
 | `post.meta_*` / `show_toc` / `show_related` / `show_prev_next` | 详情页元信息与区块开关 |
-| `sidebar.sidebar_widgets` / `sidebar_sticky` | 侧栏部件顺序（profile/categories/tags/recent/random/notice）、吸顶、移动端抽屉 |
+| `sidebar.sidebar_widgets` / `sidebar_sticky` | 侧栏部件顺序（profile/categories/tags/recent/random/notice/music）、吸顶、移动端抽屉 |
+| `sidebar.music_*` | 网易云部件（SPEC §6.6 / §6.9.5）：`music_enabled` / `music_type` / `music_id` / `music_autoplay`；`music_dark_fit`（默认开）给跨域 iframe 套 `invert + hue-rotate` 深色滤镜；`music_auto_height`（默认开）单曲固定 66px、歌单按 `music_height` 夹在 220–360px 并裁掉底部「网易云音乐」logo（手机 ≤240px）；关闭时按 `music_height` 原样透传。卡片高度在构建期按 30px 行高对齐，零新增 JS |
 | `footer_text` / `icp` / `social_*` | 页脚版权、备案与社交图标 |
 | `pop_*` | 弹窗通知：once / session / always + 延迟秒，纯原生 JS |
 | `document_hidden_title` / `document_visible_title` | 离屏时修改标签页标题 |
@@ -301,9 +302,10 @@ apps/blog/
   小节；`/page/[n]` 复用同一时间轴组件。
 - **分类/标签**：索引页是网格卡片 + 计数徽标；单页复用首页 `card-small` 列表。
 - **侧栏**：`sidebar_widgets` 决定 profile / categories / tags / recent / random /
-  notice 的顺序与子集；≥960px 吸顶，窄屏收进右侧抽屉。资料卡带封面、
-  文章/浏览/标签三项统计、社交图标行与「关于我」按钮；标签卡是 chip 网格，
-  超出 `widget_tags_limit` 的部分收进原生 `<details>`「更多」。
+  notice / music 的顺序与子集；≥960px 吸顶（`sidebar_sticky` 控制），窄屏收进右侧抽屉。
+  资料卡带封面、文章/浏览/标签三项统计、社交图标行与「关于我」按钮；标签卡是 chip
+  网格，超出 `widget_tags_limit` 的部分收进原生 `<details>`「更多」；网易云部件默认
+  深色适配并按类型自动定高，底部 logo 由容器裁掉（见主题配置表）。
 - **悬浮工具（第二轮）**：≥1024px 右下角竖排圆钮「目录 / 侧栏 / 回顶」；
   目录打开 TOC 浮层，侧栏复用抽屉逻辑，回顶等同回到顶部按钮。手机隐藏，
   继续用底部「目录 / 侧栏」pill。
