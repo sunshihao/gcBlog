@@ -5,10 +5,11 @@
  * `page.archives_group` (year → month subsections, month → month groups).
  */
 import type { PostSummary } from '../lib/types';
-import { postCategory } from '../lib/api';
+import { isPinned, postCategory } from '../lib/api';
 import { formatDate, isoDay } from '../lib/format';
 import { mediaUrl } from '../lib/site';
 import { getTheme } from '../lib/theme';
+import '../styles/pinned.css';
 
 interface Props {
   posts: PostSummary[];
@@ -20,9 +21,9 @@ interface Props {
 const { posts, tagNames = {}, group = 'year', defaultCover = null } = Astro.props;
 const theme = await getTheme();
 
-const sorted = [...posts].sort(
-  (a, b) => Date.parse(b.published_at ?? '') - Date.parse(a.published_at ?? ''),
-);
+// The API is the single source of order (pinned DESC, published_at DESC,
+// SPEC §6.9.5); grouping below preserves it instead of re-sorting.
+const sorted = posts;
 
 interface MonthBucket {
   key: string;
@@ -120,6 +121,9 @@ const coverFor = (post: PostSummary) => mediaUrl(post.cover_url || defaultCover)
                       {formatDate(post.published_at, theme.basic.time_format)}
                     </time>
                     <a class="title has-link-grey" href={`/posts/${post.slug}`}>
+                      {isPinned(post) && (
+                        <span class="pinned-badge pinned-badge--inline" aria-label="置顶文章">置顶</span>
+                      )}
                       {post.title}
                     </a>
                     {category && (

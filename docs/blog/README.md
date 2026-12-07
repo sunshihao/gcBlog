@@ -216,6 +216,11 @@ apps/blog/
 | `enhance.*` | 回到顶部、代码复制、图片灯箱、外链新窗口、阅读百分比、锚点平滑滚动（均遵守 `prefers-reduced-motion`） |
 | `custom.*` | 自定义 CSS/JS 注入，v1.4 增加 head 内的外链/内联 JS 与 `head_extra_html`（见下方安全提示） |
 
+置顶（SPEC §6.9.5）：列表顺序完全以 API 返回为准（后端按 `pinned DESC, published_at DESC`
+排序，前端不重排）。置顶卡片右上角显示「置顶」徽标；首页第一篇置顶卡片使用「精选」样式
+（更大标题 + 16:9 封面）；文章页标题上方同样显示徽标。纯服务端渲染，零新增 JS，
+样式见 `src/styles/pinned.css`。
+
 标题优先级：`/api/theme` 的 `site_title`/`site_description` 覆盖构建环境变量；接口不可用时回落到
 `SITE_TITLE`/`SITE_DESCRIPTION`（再回落到内置默认值）。
 

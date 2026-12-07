@@ -12,6 +12,7 @@ import {
   fetchAllSummaries,
   fetchPost,
   fetchTags,
+  isPinned,
   postCategory,
   relatedPosts,
 } from '../../lib/api';
@@ -21,6 +22,7 @@ import { mediaUrl, siteUrl } from '../../lib/site';
 import { tagColorIndex } from '../../lib/tag-colors';
 import { getTheme } from '../../lib/theme';
 import type { Post, PostSummary } from '../../lib/types';
+import '../../styles/pinned.css';
 
 interface Props {
   post: Post;
@@ -197,6 +199,9 @@ const jsonLd = {
               </nav>
             )}
 
+            {isPinned(post) && (
+              <span class="pinned-badge pinned-badge--article" aria-label="置顶文章">置顶</span>
+            )}
             <h1 class="article-title">{post.title}</h1>
 
             <div class="article-meta">

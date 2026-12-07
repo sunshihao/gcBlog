@@ -1,0 +1,89 @@
+/**
+ * Pinned posts (blog-czz, SPEC §6.9.5).
+ *
+ * The API already orders lists with pinned DESC, published_at DESC — the
+ * blog never re-sorts. This file only adds the corner badge and the home
+ * hero "featured" treatment for the first pinned card. Zero JavaScript.
+ */
+
+.post-item--pinned {
+  position: relative;
+}
+
+.pinned-badge {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.75rem;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--surface-panel, var(--surface));
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(5, 8, 24, 0.18);
+}
+
+/* The cover card's category chip owns the top-right corner; move it to the
+   opposite corner on pinned cards so the two badges never collide. */
+.post-item--cover.post-item--pinned .category {
+  right: auto;
+  left: 0.8rem;
+}
+
+/* Reserve a little room on text cards so a long first line never runs
+   underneath the corner badge. */
+.post-item--small.post-item--pinned .title,
+.card-grid.post-item--pinned .title {
+  padding-right: 3.2rem;
+}
+
+/* Article page: same badge, but in the document flow above the title. */
+.pinned-badge--article {
+  position: static;
+  display: inline-flex;
+  margin: 0 0 0.6rem;
+  pointer-events: auto;
+}
+
+/* Archive timeline: compact inline variant before the title. */
+.pinned-badge--inline {
+  position: static;
+  display: inline-block;
+  margin-right: 0.45rem;
+  padding: 0.04rem 0.4rem;
+  font-size: 0.66rem;
+  vertical-align: 0.1em;
+  pointer-events: auto;
+}
+
+/* Home: the first pinned card gets the featured treatment — 16:9 cover and
+   a larger headline. Only the first pinned card receives this class. */
+.post-item--pin-featured.post-item--cover .cover-image,
+.post-item--pin-featured.post-item--cover .post-item__cover-art {
+  aspect-ratio: 16 / 9;
+  height: auto;
+}
+
+.post-item--pin-featured.post-item--cover .cover-image {
+  width: 100%;
+  object-fit: cover;
+}
+
+.post-item--pin-featured.post-item--cover .details .title {
+  font-size: calc(26px * var(--font-scale));
+  line-height: 1.35;
+}
+
+@media (max-width: 768px) {
+  .post-item--pin-featured.post-item--cover .details .title {
+    font-size: calc(21px * var(--font-scale));
+  }
+}

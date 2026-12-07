@@ -29,6 +29,11 @@ export interface PostSummary {
   cover_url: string | null;
   featured: boolean | number;
   /**
+   * 置顶（SPEC §6.9.5）。API 按 pinned DESC, published_at DESC 排序；旧版
+   * admin 不返回该字段，故可缺省。接受 bool 与 SQLite 的 0/1。
+   */
+  pinned?: boolean | number | null;
+  /**
    * Primary category. Optional because the API may predate SPEC §7.3; the
    * blog then falls back to the first tag (see `postCategory` in api.ts).
    */

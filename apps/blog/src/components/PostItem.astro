@@ -14,10 +14,11 @@
  */
 import type { PostSummary } from '../lib/types';
 import type { CoverMode } from '../lib/theme';
-import { postCategory } from '../lib/api';
+import { isPinned, postCategory } from '../lib/api';
 import { formatDate, readingLabel } from '../lib/format';
 import { mediaUrl } from '../lib/site';
 import { getTheme } from '../lib/theme';
+import '../styles/pinned.css';
 
 interface Props {
   post: PostSummary;
@@ -31,6 +32,8 @@ interface Props {
   views?: number;
   /** 3 when the card sits under an h2 section heading, 2 otherwise. */
   headingLevel?: 2 | 3;
+  /** Home hero treatment for the first pinned post (blog-czz). */
+  featuredPin?: boolean;
 }
 
 const {
@@ -41,6 +44,7 @@ const {
   defaultCover = null,
   views,
   headingLevel = 2,
+  featuredPin = false,
 } = Astro.props;
 
 const theme = await getTheme();
@@ -60,6 +64,7 @@ const viewLabel =
     ? `${views.toLocaleString('zh-CN')} 阅读`
     : null;
 const featured = Boolean(post.featured);
+const pinned = isPinned(post);
 const classes = [
   'card',
   'post-item',
@@ -71,12 +76,17 @@ const classes = [
       : 'card-grid',
   variant === 'small' && !hasCover ? 'post-item--no-thumb' : '',
   variant === 'card' && !hasCover ? 'post-item--no-cover' : '',
+  pinned ? 'post-item--pinned' : '',
+  featuredPin && pinned ? 'post-item--pin-featured' : '',
 ].filter(Boolean);
 ---
 
 <li class="post-list__item">
   {variant === 'cover' ? (
     <article class:list={classes}>
+      {pinned && (
+        <span class="pinned-badge" aria-label="置顶文章">置顶</span>
+      )}
       <a class="post-item__cover" href={href} tabindex="-1" aria-hidden="true">
         {cover ? (
           <img class="cover-image" src={cover} alt="" loading="eager" decoding="async" />
@@ -108,6 +118,9 @@ const classes = [
     </article>
   ) : variant === 'small' ? (
     <article class:list={classes}>
+      {pinned && (
+        <span class="pinned-badge" aria-label="置顶文章">置顶</span>
+      )}
       {hasCover ? (
         <a class="post-item__thumb" href={href} tabindex="-1" aria-hidden="true">
           <img class="small-image" src={cover!} alt="" loading="lazy" decoding="async" />
@@ -144,6 +157,9 @@ const classes = [
     </article>
   ) : (
     <article class:list={classes}>
+      {pinned && (
+        <span class="pinned-badge" aria-label="置顶文章">置顶</span>
+      )}
       {hasCover ? (
         <a class="post-item__thumb" href={href} tabindex="-1" aria-hidden="true">
           <img class="thumbnail-image" src={cover!} alt="" loading="lazy" decoding="async" />

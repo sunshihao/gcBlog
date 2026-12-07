@@ -9,6 +9,7 @@ import {
   fetchPost,
   fetchPostPage,
   fetchTags,
+  isPinned,
 } from '../lib/api';
 import { mediaUrl, siteUrl } from '../lib/site';
 import { tagColorIndex } from '../lib/tag-colors';
@@ -39,6 +40,12 @@ const viewEntries = await Promise.all(
 const views: Record<string, number> = Object.fromEntries(viewEntries);
 
 const [coverPost, ...restPosts] = firstPage.items;
+// blog-czz: the first pinned post keeps the API's front position and takes
+// the hero "featured" treatment (larger title, 16:9 cover). Only that one
+// card gets it; the remaining pinned posts render as normal cards.
+const firstPinned = Boolean(coverPost && isPinned(coverPost));
+const firstVariant =
+  firstPinned || theme.post.top_cover_mode === 'full' ? 'cover' : 'small';
 
 // The configured cover wins; otherwise the first post with a photo, and
 // finally the hand-built night-sky artwork below carries the page.
@@ -306,7 +313,7 @@ const jsonLd = {
                   <PostItem
                     post={coverPost}
                     tagNames={tagNames}
-                    variant={theme.post.top_cover_mode === 'full' ? 'cover' : 'small'}
+                    variant={firstVariant}
                     coverMode={
                       theme.post.top_cover_mode === 'none'
                         ? 'none'
@@ -315,6 +322,7 @@ const jsonLd = {
                     defaultCover={theme.post.default_cover}
                     views={views[coverPost.slug]}
                     headingLevel={3}
+                    featuredPin={firstPinned}
                   />
                 )}
                 {restPosts.map((post) => (

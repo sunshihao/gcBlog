@@ -78,9 +78,19 @@ function byPublishedDesc(a: PostSummary, b: PostSummary): number {
   return Date.parse(b.published_at ?? '') - Date.parse(a.published_at ?? '');
 }
 
+/** 置顶判定（SPEC §6.9.5）：API 可能返回 bool、0/1 或旧版的缺省字段。 */
+export function isPinned(post: PostSummary): boolean {
+  return post.pinned === true || post.pinned === 1;
+}
+
 let summariesPromise: Promise<PostSummary[]> | null = null;
 
-/** Every published post summary, ordered newest first. Cached per build. */
+/**
+ * Every published post summary in API order. The backend already sorts
+ * pinned DESC, published_at DESC (SPEC §6.9.5), so the blog must not
+ * re-sort here: home/archive/category/tag feeds all rely on that order.
+ * Cached per build.
+ */
 export function fetchAllSummaries(): Promise<PostSummary[]> {
   summariesPromise ??= (async () => {
     const first = await fetchPostPage(1, 100);
@@ -94,7 +104,7 @@ export function fetchAllSummaries(): Promise<PostSummary[]> {
       items.push(...next.items);
     }
     const unique = new Map(items.map((post) => [post.slug, post]));
-    return [...unique.values()].sort(byPublishedDesc);
+    return [...unique.values()];
   })();
   return summariesPromise;
 }
