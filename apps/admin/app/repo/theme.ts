@@ -116,18 +116,18 @@ function sameValue(a: ThemeValue, b: ThemeValue): boolean {
 }
 
 /**
- * 跨字段约束（SPEC §6.7.3）：cursor_style=custom 时必须配置 cursor_custom。
- * 在合并本次提交后的完整取值上校验，避免分两次 PUT 绕过。
+ * 跨字段提示（SPEC §6.9.7）：cursor_preset=custom 但没有光标图时只保存并给出
+ * warning，不阻断保存——前台会自动回退系统指针。
  */
-function assertThemeRelations(values: Record<string, ThemeValue>): void {
-  if (values.cursor_style === 'custom' && String(values.cursor_custom ?? '').trim() === '') {
-    throw validationError({ cursor_custom: 'required_when_custom' })
-  }
+function cursorWarnings(values: Record<string, ThemeValue>): string[] {
+  if (values.cursor_preset !== 'custom') return []
+  if (String(values.cursor_image ?? '').trim() !== '') return []
+  return ['「鼠标样式」选择了「自定义上传」，但没有上传光标图；前台会回退系统指针']
 }
 
-/** 保存结果：有部件会被前台跳过时附带 `warnings`（无问题则省略字段）。 */
+/** 保存结果：有部件会被前台跳过 / 有配置会被前台回退时附带 `warnings`。 */
 function saveResult(updated: number, values: Record<string, ThemeValue>): SaveThemeResult {
-  const warnings = sidebarWidgetWarnings(values)
+  const warnings = [...sidebarWidgetWarnings(values), ...cursorWarnings(values)]
   return warnings.length > 0 ? { updated, warnings } : { updated }
 }
 
@@ -156,7 +156,6 @@ export function saveThemeValues(input: Record<string, unknown>): SaveThemeResult
 
   const nextValues = mergedTheme().values
   for (const { field, value } of accepted) nextValues[field.key] = value
-  assertThemeRelations(nextValues)
 
   const db = getDb()
   const timestamp = nowIso()

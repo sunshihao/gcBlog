@@ -415,7 +415,7 @@ guestbook(id INTEGER PK, author TEXT, email TEXT, body TEXT,
 管理端：文章编辑器加「赞赏」三态选择（跟随全局 / 显示 / 隐藏）。
 博客端：文章页底部渲染赞赏块——标题 + 说明 + 两个二维码（各 160px，圆角 8px，悬停放大 1.03），缺图的渠道不渲染；全局关且文章为 NULL 时整块不出现；两图都缺时即使开启也隐藏整块。
 
-#### 6.7.3 鼠标样式（enhance 组，+3）
+#### 6.7.3 鼠标样式（enhance 组，+3；v1.9 起由 §6.9.7 取代）
 
 | 键 | 类型 | 默认 | 说明 |
 |---|---|---|---|
@@ -490,3 +490,25 @@ guestbook(id INTEGER PK, author TEXT, email TEXT, body TEXT,
 | `music_auto_height` | switch | true | 播放器高度自适应：开启时按类型自动取高度（单曲 66px、歌单 430px），忽略 `music_height`；关闭时按 `music_height` 渲染 |
 
 附：本版把 `sidebar_sticky` 的默认值从 `true` 改为 `false`（左右侧栏默认不吸顶滚动）；老配置里显式存了 `true` 的仍按 `true` 渲染，无需迁移。文章置顶见 6.9.6。
+
+#### 6.9.7 鼠标样式预设（v1.9 增补，blog-0re）
+
+v1.7 的 `cursor_style` / `cursor_custom`（§6.7.3）由 `enhance` 组的三个新键取代（净 +1 键）：
+
+| 键 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `cursor_preset` | select(system / minimal / dot / cartoon / neon / pixel / crosshair / custom) | system | 全局指针风格；中文名：系统默认 / 商务 / 极简圆点 / 卡通 / 霓虹 / 像素 / 准星 / 自定义上传 |
+| `cursor_image` | attachment | "" | `custom` 使用的 32×32 PNG / `.cur` 光标图；缺图时前台回退系统指针 |
+| `cursor_hotspot` | text | `4,4` | 指针热点 `x,y`（0–64，逗号或空格分隔），保存时归一化为 `x,y` |
+
+- 校验：`cursor_preset` 只接受上表 8 个值，其它 400 `{error:"validation"}`（`expected_one_of:…`）；
+  `cursor_hotspot` 非法 400 `{"details":{"cursor_hotspot":"expected_hotspot"}}`。
+- `cursor_preset=custom` 而 `cursor_image` 为空时**不阻断保存**：`PUT /api/theme` 照常成功，
+  并在响应的 `warnings` 里提示「前台会回退系统指针」（与侧栏部件警告同一个字段）。
+- 管理端 `/theme` 的「鼠标指针」渲染为 8 张预览卡片（32px 内联 data-URI 光标图 + 中文名，
+  选中高亮）；`custom` 卡片带「上传」按钮，选中后在下方展开光标图（媒体库/上传）与热点输入。
+- 实现约束（博客端）：仅 `@media (hover: hover) and (pointer: fine)` 生效；输入框 / `textarea`
+  保持 `text` 光标，触摸设备保持系统样式；光标图加载失败回退 `auto`；点击特效在
+  `prefers-reduced-motion` 下自动关闭。
+- 兼容：旧 `cursor_style` / `cursor_custom` 键为 v1.7 遗留，管理端不再下发；博客端仍按
+  `custom` + 非空图片自动映射到新预设。

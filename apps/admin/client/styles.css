@@ -1887,6 +1887,85 @@ textarea {
   align-self: flex-start;
 }
 
+/* 鼠标样式预览卡片网格（blog-0re / SPEC §6.9.7） */
+.cursor-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 0.5rem;
+}
+
+.cursor-preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.6rem 0.45rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--bg);
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+
+.cursor-preset-card:hover {
+  border-color: var(--border-strong);
+}
+
+.cursor-preset-card:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.cursor-preset-card.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg-elevated));
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.cursor-preset-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+}
+
+.cursor-preset-thumb img {
+  display: block;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.cursor-preset-name {
+  font-size: 0.8rem;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--text);
+}
+
+.cursor-preset-upload {
+  padding: 0.1rem 0.55rem;
+  font-size: 0.72rem;
+}
+
+.cursor-custom-panel {
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.35rem;
+  padding-left: 0.85rem;
+  border-left: 3px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.cursor-custom-panel .theme-field {
+  padding: 0.45rem 0;
+  border-top: none;
+}
+
 .theme-textarea {
   min-height: 4.5rem;
   resize: vertical;

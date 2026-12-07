@@ -414,11 +414,10 @@ v1.7 扩展（SPEC §6.7）补 9 键，合计 107 键：
   `donate_wechat` / `donate_alipay`（attachment，收款二维码，缺图渠道不渲染）。
 - `enhance`：`cursor_style`（select none/custom，默认 none）、`cursor_custom`（attachment）、
   `cursor_click_effect`（select none/ripple，默认 none）。
-  跨字段约束：最终取值里 `cursor_style=custom` 而 `cursor_custom` 为空时，PUT 返回
-  400 `{"details":{"cursor_custom":"required_when_custom"}}`（分两次 PUT 也绕不过，
-  校验基于合并后的完整取值）。
+  （v1.9 起 `cursor_style` / `cursor_custom` 已由 `cursor_preset` / `cursor_image` /
+  `cursor_hotspot` 取代，见 SPEC §6.9.7 与下文 blog-0re 说明。）
 
-v1.9 扩展（SPEC §6.9）补 14 键，合计 121 键：
+v1.9 扩展（SPEC §6.9）补 14 键，合计 121 键（blog-0re 换成 3 个鼠标键后为 122）：
 - `page_config`：`nav_items`（list，默认 `home,archives,tags,categories,about,guestbook,friends`；
   可选再加上 `search`/`rss`，顺序即显示顺序，空数组/缺失时前台回退默认顺序；
   未知条目 400 `{"details":{"nav_items":"invalid_nav_item"}}`）、
@@ -433,6 +432,13 @@ v1.9 扩展（SPEC §6.9）补 14 键，合计 121 键：
 - `sidebar_sticky` 默认值改为 `false`（左右侧栏默认不吸顶）；旧配置显式存 `true` 的仍为 `true`。
 - 管理端 `/theme` 的导航列表用带中文名的排序控件（首页/归档/标签/分类/关于/留言板/友链/搜索/RSS），
   支持拖拽、↑/↓ 与移除/添加；`friends_enabled` 为普通开关。
+
+blog-0re（SPEC §6.9.7）把 v1.7 的鼠标样式升级为预设：`cursor_preset`（select 8 值，默认
+`system`）、`cursor_image`（attachment，`custom` 用）、`cursor_hotspot`（text，默认 `4,4`，
+支持 `4,4` / `4 4` 写法，保存归一化为 `x,y`，非法 400 `expected_hotspot`）；schema 键数变为
+122。`custom` 缺图不再 400，改为保存成功并在 `warnings` 里提示前台回退系统指针。管理端
+`/theme` 用 8 张预览卡片（内联 data-URI SVG，无外链）替代普通下拉，`custom` 卡片带上传
+按钮，选中后展开光标图与热点输入。
 
 v1.8（SPEC §6.8）不新增键：`sidebar_widgets` 条目支持可选方向后缀 `id` / `id@left` /
 `id@right`，无后缀跟随 `sidebar_position`（旧数组无需迁移）。校验：id 必须命中白名单，
@@ -796,19 +802,39 @@ curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
   -d '{"values":{"music_height":500}}'
 # -> 400 {"error":"validation","details":{"music_height":"too_large"}}
 
-# 主题 v1.7：公安备案链接、文章赞赏、鼠标指针
+# 主题 v1.7：公安备案链接、文章赞赏、鼠标指针（鼠标键见下方 blog-0re）
 curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
   -H 'Content-Type: application/json' \
   -d '{"values":{"police_icp":"粤公网安备 44030502001234号","police_icp_url":"https://beian.mps.gov.cn/","donate_enabled":true,"donate_title":"赞赏","donate_wechat":"/uploads/wechat.png"}}'
 # -> {"updated":5}
 curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
   -H 'Content-Type: application/json' \
-  -d '{"values":{"cursor_style":"custom"}}'
-# -> 400 {"error":"validation","details":{"cursor_custom":"required_when_custom"}}
+  -d '{"values":{"cursor_click_effect":"ripple"}}'
+# -> {"updated":1}
+
+# 主题 blog-0re（SPEC §6.9.7）：鼠标预设 8 值；非法值 400；custom 缺图只给 warning
 curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
   -H 'Content-Type: application/json' \
-  -d '{"values":{"cursor_style":"custom","cursor_custom":"/uploads/cursor.png","cursor_click_effect":"ripple"}}'
+  -d '{"values":{"cursor_preset":"cartoon"}}'
+# -> {"updated":1}
+curl -s "$BASE/api/theme" | jq -r '.values.cursor_preset'   # cartoon
+curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
+  -H 'Content-Type: application/json' \
+  -d '{"values":{"cursor_preset":"foo"}}'
+# -> 400 {"error":"validation","details":{"cursor_preset":"expected_one_of:system|minimal|dot|cartoon|neon|pixel|crosshair|custom"}}
+curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
+  -H 'Content-Type: application/json' \
+  -d '{"values":{"cursor_preset":"custom"}}'
+# -> {"updated":1,"warnings":["「鼠标样式」选择了「自定义上传」，但没有上传光标图；前台会回退系统指针"]}
+curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
+  -H 'Content-Type: application/json' \
+  -d '{"values":{"cursor_preset":"custom","cursor_image":"/uploads/cursor.png","cursor_hotspot":"4 4"}}'
 # -> {"updated":3}
+curl -s "$BASE/api/theme" | jq -r '.values.cursor_hotspot'   # 4,4
+curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \
+  -H 'Content-Type: application/json' \
+  -d '{"values":{"cursor_hotspot":"middle"}}'
+# -> 400 {"error":"validation","details":{"cursor_hotspot":"expected_hotspot"}}
 
 # 主题 v1.8：侧栏部件单独指定左/右（无后缀跟随 sidebar_position；旧数组照常可用）
 curl -s -b /tmp/blog-cookie -X PUT "$BASE/api/theme" \

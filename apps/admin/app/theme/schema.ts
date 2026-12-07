@@ -2,9 +2,10 @@
  * 主题配置 schema（docs/SPEC.md §6.1 + §6.5 + §6.6，binding）。
  *
  * 8 组键：basic_info / basic_style / post / sidebar / page_config / pop_notice /
- * enhance / custom，合计 121 个键（v1.2 的 51 键 + v1.4 的 41 键 + v1.6 的 6 键 +
+ * enhance / custom，合计 122 个键（v1.2 的 51 键 + v1.4 的 41 键 + v1.6 的 6 键 +
  * v1.7 的 9 键 + v1.9 的 14 键：nav_items、friends_enabled、image_* 6、wave_* 4、
- * music_dark_fit、music_auto_height）。
+ * music_dark_fit、music_auto_height；v1.7 的 cursor_style/cursor_custom 由
+ * v1.9 的 cursor_preset/cursor_image/cursor_hotspot 取代，净 +1）。
  * 缺省值只存在代码里；数据库 `theme_config` 只存被改过的键（SPEC §6）。
  * 参考 halo-theme-dream2.0-plus（MIT）的设置结构，字段与文案按本项目重写。
  */
@@ -50,6 +51,11 @@ export interface ThemeField {
    * 不随 `/api/theme/schema` 下发（`themeSchemaGroups()` 只挑选公开属性）。
    */
   normalize?: (value: string) => string | null
+  /**
+   * 服务端专用：`normalize` 返回 null 时下发的错误码。
+   * 缺省沿用网易云 ID 的 `expected_music_id`。
+   */
+  normalizeError?: string
 }
 
 export interface ThemeGroup {
@@ -69,6 +75,20 @@ export function parseMusicId(input: string): string | null {
   if (/^\d+$/.test(value)) return value
   const match = /(?:^|[?&#])id=(\d+)/.exec(value)
   return match ? match[1] : null
+}
+
+/**
+ * 归一化自定义光标的热点坐标（SPEC §6.9.7）：接受 `x,y` 或 `x y`，
+ * 两个整数分别夹在 0–64；空串回落到默认 `4,4`；其余返回 null（400）。
+ * 与博客端 `cursorHotspot()` 的口径一致，避免管理端存进前台无法理解的值。
+ */
+export function parseCursorHotspot(input: string): string | null {
+  const value = input.trim()
+  if (value === '') return '4,4'
+  const match = /^(\d{1,2})\s*[, ]\s*(\d{1,2})$/.exec(value)
+  if (!match) return null
+  const clamp = (n: number) => Math.min(64, Math.max(0, n))
+  return `${clamp(Number(match[1]))},${clamp(Number(match[2]))}`
 }
 
 /**
@@ -872,19 +892,28 @@ export const THEME_GROUPS: ThemeGroup[] = [
         help: '锚点跳转使用平滑滚动。',
       },
       {
-        key: 'cursor_style',
+        key: 'cursor_preset',
         label: '鼠标指针',
         type: 'select',
-        options: ['none', 'custom'],
-        default: 'none',
-        help: 'none = 系统指针；custom = 使用下方自定义指针图（必须同时设置指针图，否则保存报错）。',
+        options: ['system', 'minimal', 'dot', 'cartoon', 'neon', 'pixel', 'crosshair', 'custom'],
+        default: 'system',
+        help: '选择全局指针风格（SPEC §6.9.7）。自定义光标只对鼠标设备生效；输入框与触摸设备保持系统样式。',
       },
       {
-        key: 'cursor_custom',
-        label: '自定义指针图',
+        key: 'cursor_image',
+        label: '自定义光标图',
         type: 'attachment',
         default: '',
-        help: '32×32 PNG / .cur 指针图，作为全局 cursor；选择 custom 时必填。',
+        help: '32×32 PNG / .cur 光标图；选择「自定义上传」时使用，缺图时前台回退系统指针。',
+      },
+      {
+        key: 'cursor_hotspot',
+        label: '光标热点',
+        type: 'text',
+        default: '4,4',
+        help: '指针热点坐标 x,y（0–64），默认 4,4（箭头尖端）；支持「4,4」或「4 4」写法。',
+        normalize: parseCursorHotspot,
+        normalizeError: 'expected_hotspot',
       },
       {
         key: 'cursor_click_effect',
@@ -1117,7 +1146,9 @@ export function validateThemeValue(field: ThemeField, value: unknown): ThemeVali
       }
       if (field.normalize) {
         const normalized = field.normalize(value)
-        if (normalized === null) return { ok: false, error: 'expected_music_id' }
+        if (normalized === null) {
+          return { ok: false, error: field.normalizeError ?? 'expected_music_id' }
+        }
         return { ok: true, value: normalized }
       }
       return { ok: true, value }

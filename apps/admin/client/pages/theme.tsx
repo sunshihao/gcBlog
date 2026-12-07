@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ThemeField, ThemeGroup, ThemeValue } from '../../app/theme/schema.ts'
 import { ApiError, api, errorMessage } from '../api.ts'
 import { ErrorBox, Spinner, Toast } from '../components.tsx'
+import { cursorPreview } from '../cursor-presets.ts'
 import { MediaPicker } from '../media-picker.tsx'
 
 type ThemeValues = Record<string, ThemeValue>
@@ -71,8 +72,14 @@ const OPTION_LABELS: Record<string, string> = {
   'referrer_policy:no-referrer': '不发送 Referer',
   'referrer_policy:strict-origin-when-cross-origin': '仅发送来源',
   'referrer_policy:': '空（不设置）',
-  'cursor_style:none': '系统指针',
-  'cursor_style:custom': '自定义指针',
+  'cursor_preset:system': '系统默认',
+  'cursor_preset:minimal': '商务',
+  'cursor_preset:dot': '极简圆点',
+  'cursor_preset:cartoon': '卡通',
+  'cursor_preset:neon': '霓虹',
+  'cursor_preset:pixel': '像素',
+  'cursor_preset:crosshair': '准星',
+  'cursor_preset:custom': '自定义上传',
   'cursor_click_effect:none': '关闭',
   'cursor_click_effect:ripple': '波纹',
 }
@@ -94,7 +101,7 @@ const FIELD_ERROR_LABELS: Record<string, string> = {
   too_large: '超过允许的最大值',
   too_long: '内容过长',
   required: '必填',
-  required_when_custom: '选择「自定义指针」时必须填写指针图',
+  expected_hotspot: '应为 x,y 两个 0–64 的整数，例如 4,4',
   unknown: '未知分组',
   expected_boolean_or_null: '应为 true / false / null',
 }
@@ -200,6 +207,9 @@ export function ThemePage() {
   }, [values, saved])
 
   const activeGroup = groups?.find((group) => group.id === activeGroupId) ?? groups?.[0] ?? null
+  // cursor_image / cursor_hotspot 只在 cursor_preset=custom 时随卡片展开（blog-0re）。
+  const hasCursorPreset =
+    activeGroup?.fields.some((field) => field.key === 'cursor_preset') ?? false
   const totalKeys = groups?.reduce((sum, group) => sum + group.fields.length, 0) ?? 0
   const activeModifiedCount = activeGroup ? groupModifiedCount(activeGroup, values) : 0
 
@@ -341,9 +351,7 @@ export function ThemePage() {
       {saveWarnings.length > 0 ? (
         <div className="theme-warning" role="status">
           <div className="theme-warning-body">
-            <strong>
-              保存成功，但有 {saveWarnings.length} 个侧栏部件没有内容，前台不会显示：
-            </strong>
+            <strong>保存成功，但有 {saveWarnings.length} 条提醒：</strong>
             <ul>
               {saveWarnings.map((warning) => (
                 <li key={warning}>{warning}</li>
@@ -418,17 +426,41 @@ export function ThemePage() {
               </div>
             </header>
 
-            {activeGroup.fields.map((field) => (
-              <ThemeFieldRow
-                key={field.key}
-                field={field}
-                value={values[field.key]}
-                error={fieldErrors[field.key]}
-                widgetStatus={widgetStatus}
-                onChange={(next) => updateValue(field.key, next)}
-                onPick={() => setPickerKey(field.key)}
-              />
-            ))}
+            {activeGroup.fields.map((field) => {
+              if (
+                hasCursorPreset &&
+                (field.key === 'cursor_image' || field.key === 'cursor_hotspot')
+              ) {
+                return null
+              }
+              if (field.key === 'cursor_preset') {
+                return (
+                  <CursorPresetField
+                    key={field.key}
+                    field={field}
+                    value={values[field.key]}
+                    error={fieldErrors[field.key]}
+                    values={values}
+                    fields={activeGroup.fields}
+                    fieldErrors={fieldErrors}
+                    widgetStatus={widgetStatus}
+                    onValueChange={updateValue}
+                    onPick={setPickerKey}
+                  />
+                )
+              }
+              return (
+                <ThemeFieldRow
+                  key={field.key}
+                  field={field}
+                  value={values[field.key]}
+                  error={fieldErrors[field.key]}
+                  widgetStatus={widgetStatus}
+                  onChange={(next) => updateValue(field.key, next)}
+                  onPick={() => setPickerKey(field.key)}
+                />
+              )
+            })}
           </div>
 
           <div className="theme-savebar">
@@ -501,6 +533,117 @@ function ThemeFieldRow({
       </div>
       <div className="theme-field-control">
         {renderControl(field, value, widgetStatus, onChange, onPick)}
+      </div>
+      {error ? <p className="field-error">{errorText(error)}</p> : null}
+    </div>
+  )
+}
+
+/**
+ * 鼠标样式预览卡片网格（blog-0re / SPEC §6.9.7）。
+ * 8 张卡片展示 32px 内联预览图 + 中文名；选中「自定义上传」后
+ * 在下方展开 cursor_image 上传（复用媒体库弹层）与 cursor_hotspot 输入。
+ */
+function CursorPresetField({
+  field,
+  value,
+  error,
+  values,
+  fields,
+  fieldErrors,
+  widgetStatus,
+  onValueChange,
+  onPick,
+}: {
+  field: ThemeField
+  value: ThemeValue | undefined
+  error?: string
+  values: ThemeValues
+  fields: ThemeField[]
+  fieldErrors: Record<string, string>
+  widgetStatus: Record<string, WidgetStatus>
+  onValueChange: (key: string, value: ThemeValue) => void
+  onPick: (key: string) => void
+}) {
+  const preset = typeof value === 'string' ? value : 'system'
+  const image = typeof values.cursor_image === 'string' ? values.cursor_image : ''
+  const options = (field.options ?? []).map(String)
+  const imageField = fields.find((item) => item.key === 'cursor_image')
+  const hotspotField = fields.find((item) => item.key === 'cursor_hotspot')
+
+  return (
+    <div className="theme-field">
+      <div className="theme-field-label">
+        <span className="theme-field-name">{field.label}</span>
+        {field.help ? <span className="theme-field-help">{field.help}</span> : null}
+      </div>
+      <div className="theme-field-control">
+        <div className="cursor-preset-grid" role="radiogroup" aria-label={field.label}>
+          {options.map((option) => {
+            const active = option === preset
+            const label = optionLabel(field, option)
+            return (
+              <div
+                key={option}
+                className={active ? 'cursor-preset-card is-active' : 'cursor-preset-card'}
+                role="radio"
+                aria-checked={active}
+                aria-label={label}
+                tabIndex={0}
+                onClick={() => onValueChange(field.key, option)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    onValueChange(field.key, option)
+                  }
+                }}
+              >
+                <span className="cursor-preset-thumb" aria-hidden="true">
+                  <img src={cursorPreview(option, image)} alt="" width={32} height={32} />
+                </span>
+                <span className="cursor-preset-name">{label}</span>
+                {option === 'custom' ? (
+                  <button
+                    className="btn btn-ghost btn-small cursor-preset-upload"
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onValueChange(field.key, 'custom')
+                      onPick('cursor_image')
+                    }}
+                  >
+                    上传
+                  </button>
+                ) : null}
+              </div>
+            )
+          })}
+        </div>
+
+        {preset === 'custom' ? (
+          <div className="cursor-custom-panel">
+            {imageField ? (
+              <ThemeFieldRow
+                field={imageField}
+                value={values[imageField.key]}
+                error={fieldErrors[imageField.key]}
+                widgetStatus={widgetStatus}
+                onChange={(next) => onValueChange(imageField.key, next)}
+                onPick={() => onPick(imageField.key)}
+              />
+            ) : null}
+            {hotspotField ? (
+              <ThemeFieldRow
+                field={hotspotField}
+                value={values[hotspotField.key]}
+                error={fieldErrors[hotspotField.key]}
+                widgetStatus={widgetStatus}
+                onChange={(next) => onValueChange(hotspotField.key, next)}
+                onPick={() => onPick(hotspotField.key)}
+              />
+            ) : null}
+          </div>
+        ) : null}
       </div>
       {error ? <p className="field-error">{errorText(error)}</p> : null}
     </div>
