@@ -6,6 +6,7 @@ import { api, errorMessage, uploadMedia } from '../api.ts'
 import { ConfirmButton, ErrorBox, Spinner, Toast } from '../components.tsx'
 import { RichTextEditor } from '../editor/RichTextEditor.tsx'
 import type { RichTextEditorHandle } from '../editor/RichTextEditor.tsx'
+import { MediaPicker } from '../media-picker.tsx'
 import { Link, navigate } from '../router.tsx'
 
 /** v1.10：管理端 API 在共享 Post 上附加 pinned（shared 类型暂未并入）。 */
@@ -73,6 +74,7 @@ export function EditorPage({ id }: { id: string | null }) {
   const [newTagName, setNewTagName] = useState('')
   const [newCategoryName, setNewCategoryName] = useState('')
   const [creatingCategory, setCreatingCategory] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
 
   const saveRef = useRef<() => void>(() => {})
   const editorRef = useRef<RichTextEditorHandle>(null)
@@ -531,29 +533,52 @@ export function EditorPage({ id }: { id: string | null }) {
             {draft.cover_url ? (
               <div className="cover-preview">
                 <img src={draft.cover_url} alt="封面预览" />
+              </div>
+            ) : (
+              <p className="muted">尚未设置封面。</p>
+            )}
+            <div className="cover-actions">
+              <button
+                className="btn btn-ghost btn-block"
+                type="button"
+                onClick={() => setPickerOpen(true)}
+              >
+                从媒体库选择
+              </button>
+              <label className="btn btn-ghost btn-block file-button">
+                {uploading ? '上传中…' : '上传图片（≤5MB）'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  onChange={onCoverChange}
+                  disabled={uploading}
+                />
+              </label>
+              {draft.cover_url ? (
                 <button
-                  className="btn btn-ghost"
+                  className="btn btn-ghost btn-block"
                   type="button"
                   onClick={() => update('cover_url', null)}
                 >
                   移除封面
                 </button>
-              </div>
-            ) : (
-              <p className="muted">尚未设置封面。</p>
-            )}
-            <label className="btn btn-ghost btn-block file-button">
-              {uploading ? '上传中…' : '上传图片（≤5MB）'}
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                onChange={onCoverChange}
-                disabled={uploading}
-              />
-            </label>
+              ) : null}
+            </div>
           </div>
         </aside>
       </div>
+
+      {pickerOpen ? (
+        <MediaPicker
+          title="选择封面"
+          onClose={() => setPickerOpen(false)}
+          onPick={(url) => {
+            update('cover_url', url)
+            setPickerOpen(false)
+            setNotice('已从媒体库选用封面')
+          }}
+        />
+      ) : null}
     </section>
   )
 }

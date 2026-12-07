@@ -12,6 +12,7 @@ import {
   TagChips,
   Toast,
 } from '../components.tsx'
+import { MediaPicker } from '../media-picker.tsx'
 import { Link, navigate } from '../router.tsx'
 
 type Filter = 'all' | 'draft' | 'published'
@@ -70,6 +71,8 @@ export function PostsPage() {
   const [notice, setNotice] = useState('')
   const [version, setVersion] = useState(0)
   const [pinningIds, setPinningIds] = useState<Set<number>>(() => new Set())
+  const [coverTarget, setCoverTarget] = useState<AdminPostSummary | null>(null)
+  const [coverSavingId, setCoverSavingId] = useState<number | null>(null)
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -170,6 +173,24 @@ export function PostsPage() {
     }
   }
 
+  async function setCover(post: AdminPostSummary, url: string) {
+    setCoverTarget(null)
+    setCoverSavingId(post.id)
+    setError('')
+    try {
+      await api<AdminPostSummary>(`/api/posts/${post.id}`, {
+        method: 'PATCH',
+        json: { cover_url: url },
+      })
+      setNotice(`已更新《${post.title}》封面`)
+      setVersion((value) => value + 1)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setCoverSavingId(null)
+    }
+  }
+
   return (
     <section className="page">
       <header className="page-header">
@@ -223,6 +244,19 @@ export function PostsPage() {
         <ul className="post-list">
           {data?.items.map((post) => (
             <li key={post.id} className="post-row">
+              <button
+                type="button"
+                className={post.cover_url ? 'post-cover' : 'post-cover post-cover-empty'}
+                onClick={() => navigate(`/posts/${post.id}/edit`)}
+                aria-label={`编辑《${post.title}》`}
+                title={post.cover_url ? '查看 / 编辑文章' : '尚未设置封面，点击进入编辑'}
+              >
+                {post.cover_url ? (
+                  <img src={post.cover_url} alt="" loading="lazy" />
+                ) : (
+                  <span>无封面</span>
+                )}
+              </button>
               <div className="post-main">
                 <div className="post-title-line">
                   <Link href={`/posts/${post.id}/edit`} className="post-title">
@@ -251,6 +285,14 @@ export function PostsPage() {
                   onClick={() => togglePinned(post)}
                 >
                   <PinIcon active={post.pinned} />
+                </button>
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  onClick={() => setCoverTarget(post)}
+                  disabled={coverSavingId === post.id}
+                >
+                  {coverSavingId === post.id ? '设置中…' : '设置封面'}
                 </button>
                 <button
                   className="btn btn-ghost"
@@ -292,6 +334,14 @@ export function PostsPage() {
           下一页 →
         </button>
       </nav>
+
+      {coverTarget ? (
+        <MediaPicker
+          title={`为《${coverTarget.title}》设置封面`}
+          onClose={() => setCoverTarget(null)}
+          onPick={(url) => void setCover(coverTarget, url)}
+        />
+      ) : null}
     </section>
   )
 }

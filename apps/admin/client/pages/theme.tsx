@@ -1,9 +1,9 @@
-import type { Media, MediaGroup, Paginated } from '@gascity/shared'
 import { useEffect, useMemo, useState } from 'react'
 
 import type { ThemeField, ThemeGroup, ThemeValue } from '../../app/theme/schema.ts'
 import { ApiError, api, errorMessage } from '../api.ts'
-import { EmptyState, ErrorBox, Spinner, Toast } from '../components.tsx'
+import { ErrorBox, Spinner, Toast } from '../components.tsx'
+import { MediaPicker } from '../media-picker.tsx'
 
 type ThemeValues = Record<string, ThemeValue>
 
@@ -931,148 +931,6 @@ function ListEditor({
           </button>
         </div>
       )}
-    </div>
-  )
-}
-
-function MediaPicker({
-  onClose,
-  onPick,
-}: {
-  onClose: () => void
-  onPick: (url: string) => void
-}) {
-  const [groups, setGroups] = useState<MediaGroup[]>([])
-  const [group, setGroup] = useState('')
-  const [searchInput, setSearchInput] = useState('')
-  const [query, setQuery] = useState('')
-  const [items, setItems] = useState<Media[] | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    let alive = true
-    api<MediaGroup[]>('/api/media/groups')
-      .then((result) => {
-        if (alive) setGroups(result)
-      })
-      .catch(() => undefined)
-    return () => {
-      alive = false
-    }
-  }, [])
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setQuery(searchInput.trim()), 250)
-    return () => window.clearTimeout(timer)
-  }, [searchInput])
-
-  useEffect(() => {
-    let alive = true
-    setLoading(true)
-    const params = new URLSearchParams({ page: '1', limit: '100' })
-    if (group) params.set('group', group)
-    if (query) params.set('q', query)
-    api<Paginated<Media>>(`/api/media?${params.toString()}`)
-      .then((result) => {
-        if (!alive) return
-        setItems(result.items)
-        setError('')
-      })
-      .catch((err) => {
-        if (alive) setError(errorMessage(err))
-      })
-      .finally(() => {
-        if (alive) setLoading(false)
-      })
-    return () => {
-      alive = false
-    }
-  }, [group, query])
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
-  return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
-      <div className="media-picker" role="dialog" aria-modal="true" aria-label="从媒体库选择图片">
-        <header className="media-picker-head">
-          <h2>从媒体库选择</h2>
-          <div className="media-picker-tools">
-            <select
-              value={group}
-              aria-label="按分组筛选"
-              onChange={(event) => setGroup(event.target.value)}
-            >
-              <option value="">全部分组</option>
-              {groups.map((item) => (
-                <option key={item.slug} value={item.slug}>
-                  {item.name}（{item.count}）
-                </option>
-              ))}
-            </select>
-            <input
-              type="search"
-              placeholder="搜索文件名 / caption"
-              value={searchInput}
-              aria-label="搜索媒体"
-              onChange={(event) => setSearchInput(event.target.value)}
-            />
-          </div>
-          <button className="btn btn-ghost btn-small" type="button" onClick={onClose}>
-            关闭
-          </button>
-        </header>
-
-        {error ? (
-          <div className="media-picker-body">
-            <ErrorBox message={error} />
-          </div>
-        ) : null}
-
-        {loading && !items ? (
-          <Spinner label="加载媒体…" />
-        ) : items && items.length === 0 ? (
-          <EmptyState
-            title="没有可用的图片"
-            hint="先去 /media 上传，或在字段里直接粘贴 URL。"
-          />
-        ) : (
-          <ul className="picker-grid">
-            {(items ?? []).map((item) => (
-              <li key={item.id}>
-                <button
-                  className="picker-item"
-                  type="button"
-                  title={item.original_name}
-                  onClick={() => onPick(item.url)}
-                >
-                  <img
-                    src={item.url}
-                    alt={item.alt ?? item.caption ?? item.original_name}
-                    loading="lazy"
-                  />
-                  <span>{item.original_name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <p className="media-picker-hint muted">
-          点击图片即选用；也可以在字段里直接粘贴图片 URL。共 {items?.length ?? 0} 张。
-        </p>
-      </div>
     </div>
   )
 }
