@@ -17,12 +17,14 @@ import {
   relatedPosts,
 } from '../../lib/api';
 import { estimateReadingMinutes, renderMarkdown, stripMarkdown } from '../../lib/markdown';
+import { enhanceProseImages } from '../../lib/prose-images';
 import { formatDate } from '../../lib/format';
 import { mediaUrl, siteUrl } from '../../lib/site';
 import { tagColorIndex } from '../../lib/tag-colors';
 import { getTheme } from '../../lib/theme';
 import type { Post, PostSummary } from '../../lib/types';
 import '../../styles/pinned.css';
+import '../../styles/prose-images.css';
 
 interface Props {
   post: Post;
@@ -61,15 +63,26 @@ const { html, headings } = renderMarkdown(post.content_md ?? '');
 const codeHtml = enhanceCodeWindows(html, post.content_md ?? '', {
   copy: theme.enhance.code_copy,
 });
+// blog-bj3 (SPEC §6.9.3): every content image becomes a prose figure so the
+// theme's width/align/radius/shadow defaults and the caption setting apply.
+// `image_caption` only emits a <figcaption> when the image has real alt text.
+const figureHtml = enhanceProseImages(codeHtml, {
+  caption: theme.post.image_caption,
+});
 // blog-rlq §2: content images load lazily and reserve a 16:9 box before they
 // arrive (the public API exposes no media dimensions, so 16:9 is the agreed
 // fallback). Attributes already present in the markdown/raw HTML win.
-const contentHtml = codeHtml.replace(/<img\b[^>]*>/gi, (tag) => {
+const contentHtml = figureHtml.replace(/<img\b[^>]*>/gi, (tag) => {
   let next = tag;
   if (!/\bloading=/i.test(next)) next = next.replace(/<img\b/i, '<img loading="lazy"');
   if (!/\bdecoding=/i.test(next)) next = next.replace(/<img\b/i, '<img decoding="async"');
   if (!/\bwidth=/i.test(next) && !/\bheight=/i.test(next)) {
     next = next.replace(/<img\b/i, '<img width="960" height="540"');
+  }
+  // blog-bj3: focusable on click so the native <dialog> lightbox can return
+  // focus to the picture when it closes (Esc or backdrop click).
+  if (!/\btabindex=/i.test(next)) {
+    next = next.replace(/<img\b/i, '<img tabindex="-1"');
   }
   return next;
 });
@@ -272,7 +285,19 @@ const jsonLd = {
             </figure>
           )}
 
-          <div class="prose" set:html={contentHtml} />
+          {/* blog-bj3: `image_zoom` is the SPEC §6.9.3 switch; the shared
+              lightbox script reads this flag at the end of the body. It only
+              emits a line of JS when zoom is explicitly disabled. */}
+          {!theme.post.image_zoom && (
+            <script is:inline>document.documentElement.dataset.lightbox = 'false';</script>
+          )}
+          <div
+            class="prose"
+            data-image-align={theme.post.image_align}
+            data-image-shadow={theme.post.image_shadow ? 'true' : 'false'}
+            style={`--prose-image-max-w:${theme.post.image_max_width};--prose-image-radius:${theme.post.image_radius}px`}
+            set:html={contentHtml}
+          />
 
           {theme.post.meta_tags && tagPills.length > 0 && (
             <div class="article-operation article-tags tag-row">

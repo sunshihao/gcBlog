@@ -210,6 +210,8 @@ apps/blog/
 | `post.top_cover_mode` / `show_breadcrumb` | 首篇封面 full / small / none、详情面包屑开关 |
 | `post.show_copyright` / `copyright_text` | 版权块开关；文案支持 `{{author}}` / `{{url}}` 占位符 |
 | `post.image_max_height` / `code_fold` / `show_share` | 正文图片最大高度（CSS 变量）、无语言标记兜底代码块的 >20 行折叠（有语言的代码窗恒定默认折叠）、复制链接 / 微博分享 |
+| `post.image_max_width` / `image_align` / `image_radius` / `image_shadow` | 正文图片默认展示（SPEC §6.9.3）：100%/720px/560px、center/left/right、0–24px 圆角、轻阴影。构建期把裸 `<img>` 包进 `<figure class="prose-figure">`，样式见 `src/styles/prose-images.css` |
+| `post.image_caption` / `image_zoom` | 有 alt 时输出 13px 居中 `figcaption`；点击正文图片打开原生 `<dialog>` 灯箱（Esc/遮罩关闭，焦点回原图）。两者默认开启 |
 | `post.list_page_size` | 首页与 `/page/n` 的分页大小（6–24，构建期传给列表 API） |
 | `sidebar.widget_categories_limit` / `widget_tags_limit` / `widget_recent_limit` | 侧栏三个部件的条数上限 |
 | `page.search_enabled` / `message_board_*` / `friends_apply_url` / `tag_colors` | 搜索入口、`/message-board` 页与说明、友链申请按钮、按 slug 哈希的稳定标签配色 |

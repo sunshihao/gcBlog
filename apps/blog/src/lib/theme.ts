@@ -68,6 +68,10 @@ const DEFAULT_NAV_ITEMS: NavItemId[] = [
 ];
 
 export type CoverMode = 'full' | 'left' | 'none';
+/** `post.image_max_width` (SPEC §6.9.3): prose image column. */
+export type ProseImageMaxWidth = '100%' | '720px' | '560px';
+/** `post.image_align` (SPEC §6.9.3): prose image horizontal alignment. */
+export type ProseImageAlign = 'center' | 'left' | 'right';
 export type SidebarPosition = 'left' | 'right';
 export type MusicType = 'song' | 'playlist';
 export type CursorStyle = 'none' | 'custom';
@@ -141,6 +145,13 @@ export interface ThemeConfig {
     show_copyright: boolean;
     copyright_text: string;
     image_max_height: number;
+    /** SPEC §6.9.3 — prose image defaults; older admin builds omit them. */
+    image_max_width: ProseImageMaxWidth;
+    image_align: ProseImageAlign;
+    image_radius: number;
+    image_shadow: boolean;
+    image_zoom: boolean;
+    image_caption: boolean;
     code_fold: boolean;
     show_share: boolean;
     list_page_size: number;
@@ -307,6 +318,13 @@ function defaults(): ThemeConfig {
       show_copyright: true,
       copyright_text: '本文作者：{{author}}，转载请注明出处。',
       image_max_height: 480,
+      // SPEC §6.9.3 defaults, mirrored from the admin v1.9 schema.
+      image_max_width: '100%',
+      image_align: 'center',
+      image_radius: 8,
+      image_shadow: false,
+      image_zoom: true,
+      image_caption: true,
       code_fold: false,
       show_share: false,
       list_page_size: 10,
@@ -320,6 +338,8 @@ function defaults(): ThemeConfig {
       sidebar_position: 'right',
       sidebar_widgets: [...WIDGETS],
       sidebar_widget_placements: WIDGETS.map((id) => ({ id, side: 'right' as const })),
+      // SPEC §6.9.6 (blog-43z): rails scroll with the page by default; the
+      // switch only sticks when an admin config explicitly stores true.
       sidebar_sticky: false,
       profile_location: '',
       profile_stats: 'posts',
@@ -640,6 +660,20 @@ export function buildTheme(values: Raw): ThemeConfig {
         200,
         800,
       ),
+      image_max_width: oneOf(values, 'image_max_width', base.post.image_max_width, [
+        '100%',
+        '720px',
+        '560px',
+      ]),
+      image_align: oneOf(values, 'image_align', base.post.image_align, [
+        'center',
+        'left',
+        'right',
+      ]),
+      image_radius: int(values, 'image_radius', base.post.image_radius, 0, 24),
+      image_shadow: bool(values, 'image_shadow', base.post.image_shadow),
+      image_zoom: bool(values, 'image_zoom', base.post.image_zoom),
+      image_caption: bool(values, 'image_caption', base.post.image_caption),
       code_fold: bool(values, 'code_fold', base.post.code_fold),
       show_share: bool(values, 'show_share', base.post.show_share),
       list_page_size: int(values, 'list_page_size', base.post.list_page_size, 6, 24),

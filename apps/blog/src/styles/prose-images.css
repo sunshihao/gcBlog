@@ -1,0 +1,59 @@
+/**
+ * Prose image presentation (blog-bj3, SPEC §6.9.3).
+ *
+ * Values come from the theme at build time: the post page sets
+ * `--prose-image-max-w` / `--prose-image-radius` and the `data-image-*`
+ * attributes on `.prose`. Selectors deliberately out-rank the legacy
+ * `.prose img` rules in global.css (two classes vs. one), so the config
+ * wins regardless of stylesheet order.
+ *
+ * `post.image_max_width`: 100% | 720px | 560px
+ * `post.image_align`:    center | left | right
+ * `post.image_radius`:   0–24 (px)
+ * `post.image_shadow`:   light drop shadow
+ *
+ * Figures keep a 16:9-ish 80vh height ceiling so long screenshots never
+ * tower over the reading column; the image itself scales with contain.
+ */
+
+.prose .prose-figure {
+  max-width: var(--prose-image-max-w, 100%);
+  margin: 1.6rem auto;
+  text-align: center;
+}
+
+.prose .prose-figure > a {
+  display: block;
+}
+
+.prose .prose-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  max-height: 80vh;
+  object-fit: contain;
+  border-radius: var(--prose-image-radius, 8px);
+}
+
+.prose[data-image-align='left'] .prose-figure {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+.prose[data-image-align='right'] .prose-figure {
+  margin-left: auto;
+  margin-right: 0;
+}
+
+.prose[data-image-shadow='true'] .prose-figure img {
+  box-shadow: 0 6px 20px rgba(5, 8, 24, 0.28);
+}
+
+.prose .prose-figure figcaption {
+  margin-top: 0.55rem;
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+}
