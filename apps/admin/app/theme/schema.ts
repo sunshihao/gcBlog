@@ -438,6 +438,13 @@ export const THEME_GROUPS: ThemeGroup[] = [
         help: '文章没有封面时使用。',
       },
       {
+        key: 'cover_from_body',
+        label: '自动用正文首图作封面',
+        type: 'switch',
+        default: false,
+        help: '默认关闭：没有单独设置封面就不显示封面。开启后，导入或回填会把正文第一张图写进文章封面。',
+      },
+      {
         key: 'list_cover_mode',
         label: '列表封面模式',
         type: 'select',
