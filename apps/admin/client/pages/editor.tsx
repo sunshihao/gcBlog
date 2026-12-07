@@ -8,6 +8,9 @@ import { RichTextEditor } from '../editor/RichTextEditor.tsx'
 import type { RichTextEditorHandle } from '../editor/RichTextEditor.tsx'
 import { Link, navigate } from '../router.tsx'
 
+/** v1.10：管理端 API 在共享 Post 上附加 pinned（shared 类型暂未并入）。 */
+type EditablePost = Post & { pinned: boolean }
+
 interface Draft {
   title: string
   slug: string
@@ -16,6 +19,8 @@ interface Draft {
   cover_url: string | null
   status: PostStatus
   featured: boolean
+  /** v1.10：精选置顶。 */
+  pinned: boolean
   author: string
   category: string
   tags: string[]
@@ -31,13 +36,14 @@ const EMPTY_DRAFT: Draft = {
   cover_url: null,
   status: 'draft',
   featured: false,
+  pinned: false,
   author: '',
   category: UNCATEGORIZED_CATEGORY,
   tags: [],
   donate_enabled: null,
 }
 
-function draftFromPost(post: Post): Draft {
+function draftFromPost(post: EditablePost): Draft {
   return {
     title: post.title,
     slug: post.slug,
@@ -46,6 +52,7 @@ function draftFromPost(post: Post): Draft {
     cover_url: post.cover_url,
     status: post.status,
     featured: post.featured,
+    pinned: post.pinned,
     author: post.author ?? '',
     category: post.category?.slug ?? UNCATEGORIZED_CATEGORY,
     tags: post.tags,
@@ -55,7 +62,7 @@ function draftFromPost(post: Post): Draft {
 
 export function EditorPage({ id }: { id: string | null }) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
-  const [meta, setMeta] = useState<Post | null>(null)
+  const [meta, setMeta] = useState<EditablePost | null>(null)
   const [loading, setLoading] = useState(Boolean(id))
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -99,7 +106,7 @@ export function EditorPage({ id }: { id: string | null }) {
     setLoading(true)
     setError('')
 
-    api<Post>(`/api/posts/${id}`)
+    api<EditablePost>(`/api/posts/${id}`)
       .then((post) => {
         if (!alive) return
         setMeta(post)
@@ -189,6 +196,7 @@ export function EditorPage({ id }: { id: string | null }) {
       cover_url: draft.cover_url || null,
       status: draft.status,
       featured: draft.featured,
+      pinned: draft.pinned,
       author: draft.author.trim() || null,
       category: draft.category,
       tags: draft.tags,
@@ -202,7 +210,7 @@ export function EditorPage({ id }: { id: string | null }) {
 
     try {
       if (id) {
-        const updated = await api<Post>(`/api/posts/${id}`, {
+        const updated = await api<EditablePost>(`/api/posts/${id}`, {
           method: 'PATCH',
           json: payload,
         })
@@ -210,7 +218,7 @@ export function EditorPage({ id }: { id: string | null }) {
         setDraft(draftFromPost(updated))
         setNotice(bareHtml ? `已保存${bareWarning}` : '已保存')
       } else {
-        const created = await api<Post>('/api/posts', { method: 'POST', json: payload })
+        const created = await api<EditablePost>('/api/posts', { method: 'POST', json: payload })
         setMeta(created)
         setDraft(draftFromPost(created))
         setNotice(bareHtml ? `已创建${bareWarning}` : '已创建')
@@ -448,6 +456,14 @@ export function EditorPage({ id }: { id: string | null }) {
                 onChange={(event) => update('featured', event.target.checked)}
               />
               <span>首页精选</span>
+            </label>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={draft.pinned}
+                onChange={(event) => update('pinned', event.target.checked)}
+              />
+              <span>置顶（列表最前）</span>
             </label>
             <label className="field">
               <span>作者</span>

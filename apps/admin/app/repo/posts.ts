@@ -13,6 +13,8 @@ export interface PostRow {
   cover_url: string | null
   status: PostStatus
   featured: number
+  /** 精选置顶（v1.10）：1 = 列表最前。 */
+  pinned: number
   author: string | null
   published_at: string | null
   created_at: string
@@ -28,11 +30,14 @@ export interface ListOptions {
   tag?: string | null
   category?: string | null
   q?: string | null
+  /** true 时只返回置顶文章（GET /api/posts?pinned=1，v1.10）。 */
+  pinnedOnly?: boolean
   page: number
   limit: number
 }
 
-const ORDER_BY = 'ORDER BY COALESCE(p.published_at, p.updated_at) DESC, p.id DESC'
+const ORDER_BY =
+  'ORDER BY p.pinned DESC, COALESCE(p.published_at, p.updated_at) DESC, p.id DESC'
 const TAG_ORDER = 'ORDER BY t.name COLLATE NOCASE'
 
 export function listPosts(options: ListOptions): { rows: PostRow[]; total: number } {
@@ -61,6 +66,9 @@ export function listPosts(options: ListOptions): { rows: PostRow[]; total: numbe
       "(p.title LIKE @q OR COALESCE(p.excerpt, '') LIKE @q OR p.content_md LIKE @q)",
     )
     params.q = `%${options.q}%`
+  }
+  if (options.pinnedOnly) {
+    where.push('p.pinned = 1')
   }
 
   const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''
@@ -121,11 +129,19 @@ export function tagsForPost(postId: number): string[] {
   return tagsForPosts([postId]).get(postId) ?? []
 }
 
+/**
+ * 管理端/公开 API 在共享 `PostSummary` 上附加 `pinned`（v1.10）。
+ * `packages/shared` 的类型由其他 worker 维护，这里用局部交叉类型避免跨目录冲突；
+ * 运行时字段与 SPEC 一致，Astro 端可直接读取 JSON。
+ */
+export type PostSummaryWithPinned = PostSummary & { pinned: boolean }
+export type PostWithPinned = Post & { pinned: boolean }
+
 export function toSummary(
   row: PostRow,
   tags: string[],
   category: CategoryRef,
-): PostSummary {
+): PostSummaryWithPinned {
   return {
     id: row.id,
     slug: row.slug,
@@ -137,6 +153,7 @@ export function toSummary(
     category,
     cover_url: row.cover_url,
     featured: row.featured === 1,
+    pinned: row.pinned === 1,
   }
 }
 
@@ -156,7 +173,7 @@ export function viewCount(postId: number): number {
   ).count
 }
 
-export function toPost(row: PostRow): Post {
+export function toPost(row: PostRow): PostWithPinned {
   return {
     ...toSummary(row, tagsForPost(row.id), categoryRefForPost(row.id)),
     content_md: row.content_md,
@@ -177,6 +194,8 @@ export interface PostInput {
   cover_url: string | null
   status: PostStatus
   featured: boolean
+  /** v1.10：置顶到列表最前。 */
+  pinned: boolean
   author: string | null
   tags: string[]
   category_id: number
@@ -236,10 +255,10 @@ export function createPost(input: PostInput): PostRow {
   const result = db
     .prepare(
       `INSERT INTO posts
-        (slug, title, excerpt, content_md, cover_url, status, featured, author,
+        (slug, title, excerpt, content_md, cover_url, status, featured, pinned, author,
          published_at, created_at, updated_at, reading_minutes, category_id, donate_enabled)
        VALUES
-        (@slug, @title, @excerpt, @content_md, @cover_url, @status, @featured, @author,
+        (@slug, @title, @excerpt, @content_md, @cover_url, @status, @featured, @pinned, @author,
          @published_at, @created_at, @updated_at, @reading_minutes, @category_id, @donate_enabled)`,
     )
     .run({
@@ -250,6 +269,7 @@ export function createPost(input: PostInput): PostRow {
       cover_url: input.cover_url,
       status: input.status,
       featured: input.featured ? 1 : 0,
+      pinned: input.pinned ? 1 : 0,
       author: input.author,
       published_at: publishedAt,
       created_at: now,
@@ -278,6 +298,7 @@ export function updatePost(id: number, patch: PostPatch): PostRow | undefined {
     cover_url: patch.cover_url === undefined ? existing.cover_url : patch.cover_url,
     status: patch.status ?? existing.status,
     featured: patch.featured === undefined ? existing.featured === 1 : patch.featured,
+    pinned: patch.pinned === undefined ? existing.pinned === 1 : patch.pinned,
     author: patch.author === undefined ? existing.author : patch.author,
     tags: patch.tags ?? [],
     category_id: patch.category_id ?? existing.category_id ?? uncategorizedCategoryId(),
@@ -305,6 +326,7 @@ export function updatePost(id: number, patch: PostPatch): PostRow | undefined {
          cover_url = @cover_url,
          status = @status,
          featured = @featured,
+         pinned = @pinned,
          author = @author,
          published_at = @published_at,
          updated_at = @updated_at,
@@ -321,6 +343,7 @@ export function updatePost(id: number, patch: PostPatch): PostRow | undefined {
       cover_url: merged.cover_url,
       status: merged.status,
       featured: merged.featured ? 1 : 0,
+      pinned: merged.pinned ? 1 : 0,
       author: merged.author,
       published_at: publishedAt,
       updated_at: now,

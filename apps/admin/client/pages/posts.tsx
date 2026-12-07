@@ -15,7 +15,43 @@ import {
 import { Link, navigate } from '../router.tsx'
 
 type Filter = 'all' | 'draft' | 'published'
-type AdminPostSummary = PostSummary & { status?: PostStatus; updated_at?: string }
+// v1.10：管理端列表在共享 PostSummary 上附加 pinned（服务端 JSON 已包含）。
+type AdminPostSummary = PostSummary & {
+  status?: PostStatus
+  updated_at?: string
+  pinned: boolean
+}
+
+/** 与服务端 ORDER BY 一致：pinned DESC, 发布时间/更新时间 DESC, id DESC。 */
+function sortByPinnedThenDate(items: AdminPostSummary[]): AdminPostSummary[] {
+  return [...items].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
+    const aDate = a.published_at ?? a.updated_at ?? ''
+    const bDate = b.published_at ?? b.updated_at ?? ''
+    if (aDate !== bDate) return aDate < bDate ? 1 : -1
+    return b.id - a.id
+  })
+}
+
+function PinIcon({ active }: { active: boolean }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill={active ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M9 3.5h6l-.7 5.2 3.2 2.5a1 1 0 0 1-.6 1.8H6.1a1 1 0 0 1-.6-1.8l3.2-2.5L8 3.5" />
+      <path d="M12 13v7.5" />
+    </svg>
+  )
+}
 
 const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: 'all', label: '全部' },
@@ -33,6 +69,7 @@ export function PostsPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [version, setVersion] = useState(0)
+  const [pinningIds, setPinningIds] = useState<Set<number>>(() => new Set())
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -79,6 +116,57 @@ export function PostsPage() {
       setVersion((value) => value + 1)
     } catch (err) {
       setError(errorMessage(err))
+    }
+  }
+
+  async function togglePinned(post: AdminPostSummary) {
+    if (pinningIds.has(post.id)) return
+    const next = !post.pinned
+    setError('')
+
+    setPinningIds((current) => new Set(current).add(post.id))
+    // 乐观更新：先切换并按置顶优先重排，请求失败时回滚。
+    setData((current) =>
+      current
+        ? {
+            ...current,
+            items: sortByPinnedThenDate(
+              current.items.map((item) =>
+                item.id === post.id ? { ...item, pinned: next } : item,
+              ),
+            ),
+          }
+        : current,
+    )
+
+    try {
+      await api<AdminPostSummary>(`/api/posts/${post.id}`, {
+        method: 'PATCH',
+        json: { pinned: next },
+      })
+      setNotice(next ? `已置顶《${post.title}》` : `已取消置顶《${post.title}》`)
+      // 重新拉取，保证跨页位置与服务端排序一致。
+      setVersion((value) => value + 1)
+    } catch (err) {
+      setData((current) =>
+        current
+          ? {
+              ...current,
+              items: sortByPinnedThenDate(
+                current.items.map((item) =>
+                  item.id === post.id ? { ...item, pinned: post.pinned } : item,
+                ),
+              ),
+            }
+          : current,
+      )
+      setError(errorMessage(err))
+    } finally {
+      setPinningIds((current) => {
+        const nextSet = new Set(current)
+        nextSet.delete(post.id)
+        return nextSet
+      })
     }
   }
 
@@ -141,6 +229,7 @@ export function PostsPage() {
                     {post.title}
                   </Link>
                   <PostStatusBadge status={post.status ?? 'published'} />
+                  {post.pinned ? <span className="badge badge-blue">置顶</span> : null}
                   {post.featured ? <span className="badge badge-amber">精选</span> : null}
                 </div>
                 <p className="post-excerpt">{post.excerpt || '（无摘要）'}</p>
@@ -152,6 +241,17 @@ export function PostsPage() {
                 </div>
               </div>
               <div className="post-actions">
+                <button
+                  type="button"
+                  className={post.pinned ? 'pin-toggle is-pinned' : 'pin-toggle'}
+                  aria-pressed={post.pinned}
+                  aria-label={post.pinned ? `取消置顶《${post.title}》` : `置顶《${post.title}》`}
+                  title={post.pinned ? '取消置顶' : '置顶到列表最前'}
+                  disabled={pinningIds.has(post.id)}
+                  onClick={() => togglePinned(post)}
+                >
+                  <PinIcon active={post.pinned} />
+                </button>
                 <button
                   className="btn btn-ghost"
                   type="button"

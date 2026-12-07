@@ -1,0 +1,45 @@
+/* 文章置顶切换（blog-6tb，v1.10）。单独成文件，避免与主题会话同时编辑 styles.css。 */
+
+.badge-blue {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 14%, transparent);
+}
+
+.pin-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.pin-toggle:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--border-strong);
+}
+
+.pin-toggle.is-pinned {
+  color: var(--amber);
+  background: var(--amber-soft);
+  border-color: transparent;
+}
+
+.pin-toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.pin-toggle:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}

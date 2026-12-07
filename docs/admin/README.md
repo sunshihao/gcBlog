@@ -437,6 +437,14 @@ NULL=跟随全局、0=隐藏、1=显示；`Post` 返回布尔或 `null`，`POST/
 接受 `donate_enabled: true|false|null`（省略按 null）。编辑器「发布」卡片提供
 「跟随全局 / 显示 / 隐藏」下拉。
 
+文章精选置顶（v1.10，迁移 `0008_post_pinned.sql`）：`posts.pinned INTEGER NOT NULL DEFAULT 0`，
+索引 `idx_posts_pinned (pinned DESC, published_at DESC)`。列表排序统一为
+`pinned DESC, COALESCE(published_at, updated_at) DESC, id DESC`（公开列表与后台列表一致）；
+`PostSummary` / `Post` 增加 `pinned: boolean`，`POST/PATCH /api/posts` 接受 `pinned`
+（布尔或 `0/1/true/false`），`GET /api/posts?pinned=1` 只取置顶，导出 JSON 含 `pinned`。
+文章列表每行有图钉按钮（点击即 PATCH，乐观更新、失败回滚，置顶项排到最前并显示
+「置顶」徽标）；编辑器「发布」卡片有「置顶（列表最前）」开关。
+
 ### 页面 `/theme`
 
 左侧 8 个分组（字段数 + 「已改 n/m」徽标：与默认值不同的字段数 / 字段总数）；右侧按 `type` 渲染控件：
@@ -559,9 +567,12 @@ curl -s -b /tmp/blog-cookie -X POST "$BASE/api/auth/logout" -o /dev/null -w '%{h
 ### 公开接口
 
 ```bash
-# 文章列表（默认 published；支持 tag、q、page、limit）
+# 文章列表（默认 published；支持 tag、q、page、limit；pinned DESC 排最前）
 curl -s "$BASE/api/posts?status=published&tag=remix&page=1&limit=10&q=SQLite"
 # -> {"items":[PostSummary…],"total":N,"page":1,"limit":10}
+
+# 只取置顶文章（v1.10）
+curl -s "$BASE/api/posts?status=published&pinned=1"
 
 # 单篇（未知 slug 或未发布 -> 404 {"error":"not_found"}）
 curl -s "$BASE/api/posts/hello-remix-3"
@@ -623,6 +634,13 @@ curl -s -b /tmp/blog-cookie -X POST "$BASE/api/posts" \
 curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/posts/1" \
   -H 'Content-Type: application/json' \
   -d '{"title":"新标题","status":"published","featured":true}'
+
+# 置顶 / 取消置顶（v1.10；布尔或 0/1，GET 回读 pinned）
+curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/posts/1" \
+  -H 'Content-Type: application/json' -d '{"pinned":true}'
+curl -s -b /tmp/blog-cookie "$BASE/api/posts/1" | jq -r '.pinned'   # true
+curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/posts/1" \
+  -H 'Content-Type: application/json' -d '{"pinned":0}'
 
 # 赞赏三态：true=显示，false=隐藏，null=跟随主题全局（GET 回读 donate_enabled）
 curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/posts/1" \
@@ -819,8 +837,8 @@ curl -s -b /tmp/blog-cookie "$BASE/api/export"
 
 ## 数据形状
 
-- `PostSummary`：`{id,slug,title,excerpt,published_at,reading_minutes,tags:[slug],cover_url,featured}`
-  （`featured` 为布尔值）。
+- `PostSummary`：`{id,slug,title,excerpt,published_at,reading_minutes,tags:[slug],cover_url,featured,pinned}`
+  （`featured` / `pinned` 为布尔值；v1.10 起 `pinned` 参与排序）。
 - `Post`：`PostSummary` + `{content_md,author,status,updated_at,likes,views,donate_enabled}`
   （`donate_enabled` 为 `true | false | null`，`null` 表示跟随主题全局设置）。
 - 管理端列表在 `PostSummary` 基础上额外返回 `status`、`updated_at`，公开列表不带。

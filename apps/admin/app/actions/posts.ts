@@ -42,6 +42,7 @@ const ADMIN_POST_FIELDS = [
   'category',
   'status',
   'featured',
+  'pinned',
   'author',
   'donate_enabled',
 ] as const
@@ -79,7 +80,14 @@ export function getPosts(context: RouteContext): Response {
   const category = context.url.searchParams.get('category') || null
   const q = context.url.searchParams.get('q') || null
 
-  const { rows, total } = listPosts({ status, tag, category, q, page, limit })
+  // v1.10：?pinned=1 只取置顶文章（支持 1/0/true/false）。
+  const rawPinned = context.url.searchParams.get('pinned')
+  const pinnedOnly =
+    rawPinned === null || rawPinned === ''
+      ? false
+      : booleanValue(rawPinned, { name: 'pinned', defaultValue: false })
+
+  const { rows, total } = listPosts({ status, tag, category, q, pinnedOnly, page, limit })
   const tags = tagsForPosts(rows.map((row) => row.id))
   const categories = categoryRefsForPosts(rows.map((row) => row.id))
   return json({
@@ -137,6 +145,7 @@ export async function postPosts(context: RouteContext): Promise<Response> {
     cover_url: stringValue(body.cover_url, { name: 'cover_url', max: 500 }),
     status,
     featured: booleanValue(body.featured, { name: 'featured', defaultValue: false }),
+    pinned: booleanValue(body.pinned, { name: 'pinned', defaultValue: false }),
     author: stringValue(body.author, { name: 'author', max: 100 }),
     tags: normalizeTags(body.tags),
     category_id: resolveCategoryId(body.category),
@@ -211,6 +220,9 @@ export async function patchPost(context: RouteContext): Promise<Response> {
   if ('status' in body) patch.status = enumValue(body.status, 'status', POST_STATUSES)
   if ('featured' in body) {
     patch.featured = booleanValue(body.featured, { name: 'featured' })
+  }
+  if ('pinned' in body) {
+    patch.pinned = booleanValue(body.pinned, { name: 'pinned' })
   }
   if ('author' in body) {
     patch.author = stringValue(body.author, { name: 'author', max: 100 })
