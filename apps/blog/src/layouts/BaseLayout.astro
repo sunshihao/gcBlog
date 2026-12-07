@@ -65,11 +65,9 @@ const cursorHotspot = theme.enhance.cursor_hotspot.replace(',', ' ');
 const cursorEffect = theme.enhance.cursor_click_effect;
 const cursorTrail = theme.enhance.cursor_trail;
 const cursorEffectColor = theme.enhance.cursor_effect_color || 'var(--accent)';
-// `dot` is a pure-CSS pointer: an inline SVG dot in the accent colour.
-const cursorDotUrl = `url("data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">` +
-    `<circle cx="10" cy="10" r="4" fill="${theme.style.accent_color}" stroke="#fff" stroke-width="1.5"/></svg>`,
-)}")`;
+// All built-in pointer artwork (minimal / dot / cartoon / neon / pixel /
+// crosshair) lives in styles/cursor.css as theme-paired inline SVG data URIs
+// (blog-6wa); only the uploaded custom image needs a build-time URL here.
 const policeIcpUrl = theme.basic.police_icp_url.trim();
 
 // Nav entries render only when the corresponding route file exists, so
@@ -244,7 +242,6 @@ const htmlStyle = [
         `--cursor-hotspot:${cursorHotspot}`,
       ]
     : []),
-  ...(cursorPreset === 'dot' ? [`--cursor-dot:${cursorDotUrl}`] : []),
   ...(cursorEffect !== 'none' || cursorTrail
     ? [`--cursor-effect-color:${cursorEffectColor}`]
     : []),

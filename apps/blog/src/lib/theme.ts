@@ -76,8 +76,16 @@ export type SidebarPosition = 'left' | 'right';
 export type MusicType = 'song' | 'playlist';
 /** Legacy `cursor_style` (SPEC §6.7.3); superseded by `cursor_preset`. */
 export type CursorStyle = 'none' | 'custom';
-/** `cursor_preset` (blog-qtc): built-in pointer or uploaded image. */
-export type CursorPreset = 'system' | 'custom' | 'dot' | 'crosshair';
+/** `cursor_preset` (blog-qtc, blog-6wa): built-in pointer or uploaded image. */
+export type CursorPreset =
+  | 'system'
+  | 'minimal'
+  | 'dot'
+  | 'cartoon'
+  | 'neon'
+  | 'pixel'
+  | 'crosshair'
+  | 'custom';
 export type CursorClickEffect = 'none' | 'ripple' | 'spark' | 'dot';
 export type TopCoverMode = 'full' | 'small' | 'none';
 export type TimeFormat = 'YYYY-MM-DD' | 'YYYY年M月D日' | 'MMM D, YYYY';
@@ -648,7 +656,7 @@ export function buildTheme(values: Raw): ThemeConfig {
     values,
     'cursor_preset',
     legacyPreset,
-    ['system', 'custom', 'dot', 'crosshair'],
+    ['system', 'minimal', 'dot', 'cartoon', 'neon', 'pixel', 'crosshair', 'custom'],
   );
 
   return {

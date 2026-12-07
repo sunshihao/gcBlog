@@ -217,7 +217,7 @@ apps/blog/
 | `sidebar.widget_categories_limit` / `widget_tags_limit` / `widget_recent_limit` | 侧栏三个部件的条数上限 |
 | `page.search_enabled` / `message_board_*` / `friends_apply_url` / `tag_colors` | 搜索入口、`/message-board` 页与说明、友链申请按钮、按 slug 哈希的稳定标签配色 |
 | `enhance.*` | 回到顶部、代码复制、图片灯箱、外链新窗口、阅读百分比、锚点平滑滚动（均遵守 `prefers-reduced-motion`） |
-| `enhance.cursor_preset` / `cursor_image` / `cursor_hotspot` | 鼠标指针：system / custom（上传图 + `x,y` 热点，默认 `4,4`）/ dot（内联 SVG 圆点）/ crosshair。仅在 `(hover:hover) and (pointer:fine)` 生效，输入框/textarea 保持 text 光标；custom 图片加载失败自动回退系统指针。旧 `cursor_style=custom` + `cursor_custom` 自动映射到 custom |
+| `enhance.cursor_preset` / `cursor_image` / `cursor_hotspot` | 鼠标指针：system / minimal（商务：细描边箭头）/ dot（强调色圆点）/ cartoon（卡通暖色手绘箭头）/ neon（霓虹双层发光）/ pixel（8-bit 硬边）/ crosshair（十字准星）/ custom（上传图 + `x,y` 热点，默认 `4,4`）。内置指针全部是 `src/styles/cursor.css` 里的内联 SVG data-URI，暗色（默认）与 `data-theme="light"` 各一套静态配色；仅在 `(hover:hover) and (pointer:fine)` 且非 `prefers-reduced-motion` 时生效，链接/按钮保持 pointer、输入框/textarea 保持 text 光标；custom 图片加载失败自动回退系统指针。旧 `cursor_style=custom` + `cursor_custom` 自动映射到 custom |
 | `enhance.cursor_click_effect` / `cursor_effect_color` / `cursor_trail` | 点击特效 none / ripple / spark / dot（400ms，节点最多 8 个、结束即回收）与短尾（最多保留 6 个点）；`prefers-reduced-motion` 与打印下禁用，样式见 `src/styles/cursor.css` |
 | `custom.*` | 自定义 CSS/JS 注入，v1.4 增加 head 内的外链/内联 JS 与 `head_extra_html`（见下方安全提示） |
 
