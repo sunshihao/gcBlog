@@ -4,6 +4,7 @@ import PageRail from '../components/PageRail.astro';
 import PostItem from '../components/PostItem.astro';
 import Pagination from '../components/Pagination.astro';
 import Sidebar from '../components/Sidebar.astro';
+import SiteWaves from '../components/SiteWaves.astro';
 import {
   fetchAllSummaries,
   fetchPost,
@@ -249,6 +250,16 @@ const jsonLd = {
         <path d="m6 9 6 6 6-6"></path>
       </svg>
     </a>
+
+    {/* SPEC §6.9.4 (blog-m95): zero-JS decorative waves fade the banner
+        into the page ground; wave_enabled=false emits nothing at all. */}
+    {theme.style.wave_enabled && (
+      <SiteWaves
+        height={theme.style.wave_height}
+        speed={theme.style.wave_speed}
+        opacity={theme.style.wave_opacity}
+      />
+    )}
   </section>
 
   {theme.basic.index_notice && (

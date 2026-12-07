@@ -1,0 +1,85 @@
+/* ------------------------------------------------------------- Top waves */
+/*
+ * SPEC §6.9.4 (blog-m95): four stacked copies of one "gentle wave" path,
+ * offset vertically and animated at different speeds, fade the home banner
+ * into the page ground. Pure SVG + CSS — no JavaScript, no images.
+ *
+ * Every layer fills with `var(--bg)` and differs in fill-opacity, so the
+ * wave follows the live theme switch (dark night ground / white daylight)
+ * without any per-theme rules. The bottom layer (y=7) stays opaque; the
+ * ones above it are translucent, which reads as one shape dissolving into
+ * the page.
+ *
+ * Tunables come from the v1.9 theme keys (defaults are applied in
+ * lib/theme.ts; an older admin build simply keeps them):
+ *   --site-wave-height   wave_height   px, 24–160
+ *   --gc-wave-speed      wave_speed    multiplier, 0 = static
+ *   --site-wave-opacity  wave_opacity  0–1 applied to the whole stack
+ */
+
+.site-waves {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px; /* overlap by a hairline so no gap shows above the next block */
+  z-index: 1; /* above the banner media + scrim, below the hero copy (z 2) */
+  display: block;
+  width: 100%;
+  height: var(--site-wave-height, 60px);
+  opacity: var(--site-wave-opacity, 1);
+  pointer-events: none;
+}
+
+.site-waves__parallax > use {
+  fill: var(--bg);
+  animation: gc-wave-move 20s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* The four layers: 0.7 / 0.5 / 0.3 / 1 with 7s / 10s / 13s / 20s periods.
+   Negative delays desynchronise the layers from the first frame. */
+.site-waves__parallax > use:nth-child(1) {
+  fill-opacity: 0.7;
+  animation-duration: calc(7s / var(--gc-wave-speed, 1));
+  animation-delay: -2s;
+}
+
+.site-waves__parallax > use:nth-child(2) {
+  fill-opacity: 0.5;
+  animation-duration: calc(10s / var(--gc-wave-speed, 1));
+  animation-delay: -3s;
+}
+
+.site-waves__parallax > use:nth-child(3) {
+  fill-opacity: 0.3;
+  animation-duration: calc(13s / var(--gc-wave-speed, 1));
+  animation-delay: -4s;
+}
+
+.site-waves__parallax > use:nth-child(4) {
+  fill-opacity: 1;
+  animation-duration: calc(20s / var(--gc-wave-speed, 1));
+  animation-delay: -5s;
+}
+
+/* wave_speed = 0: a static silhouette, no movement at all. */
+.site-waves--static .site-waves__parallax > use {
+  animation: none;
+}
+
+@keyframes gc-wave-move {
+  0% {
+    transform: translate3d(-90px, 0, 0);
+  }
+  100% {
+    transform: translate3d(85px, 0, 0);
+  }
+}
+
+/* Accessibility: the motion is decorative only, so stop it entirely when
+   the visitor asks for reduced motion — the wave shape stays visible. */
+@media (prefers-reduced-motion: reduce) {
+  .site-waves__parallax > use {
+    animation: none;
+  }
+}

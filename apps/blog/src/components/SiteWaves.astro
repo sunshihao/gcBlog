@@ -1,0 +1,58 @@
+---
+/**
+ * Top banner decorative waves (SPEC §6.9.4, blog-m95).
+ *
+ * Four stacked copies of one gentle-wave path, offset vertically (y=0/3/5/7)
+ * and animated at different periods, fade the banner into the page ground.
+ * Pure SVG + CSS: no JavaScript, no images, no network requests — the wave
+ * shape and motion are all in src/styles/wave.css.
+ *
+ * Colours derive from `var(--bg)` so the stack follows the live theme
+ * switch. The parent page renders this only when `wave_enabled` is on, so a
+ * disabled site ships no DOM at all.
+ */
+import '../styles/wave.css';
+
+interface Props {
+  /** `wave_height` (px, 24–160), applied as the SVG height. */
+  height?: number;
+  /** `wave_speed` multiplier (0–3); 0 renders a static silhouette. */
+  speed?: number;
+  /** `wave_opacity` (0–1) applied to the whole stack. */
+  opacity?: number;
+}
+
+const { height = 60, speed = 1, opacity = 1 } = Astro.props;
+
+const staticWave = !(speed > 0);
+// Only expose the speed variable when it is meaningful: dividing by 0 in
+// the duration calc would be invalid, and the --static class already stops
+// the animation entirely.
+const style = [
+  `--site-wave-height:${height}px`,
+  `--site-wave-opacity:${opacity}`,
+  ...(staticWave ? [] : [`--gc-wave-speed:${speed}`]),
+].join(';');
+---
+
+<svg
+  class:list={['site-waves', { 'site-waves--static': staticWave }]}
+  viewBox="0 24 150 28"
+  preserveAspectRatio="none"
+  style={style}
+  aria-hidden="true"
+  focusable="false"
+>
+  <defs>
+    <path
+      id="gc-gentle-wave"
+      d="M-160 44c30 0 58-18 88-18s58 18 88 18 58-18 88-18 58 18 88 18v44h-352z"
+    ></path>
+  </defs>
+  <g class="site-waves__parallax">
+    <use href="#gc-gentle-wave" x="48" y="0"></use>
+    <use href="#gc-gentle-wave" x="48" y="3"></use>
+    <use href="#gc-gentle-wave" x="48" y="5"></use>
+    <use href="#gc-gentle-wave" x="48" y="7"></use>
+  </g>
+</svg>

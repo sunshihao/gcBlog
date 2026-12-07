@@ -127,6 +127,11 @@ export interface ThemeConfig {
     toc_style: TocStyle;
     sidebar_width: number;
     show_progress: boolean;
+    /** SPEC §6.9.4 — decorative waves under the home banner. */
+    wave_enabled: boolean;
+    wave_height: number;
+    wave_speed: number;
+    wave_opacity: number;
   };
   post: {
     default_cover: string;
@@ -300,6 +305,11 @@ function defaults(): ThemeConfig {
       toc_style: 'both',
       sidebar_width: 300,
       show_progress: true,
+      // SPEC §6.9.4 defaults, mirrored from the admin v1.9 schema.
+      wave_enabled: true,
+      wave_height: 60,
+      wave_speed: 1,
+      wave_opacity: 1,
     },
     post: {
       default_cover: '',
@@ -418,6 +428,23 @@ function int(raw: Raw, key: string, fallback: number, min: number, max: number):
         : Number.NaN;
   if (!Number.isFinite(parsed)) return fallback;
   return Math.min(max, Math.max(min, Math.round(parsed)));
+}
+
+/**
+ * Like int(), but keeps fractional values for multipliers / opacity
+ * (`wave_speed` 0–3, `wave_opacity` 0–1). Unparsable input falls back to the
+ * theme default so a malformed value never breaks the build.
+ */
+function num(raw: Raw, key: string, fallback: number, min: number, max: number): number {
+  const value = raw[key];
+  const parsed =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : Number.NaN;
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
 }
 
 function fontSize(raw: Raw, fallback: number): number {
@@ -628,6 +655,10 @@ export function buildTheme(values: Raw): ThemeConfig {
       ]),
       sidebar_width: int(values, 'sidebar_width', base.style.sidebar_width, 220, 380),
       show_progress: bool(values, 'show_progress', base.style.show_progress),
+      wave_enabled: bool(values, 'wave_enabled', base.style.wave_enabled),
+      wave_height: int(values, 'wave_height', base.style.wave_height, 24, 160),
+      wave_speed: num(values, 'wave_speed', base.style.wave_speed, 0, 3),
+      wave_opacity: num(values, 'wave_opacity', base.style.wave_opacity, 0, 1),
     },
     post: {
       default_cover: text(values, 'default_cover', base.post.default_cover),
