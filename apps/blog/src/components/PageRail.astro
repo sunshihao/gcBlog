@@ -25,7 +25,10 @@ const hasArchives = hasPage('archives.astro');
 const hasTagsIndex = hasPage('tags/index.astro');
 const hasCategoriesIndex = hasPage('categories/index.astro');
 const hasAbout = hasPage('about.astro');
-const hasFriends = hasPage('friends.astro') || hasPage('friends/index.astro');
+const hasFriends =
+  hasPage('friends.astro') ||
+  hasPage('friends/index.astro') ||
+  hasPage('friends/[...slug].astro');
 const hasMessageBoard =
   hasPage('message-board.astro') || hasPage('message-board/[...slug].astro');
 
@@ -40,7 +43,9 @@ const navItems = [
   ...(hasMessageBoard && theme.page.message_board_enabled
     ? [{ href: '/message-board', label: '留言板', icon: 'chat' }]
     : []),
-  ...(hasFriends ? [{ href: '/friends', label: '友链', icon: 'link' }] : []),
+  ...(hasFriends && theme.page.friends_enabled
+    ? [{ href: '/friends', label: '友链', icon: 'link' }]
+    : []),
   { href: '/rss.xml', label: 'RSS', icon: 'rss' },
 ];
 

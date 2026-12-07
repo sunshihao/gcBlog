@@ -28,6 +28,45 @@ export interface SidebarWidgetPlacement {
   side: SidebarSide;
 }
 
+/** Header nav entries selectable through `nav_items` (SPEC §6.9.1). */
+export type NavItemId =
+  | 'home'
+  | 'archives'
+  | 'tags'
+  | 'categories'
+  | 'about'
+  | 'guestbook'
+  | 'friends'
+  | 'search'
+  | 'rss';
+
+export const NAV_ITEM_IDS: readonly NavItemId[] = [
+  'home',
+  'archives',
+  'tags',
+  'categories',
+  'about',
+  'guestbook',
+  'friends',
+  'search',
+  'rss',
+];
+
+/**
+ * Historical header order used when the theme has no `nav_items` key (an
+ * admin build that predates v1.9, or an unreachable theme API).
+ */
+const DEFAULT_NAV_ITEMS: NavItemId[] = [
+  'home',
+  'archives',
+  'tags',
+  'categories',
+  'about',
+  'guestbook',
+  'friends',
+  'rss',
+];
+
 export type CoverMode = 'full' | 'left' | 'none';
 export type SidebarPosition = 'left' | 'right';
 export type MusicType = 'song' | 'playlist';
@@ -129,6 +168,13 @@ export interface ThemeConfig {
     music_height: number;
   };
   page: {
+    /**
+     * Header/mobile-drawer nav entries in display order (SPEC §6.9.1).
+     * Missing or empty → the historical default order; unknown ids are
+     * dropped so an older blog build never renders a dead link.
+     */
+    nav_items: NavItemId[];
+    friends_enabled: boolean;
     friends_intro: string;
     friends_avatar_default: string;
     archives_group: 'year' | 'month';
@@ -287,6 +333,8 @@ function defaults(): ThemeConfig {
       music_height: 66,
     },
     page: {
+      nav_items: [...DEFAULT_NAV_ITEMS],
+      friends_enabled: true,
       friends_intro: '',
       friends_avatar_default: '',
       archives_group: 'year',
@@ -419,6 +467,31 @@ function widgetPlacements(
     id: entry.id,
     side: entry.side ?? defaultSide,
   }));
+}
+
+/**
+ * Parse `nav_items` (SPEC §6.9.1): an ordered array (or comma string) of nav
+ * ids. Unknown ids and duplicates are dropped; an empty or missing value
+ * falls back to the historical order so an old admin build keeps its nav.
+ */
+function navItems(raw: Raw, fallback: NavItemId[]): NavItemId[] {
+  const value = raw.nav_items;
+  let entries: unknown[] | null = null;
+  if (Array.isArray(value)) entries = value;
+  else if (typeof value === 'string' && value.trim() !== '') entries = value.split(',');
+
+  if (!entries) return fallback;
+
+  const out: NavItemId[] = [];
+  const seen = new Set<NavItemId>();
+  for (const entry of entries) {
+    if (typeof entry !== 'string') continue;
+    const id = entry.trim() as NavItemId;
+    if (!NAV_ITEM_IDS.includes(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out.length > 0 ? out : fallback;
 }
 
 /**
@@ -624,6 +697,8 @@ export function buildTheme(values: Raw): ThemeConfig {
       ),
     },
     page: {
+      nav_items: navItems(values, base.page.nav_items),
+      friends_enabled: bool(values, 'friends_enabled', base.page.friends_enabled),
       friends_intro: text(values, 'friends_intro', base.page.friends_intro),
       friends_avatar_default: text(
         values,

@@ -1,8 +1,13 @@
 ---
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { fetchCategories } from '../lib/api';
 import { mediaUrl, siteUrl } from '../lib/site';
 import { getTheme } from '../lib/theme';
+import type { NavItemId } from '../lib/theme';
 import '../styles/global.css';
+import '../styles/nav-order.css';
 
 interface Props {
   title?: string;
@@ -60,29 +65,49 @@ const hasPage = (relative: string) => pageFiles.includes(`../pages/${relative}`)
 const hasTagsIndex = hasPage('tags/index.astro');
 const hasCategoriesIndex = hasPage('categories/index.astro');
 const hasAbout = hasPage('about.astro');
-const hasFriends = hasPage('friends.astro') || hasPage('friends/index.astro');
+const hasFriends =
+  hasPage('friends.astro') ||
+  hasPage('friends/index.astro') ||
+  hasPage('friends/[...slug].astro');
 const hasArchives = hasPage('archives.astro');
 // The guestbook is a conditional rest route: it is only emitted while the
 // theme switch is on, so the nav entry follows the same switch below.
 const hasMessageBoard =
   hasPage('message-board.astro') || hasPage('message-board/[...slug].astro');
 
-const navItems = [
-  { href: '/', label: '首页' },
-  { href: hasArchives ? '/archives' : '/page/1', label: '归档' },
-  ...(hasTagsIndex ? [{ href: '/tags', label: '标签' }] : []),
+// Header navigation (SPEC §6.9.1): `nav_items` gives the display order for
+// both the desktop header and the mobile drawer (they share one <nav>).
+// Entries whose target page is absent — or whose page switch is off, e.g.
+// friends_enabled=false — are skipped. A missing key keeps the historical
+// order from lib/theme.ts, so an older admin build renders the same nav.
+const navCatalog: Record<NavItemId, { href: string; label: string; available: boolean }> = {
+  home: { href: '/', label: '首页', available: true },
+  archives: { href: hasArchives ? '/archives' : '/page/1', label: '归档', available: true },
+  tags: { href: '/tags', label: '标签', available: hasTagsIndex },
   // The category nav entry only appears once the API actually returns
   // categories; an old admin build therefore never links a dead archive.
-  ...(hasCategoriesIndex && categories.length > 0
-    ? [{ href: '/categories', label: '分类' }]
-    : []),
-  ...(hasAbout ? [{ href: '/about', label: '关于' }] : []),
-  ...(hasMessageBoard && theme.page.message_board_enabled
-    ? [{ href: '/message-board', label: '留言板' }]
-    : []),
-  ...(hasFriends ? [{ href: '/friends', label: '友链' }] : []),
-  { href: '/rss.xml', label: 'RSS' },
-];
+  categories: {
+    href: '/categories',
+    label: '分类',
+    available: hasCategoriesIndex && categories.length > 0,
+  },
+  about: { href: '/about', label: '关于', available: hasAbout },
+  guestbook: {
+    href: '/message-board',
+    label: '留言板',
+    available: hasMessageBoard && theme.page.message_board_enabled,
+  },
+  friends: {
+    href: '/friends',
+    label: '友链',
+    available: hasFriends && theme.page.friends_enabled,
+  },
+  search: { href: '/search', label: '搜索', available: theme.page.search_enabled && hasPage('search.astro') },
+  rss: { href: '/rss.xml', label: 'RSS', available: true },
+};
+const navItems = theme.page.nav_items
+  .map((id) => navCatalog[id])
+  .filter((item) => item.available);
 
 const currentPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
 const isActive = (href: string) => {
@@ -107,6 +132,64 @@ const offscreenTitle =
   theme.basic.document_hidden_title || theme.basic.document_visible_title;
 
 const customFavicon = mediaUrl(theme.basic.favicon);
+
+/*
+ * Favicon link (SPEC §6.9.6): resolve the MIME type from the URL extension
+ * and append `?v=` for cache busting. The version prefers the mirrored
+ * upload's mtime (scripts/sync-uploads.mjs copies apps/admin/data/uploads
+ * into public/uploads before every build); remote or missing files fall back
+ * to a short hash of the configured URL so the build never depends on the
+ * asset being present locally.
+ */
+function faviconVersion(url: string): string {
+  if (url.startsWith('data:')) return '';
+  const uploadMatch =
+    /^https?:\/\/[^/]+(\/uploads\/[^?#]*)/i.exec(url) ??
+    /^(\/uploads\/[^?#]*)/i.exec(url);
+  if (uploadMatch) {
+    try {
+      const root = path.resolve(process.cwd(), 'public');
+      const relative = decodeURIComponent(uploadMatch[1]).replace(/^\/+/, '');
+      const filePath = path.resolve(root, relative);
+      if (filePath.startsWith(root + path.sep)) {
+        return String(Math.round(fs.statSync(filePath).mtimeMs));
+      }
+    } catch {
+      /* not mirrored locally — fall through to the URL hash */
+    }
+  }
+  return createHash('sha256').update(url).digest('hex').slice(0, 8);
+}
+
+function withFaviconVersion(url: string): string {
+  const version = faviconVersion(url);
+  if (!version) return url;
+  const hashAt = url.indexOf('#');
+  const base = hashAt === -1 ? url : url.slice(0, hashAt);
+  const fragment = hashAt === -1 ? '' : url.slice(hashAt);
+  return `${base}${base.includes('?') ? '&' : '?'}v=${version}${fragment}`;
+}
+
+function faviconMime(url: string): string | null {
+  const dataMatch = /^data:([^;,]+)/i.exec(url);
+  if (dataMatch) return dataMatch[1];
+  const clean = url.split(/[?#]/)[0].toLowerCase();
+  const ext = clean.slice(clean.lastIndexOf('.') + 1);
+  const known: Record<string, string> = {
+    png: 'image/png',
+    ico: 'image/x-icon',
+    svg: 'image/svg+xml',
+    webp: 'image/webp',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    gif: 'image/gif',
+  };
+  return known[ext] ?? null;
+}
+
+const faviconHref = customFavicon ? withFaviconVersion(customFavicon) : null;
+const faviconType = customFavicon ? faviconMime(customFavicon) : null;
+
 const bgImage = mediaUrl(theme.style.bg_image);
 // The hero owns the home page background; bg_image is for every other view.
 const showBgImage = Boolean(bgImage) && !overHero;
@@ -121,12 +204,26 @@ if (theme.basic.site_birthday) {
   }
 }
 
+// Height of the desktop floating tool dock (see .float-tools below), so the
+// donate FAB can stack above it without overlapping. Buttons are 2.35rem
+// tall with 0.45rem gaps; the dock only exists when 目录 or 侧栏 is present.
+const floatDockShown =
+  dockToc || theme.sidebar.sidebar_widgets.length > 0;
+const floatDockButtons =
+  (dockToc ? 1 : 0) +
+  (theme.sidebar.sidebar_widgets.length > 0 ? 1 : 0) +
+  (theme.enhance.back_to_top ? 1 : 0);
+const floatDockHeight = floatDockShown
+  ? floatDockButtons * 2.35 + Math.max(0, floatDockButtons - 1) * 0.45
+  : 0;
+
 const htmlStyle = [
   `--accent-config:${theme.style.accent_color}`,
   `--accent-night-config:${theme.style.accent_night}`,
   `--reading-max:${theme.style.content_width}px`,
   `--sidebar-width:${theme.style.sidebar_width}px`,
   `--image-max-height:${theme.post.image_max_height}px`,
+  `--float-dock-h:${floatDockHeight}rem`,
   ...(customCursorActive
     ? [`--cursor-custom:url(${JSON.stringify(customCursor)})`]
     : []),
@@ -164,8 +261,11 @@ const htmlStyle = [
     <meta name="generator" content={Astro.generator} />
     {noindex && <meta name="robots" content="noindex" />}
     <link rel="canonical" href={canonical} />
-    {customFavicon ? (
-      <link rel="icon" href={customFavicon} />
+    {customFavicon && faviconHref ? (
+      <>
+        <link rel="icon" type={faviconType ?? undefined} href={faviconHref} />
+        <link rel="apple-touch-icon" sizes="180x180" href={faviconHref} />
+      </>
     ) : (
       <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     )}

@@ -1,0 +1,23 @@
+/**
+ * Header navigation order (blog-ezd / SPEC §6.9.1).
+ *
+ * The desktop bar and the mobile drawer share one <nav>; the DOM order set
+ * by BaseLayout from `theme.page.nav_items` is therefore the display order
+ * in both. Nothing here reorders items — that would fight the theme.
+ *
+ * `nav_items` can grow the bar to nine entries, so the desktop nav column
+ * must shrink instead of pushing the search / theme actions out of the
+ * header: it scrolls horizontally without a visible scrollbar. Phones keep
+ * the existing vertical drawer flow.
+ */
+@media (min-width: 861px) {
+  .site-nav {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .site-nav::-webkit-scrollbar {
+    display: none;
+  }
+}

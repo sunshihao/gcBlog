@@ -1,11 +1,23 @@
 ---
 /**
- * Friends page slot (docs/style-restore-dream2.md §2): the Halo link plugin
- * has no data source here, so this renders the configured intro plus the
- * "申请友链" button and an honest empty state.
+ * Friends page slot (docs/style-restore-dream2.md §2 / SPEC §6.9.2): the Halo
+ * link plugin has no data source here, so this renders the configured intro
+ * plus the "申请友链" button and an honest empty state.
+ *
+ * `page_config.friends_enabled` decides whether the route exists at all.
+ * This is a static build, so "404 when disabled" means the route must not be
+ * emitted: a rest route whose getStaticPaths returns [] writes no
+ * `/friends/index.html`, and any static host (or `astro preview`) answers
+ * with the normal 404 page. The message board uses the same pattern.
  */
-import BaseLayout from '../layouts/BaseLayout.astro';
-import { getTheme } from '../lib/theme';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getTheme } from '../../lib/theme';
+
+export async function getStaticPaths() {
+  const theme = await getTheme();
+  if (!theme.page.friends_enabled) return [];
+  return [{ params: { slug: undefined } }];
+}
 
 const theme = await getTheme();
 const applyUrl = theme.page.friends_apply_url.trim();

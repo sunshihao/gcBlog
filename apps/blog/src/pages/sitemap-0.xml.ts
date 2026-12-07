@@ -26,7 +26,7 @@ export const GET: APIRoute = async () => {
     { loc: siteUrl('/archives') },
     { loc: siteUrl('/about') },
     { loc: siteUrl('/tags') },
-    { loc: siteUrl('/friends') },
+    ...(theme.page.friends_enabled ? [{ loc: siteUrl('/friends') }] : []),
     ...(categories.length > 0 ? [{ loc: siteUrl('/categories') }] : []),
     ...(theme.page.message_board_enabled
       ? [{ loc: siteUrl('/message-board') }]
