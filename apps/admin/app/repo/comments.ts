@@ -17,7 +17,7 @@ export function recentCommentCount(ipHash: string): number {
 export function listApprovedComments(postId: number): PublicComment[] {
   return getDb()
     .prepare(
-      `SELECT id, author, body, created_at
+      `SELECT id, author, body, body_html, created_at
        FROM comments
        WHERE post_id = ? AND status = 'approved'
        ORDER BY created_at ASC, id ASC`,
@@ -30,21 +30,22 @@ export interface NewComment {
   author: string
   email: string | null
   body: string
+  bodyHtml: string
   ipHash: string
 }
 
 export function createComment(input: NewComment): { id: number; status: CommentStatus } {
   const result = getDb()
     .prepare(
-      `INSERT INTO comments (post_id, author, email, body, status, created_at, ip_hash)
-       VALUES (?, ?, ?, ?, 'pending', ?, ?)`,
+      `INSERT INTO comments (post_id, author, email, body, body_html, status, created_at, ip_hash)
+       VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`,
     )
-    .run(input.postId, input.author, input.email, input.body, nowIso(), input.ipHash)
+    .run(input.postId, input.author, input.email, input.body, input.bodyHtml, nowIso(), input.ipHash)
   return { id: Number(result.lastInsertRowid), status: 'pending' }
 }
 
 const ADMIN_COMMENT_SELECT = `
-  SELECT c.id, c.post_id, p.slug AS post_slug, c.author, c.body, c.status, c.created_at
+  SELECT c.id, c.post_id, p.slug AS post_slug, c.author, c.body, c.body_html, c.status, c.created_at
   FROM comments c
   JOIN posts p ON p.id = c.post_id
 `

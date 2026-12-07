@@ -20,11 +20,11 @@ export function recentGuestbookCount(ipHash: string): number {
 }
 
 const ADMIN_SELECT = `
-  SELECT id, author, email, body, status, created_at, ip_hash, reply_body, reply_at
+  SELECT id, author, email, body, body_html, status, created_at, ip_hash, reply_body, reply_at
   FROM guestbook
 `
 const PUBLIC_SELECT = `
-  SELECT id, author, body, created_at, reply_body, reply_at
+  SELECT id, author, body, body_html, created_at, reply_body, reply_at
   FROM guestbook
 `
 
@@ -84,6 +84,7 @@ export interface NewGuestbookEntry {
   author: string
   email: string | null
   body: string
+  bodyHtml: string
   ipHash: string
 }
 
@@ -93,10 +94,10 @@ export function createGuestbookEntry(input: NewGuestbookEntry): {
 } {
   const result = getDb()
     .prepare(
-      `INSERT INTO guestbook (author, email, body, status, created_at, ip_hash)
-       VALUES (?, ?, ?, 'pending', ?, ?)`,
+      `INSERT INTO guestbook (author, email, body, body_html, status, created_at, ip_hash)
+       VALUES (?, ?, ?, ?, 'pending', ?, ?)`,
     )
-    .run(input.author, input.email, input.body, nowIso(), input.ipHash)
+    .run(input.author, input.email, input.body, input.bodyHtml, nowIso(), input.ipHash)
   return { id: Number(result.lastInsertRowid), status: 'pending' }
 }
 

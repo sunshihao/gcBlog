@@ -188,10 +188,17 @@ test('public: GET comments returns only approved comments with the public shape'
   assert.equal(data.length, 2, 'seed data ships two approved comments')
 
   for (const comment of data) {
-    assert.deepEqual(Object.keys(comment).sort(), ['author', 'body', 'created_at', 'id'])
+    assert.deepEqual(Object.keys(comment).sort(), [
+      'author',
+      'body',
+      'body_html',
+      'created_at',
+      'id',
+    ])
     assert.equal(typeof comment.id, 'number')
     assert.equal(typeof comment.author, 'string')
     assert.equal(typeof comment.body, 'string')
+    assert.equal(typeof comment.body_html, 'string')
     assert.equal(typeof comment.created_at, 'string')
   }
 
@@ -564,12 +571,24 @@ test('admin CRUD: create draft -> validation errors -> publish -> public -> dele
 test('admin comments: pending -> approved -> public; invalid status and unknown id rejected', async () => {
   await login()
 
+  const markdown = [
+    '<script>alert(1)</script>',
+    '',
+    '<img src=x onerror=alert(1)>',
+    '',
+    '[x](javascript:alert(1))',
+    '',
+    '**粗** 与 `code`',
+    '',
+    '> 引用',
+  ].join('\n')
+
   const submitted = await jsonRequest(`/api/posts/${SEED.hello}/comments`, {
     method: 'POST',
     json: {
       author: 'QA 验收',
       email: 'qa@example.com',
-      body: '这条评论用于验收审核流程。',
+      body: markdown,
     },
   })
   assert.equal(submitted.res.status, 201)
@@ -589,9 +608,31 @@ test('admin comments: pending -> approved -> public; invalid status and unknown 
   const pendingEntry = pending.data.find((comment) => comment.id === commentId)
   assert.ok(pendingEntry, 'submitted comment should be in the pending queue')
   assert.equal(pendingEntry.post_slug, SEED.hello)
-  for (const key of ['id', 'post_id', 'post_slug', 'author', 'body', 'status', 'created_at']) {
+  for (const key of [
+    'id',
+    'post_id',
+    'post_slug',
+    'author',
+    'body',
+    'body_html',
+    'status',
+    'created_at',
+  ]) {
     assert.ok(key in pendingEntry, `admin comment missing "${key}"`)
   }
+
+  // blog-sp0：原文照存，body_html 为转义 + marked + 白名单清洗的结果。
+  assert.equal(pendingEntry.body, markdown, 'raw markdown is stored untouched')
+  const html = pendingEntry.body_html
+  assert.equal(typeof html, 'string')
+  assert.ok(html.length > 0)
+  assert.ok(!html.includes('<script'), 'script tag must not survive')
+  assert.ok(!html.includes('<img'), 'img tag must not survive')
+  assert.ok(html.includes('&lt;script&gt;'), 'script source is rendered as text')
+  assert.ok(!html.includes('javascript:'), 'javascript: links degrade to plain text')
+  assert.ok(html.includes('<strong>粗</strong>'), '**bold** renders <strong>')
+  assert.ok(html.includes('<code>code</code>'), '`code` renders <code>')
+  assert.ok(html.includes('<blockquote>'), '> renders <blockquote>')
 
   const approve = await jsonRequest(`/api/comments/${commentId}`, {
     method: 'PATCH',
@@ -603,10 +644,9 @@ test('admin comments: pending -> approved -> public; invalid status and unknown 
   assert.equal(approve.data.status, 'approved')
 
   const publicAfter = await jsonRequest(`/api/posts/${SEED.hello}/comments`)
-  assert.ok(
-    publicAfter.data.some((comment) => comment.id === commentId),
-    'approved comments must become public',
-  )
+  const publicComment = publicAfter.data.find((comment) => comment.id === commentId)
+  assert.ok(publicComment, 'approved comments must become public')
+  assert.equal(publicComment.body_html, html, 'public list ships the sanitized body_html')
 
   const badStatus = await jsonRequest(`/api/comments/${commentId}`, {
     method: 'PATCH',
@@ -657,6 +697,75 @@ test('comments rate limit: the 4th comment from one IP within 10 minutes is 429'
   })
   assert.equal(fourth.res.status, 429, 'the 4th comment within 10 minutes must be rate limited')
   assertErrorBody(assert, fourth.data, 'rate_limited')
+})
+
+// ---------------------------------------------------------------------------
+// Rich-text comments (blog-sp0): escape -> marked -> whitelist at write time,
+// body_html returned by the list endpoints and included in the export.
+// ---------------------------------------------------------------------------
+
+test('comments: markdown rejects more than three links and oversized HTML', async () => {
+  // 两个请求都在落库前被拒绝，不占用评论速率配额。
+  const fourLinks = await jsonRequest(`/api/posts/${SEED.hello}/comments`, {
+    method: 'POST',
+    json: {
+      author: '富文本 QA',
+      body: '[a](https://a.example) [b](https://b.example) [c](https://c.example) [d](https://d.example)',
+    },
+  })
+  assert.equal(fourLinks.res.status, 400)
+  assertErrorBody(assert, fourLinks.data, 'too_many_links')
+
+  // 5000 个 `<` 整体转义后超过 20000 字符的 HTML 上限。
+  const tooLong = await jsonRequest(`/api/posts/${SEED.hello}/comments`, {
+    method: 'POST',
+    json: { author: '富文本 QA', body: '<'.repeat(5000) },
+  })
+  assert.equal(tooLong.res.status, 400)
+  assertErrorBody(assert, tooLong.data, 'html_too_long')
+})
+
+test('guestbook: markdown uses the same sanitizer and body_html shape', async () => {
+  const markdown = '**加粗** 留言\n\n<script>alert(1)</script>'
+
+  const created = await jsonRequest('/api/guestbook', {
+    method: 'POST',
+    json: { author: '留言 QA', body: markdown },
+  })
+  assert.equal(created.res.status, 201)
+
+  await login()
+  const admin = await jsonRequest('/api/guestbook?status=pending&page=1&limit=100', {
+    useSession: true,
+  })
+  const entry = admin.data.items.find((item) => item.id === created.data.id)
+  assert.ok(entry, 'the guestbook entry should be in the admin queue')
+  assert.equal(entry.body, markdown)
+  assert.ok(entry.body_html.includes('<strong>加粗</strong>'))
+  assert.ok(entry.body_html.includes('&lt;script&gt;'))
+  assert.ok(!entry.body_html.includes('<script'))
+
+  const approve = await jsonRequest(`/api/guestbook/${created.data.id}`, {
+    method: 'PATCH',
+    useSession: true,
+    json: { status: 'approved' },
+  })
+  assert.equal(approve.res.status, 200)
+
+  const publicList = await jsonRequest('/api/guestbook?page=1&limit=100')
+  const publicEntry = publicList.data.items.find((item) => item.id === created.data.id)
+  assert.ok(publicEntry, 'approved guestbook entry should be public')
+  assert.equal(publicEntry.body_html, entry.body_html)
+
+  const fourLinks = await jsonRequest('/api/guestbook', {
+    method: 'POST',
+    json: {
+      author: '留言 QA',
+      body: '[a](https://a.example) [b](https://b.example) [c](https://c.example) [d](https://d.example)',
+    },
+  })
+  assert.equal(fourLinks.res.status, 400)
+  assertErrorBody(assert, fourLinks.data, 'too_many_links')
 })
 
 // ---------------------------------------------------------------------------
@@ -1025,10 +1134,16 @@ test('admin export: full dump shape and current data', async () => {
     data.post_tags.some((row) => row.post_id === state.post.id),
     'export must include post_tags for the new post',
   )
-  assert.ok(
-    data.comments.some((comment) => comment.id === state.approvedCommentId),
-    'export must include the submitted comment',
+  const exportedComment = data.comments.find(
+    (comment) => comment.id === state.approvedCommentId,
   )
+  assert.ok(exportedComment, 'export must include the submitted comment')
+  assert.equal(
+    typeof exportedComment.body_html,
+    'string',
+    'export includes sanitized body_html (blog-sp0)',
+  )
+  assert.ok(exportedComment.body_html.length > 0)
 })
 
 test('admin UI: SPA shell and built client assets are served', async () => {

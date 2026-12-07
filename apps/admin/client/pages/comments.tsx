@@ -37,8 +37,50 @@ const COMMENTS_TABS: Array<{ value: CommentsTab; label: string }> = [
   { value: 'guestbook', label: '留言板' },
 ]
 
+const SUMMARY_LENGTH = 80
+
 function initialTab(): CommentsTab {
   return window.location.hash === '#guestbook' ? 'guestbook' : 'post'
+}
+
+/** 把服务端清洗后的 body_html 压成列表摘要用的纯文本（前 80 字）。 */
+function plainTextFromHtml(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/(p|li|blockquote|pre)>/gi, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * 评论正文：body_html 已在服务端完成转义、marked 渲染与白名单清洗。
+ * 列表默认显示 80 字纯文本摘要；长文可展开查看完整富文本。
+ */
+function CommentContent({ body, html }: { body: string; html: string }) {
+  if (!html) return <p className="comment-body">{body}</p>
+
+  const summary = plainTextFromHtml(html)
+  if (summary.length <= SUMMARY_LENGTH) {
+    return (
+      <div
+        className="comment-body comment-body-rich"
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    )
+  }
+
+  return (
+    <details className="comment-body comment-body-rich comment-details">
+      <summary>{summary.slice(0, SUMMARY_LENGTH)}…</summary>
+      <div dangerouslySetInnerHTML={{ __html: html }} />
+    </details>
+  )
 }
 
 function ArticleCommentsPanel() {
@@ -120,7 +162,7 @@ function ArticleCommentsPanel() {
                   </Link>
                 </span>
               </div>
-              <p className="comment-body">{comment.body}</p>
+              <CommentContent body={comment.body} html={comment.body_html} />
               <div className="comment-actions">
                 {comment.status !== 'approved' ? (
                   <button
@@ -193,7 +235,7 @@ function GuestbookCard({
         <span className="muted">IP {entry.ip_hash ? entry.ip_hash.slice(0, 8) : '—'}</span>
       </div>
 
-      <p className="comment-body">{entry.body}</p>
+      <CommentContent body={entry.body} html={entry.body_html} />
 
       {entry.reply_body ? (
         <div className="guestbook-reply">

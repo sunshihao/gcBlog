@@ -12,6 +12,7 @@ import {
   setCommentStatus,
 } from '../repo/comments.ts'
 import { getPostBySlug } from '../repo/posts.ts'
+import { renderCommentBody } from '../richtext.ts'
 import {
   emailValue,
   enumValue,
@@ -40,13 +41,15 @@ export async function postComment(context: RouteContext): Promise<Response> {
   const author = requiredString(body.author, 'author', 1, 100)
   const email = emailValue(body.email)
   const text = requiredString(body.body, 'body', 1, 5000)
+  // 安全边界在写入时：先整体转义 + marked 渲染 + 白名单清洗，再落库。
+  const bodyHtml = renderCommentBody(text)
   const ipHash = hashVisitor(context.request)
 
   if (recentCommentCount(ipHash) >= COMMENT_RATE_LIMIT) {
     throw new ApiError(429, 'rate_limited')
   }
 
-  const created = createComment({ postId: post.id, author, email, body: text, ipHash })
+  const created = createComment({ postId: post.id, author, email, body: text, bodyHtml, ipHash })
   return json(created, 201)
 }
 

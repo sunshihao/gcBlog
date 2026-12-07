@@ -1229,6 +1229,62 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+/* 服务端清洗后的评论富文本（p/strong/em/code/pre/blockquote/ul/ol/li/a）。 */
+.comment-body-rich {
+  white-space: normal;
+  line-height: 1.65;
+}
+
+.comment-body-rich > *:first-child {
+  margin-top: 0;
+}
+
+.comment-body-rich p {
+  margin: 0 0 0.5rem;
+}
+
+.comment-body-rich p:last-child {
+  margin-bottom: 0;
+}
+
+.comment-body-rich blockquote {
+  margin: 0.5rem 0;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+.comment-body-rich ul,
+.comment-body-rich ol {
+  margin: 0.4rem 0 0.5rem;
+  padding-left: 1.4rem;
+}
+
+.comment-body-rich pre {
+  overflow-x: auto;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-small);
+  padding: 0.5rem 0.7rem;
+}
+
+.comment-body-rich code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.comment-body-rich a {
+  color: var(--accent);
+}
+
+.comment-details summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.comment-details[open] summary {
+  margin-bottom: 0.5rem;
+}
+
 .comment-actions {
   display: flex;
   gap: 0.3rem;

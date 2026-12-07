@@ -13,6 +13,7 @@ import {
   updateGuestbookEntry,
   type GuestbookPatch,
 } from '../repo/guestbook.ts'
+import { renderCommentBody } from '../richtext.ts'
 import {
   emailValue,
   enumValue,
@@ -74,13 +75,15 @@ export async function postGuestbook(context: RouteContext): Promise<Response> {
   const author = requiredString(body.author, 'author', 1, 30)
   const email = emailValue(body.email)
   const text = requiredString(body.body, 'body', 2, 2000)
+  // 与文章评论同一套 Markdown 安全边界（blog-sp0）。
+  const bodyHtml = renderCommentBody(text)
   const ipHash = hashVisitor(context.request)
 
   if (recentGuestbookCount(ipHash) >= GUESTBOOK_RATE_LIMIT) {
     throw new ApiError(429, 'rate_limited')
   }
 
-  const created = createGuestbookEntry({ author, email, body: text, ipHash })
+  const created = createGuestbookEntry({ author, email, body: text, bodyHtml, ipHash })
   return json(created, 201)
 }
 

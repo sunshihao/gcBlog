@@ -11,6 +11,7 @@ import { excerptFrom, readingTime, slugify, UNCATEGORIZED_CATEGORY } from '@gasc
 
 import { dbPath, getDb, nowIso } from '../app/db.ts'
 import { ensureTag, setPostTags } from '../app/repo/posts.ts'
+import { renderRichText } from '../app/richtext.ts'
 import { ensureCategory } from '../app/repo/taxonomy.ts'
 import { preOpSnapshot } from '../app/snapshots.ts'
 
@@ -263,8 +264,8 @@ const insertPost = db.prepare(
 )
 
 const insertComment = db.prepare(
-  `INSERT INTO comments (post_id, author, email, body, status, created_at, ip_hash)
-   VALUES (?, ?, NULL, ?, 'approved', ?, NULL)`,
+  `INSERT INTO comments (post_id, author, email, body, body_html, status, created_at, ip_hash)
+   VALUES (?, ?, NULL, ?, ?, 'approved', ?, NULL)`,
 )
 
 db.transaction(() => {
@@ -315,16 +316,20 @@ db.transaction(() => {
   const hello = db.prepare('SELECT id FROM posts WHERE slug = ?').get('hello-remix-3') as {
     id: number
   }
+  const commentOne = '很喜欢这篇对 Remix 3 的梳理，尤其是路由表即代码的部分。'
+  const commentTwo = 'SQLite + 静态站点这个组合很务实，期待后续讲讲搜索的实现。'
   insertComment.run(
     hello.id,
     '小明',
-    '很喜欢这篇对 Remix 3 的梳理，尤其是路由表即代码的部分。',
+    commentOne,
+    renderRichText(commentOne).html,
     '2026-11-06T12:00:00.000Z',
   )
   insertComment.run(
     hello.id,
     'Ada',
-    'SQLite + 静态站点这个组合很务实，期待后续讲讲搜索的实现。',
+    commentTwo,
+    renderRichText(commentTwo).html,
     '2026-11-07T01:30:00.000Z',
   )
 

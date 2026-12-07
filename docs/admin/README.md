@@ -173,7 +173,7 @@ ADMIN_PORT=3101 npm run start -w apps/admin
 | `/posts/:id/edit` | 编辑文章：富文本编辑、发布开关、精选、删除；`Ctrl/Cmd+S` 保存 |
 | `/tags` | 标签管理：「文章」二级导航；新建、行内改名/改 slug、多选合并、删除（占用提示 + 强制摘除） |
 | `/categories` | 分类管理：「文章」二级导航；新建/编辑、删除时选择文章转移目标（默认未分类）；未分类不可删 |
-| `/comments` | 评论：二级 tab「文章评论 / 留言板」；文章评论通过 / 标为垃圾 / 重新挂起；留言板筛选、通过 / 垃圾 / 重新挂起、删除、内联回复（分页每页 20） |
+| `/comments` | 评论：二级 tab「文章评论 / 留言板」；正文按清洗后的 `body_html` 渲染（长文折叠为 80 字摘要，可展开）；通过 / 标为垃圾 / 重新挂起；留言板筛选、删除、内联回复（分页每页 20） |
 | `/media` | 媒体库：分组（新建/改名/删除）、搜索、分页、多选、拖拽批量上传、移动、改名、caption/alt、复制 URL/Markdown、删除（引用检测） |
 | `/theme` | 主题配置：8 组表单、媒体库选图（attachment）、保存 / 恢复本组默认 |
 | `/settings` | 「设置」分区：站点设置（标题、描述、社交链接）/ 导出（全量 JSON 导出与下载） |
@@ -489,7 +489,7 @@ attachment 与媒体库联动：存的是图片 URL（`/uploads/...` 或外链�
 与文章评论分开：留言不属于任何文章，按 `created_at` 倒序展示，管理员可回复。
 
 - **公开读**：`GET /api/guestbook?page=1&limit=20` 只返回 `approved`，
-  shape `{items:[{id,author,body,created_at,reply_body,reply_at}],total,page,limit}`，**不含 email**。
+  shape `{items:[{id,author,body,body_html,created_at,reply_body,reply_at}],total,page,limit}`，**不含 email**。
 - **公开写**：`POST /api/guestbook`，body `{author,email?,body,website?}`：
   `author` 1–30 字、`body` 2–2000 字、`email` 可选但须合法；`website` 是隐藏蜜罐，
   非空直接 400 `{"error":"validation","details":{"website":"spam"}}`；
@@ -506,6 +506,27 @@ attachment 与媒体库联动：存的是图片 URL（`/uploads/...` 或外链�
   保存后立即写回 `reply_body` / `reply_at`。
 - **种子**：`npm run seed -w apps/admin` 会一并清空 `guestbook`（与其他业务表一致），
   不写入示例留言。
+
+## 评论与留言的 Markdown（v1.9 / blog-sp0）
+
+文章评论和留言板共用同一套写入管线（`app/richtext.ts`），安全边界在**写入时**：
+
+- `body` 仍保存用户提交的原始 Markdown；`body_html` 保存清洗后的安全 HTML。
+- 渲染顺序：**整体 HTML 转义**（`&`、`<`）→ `marked`（与博客端同一套 `MARKED_OPTIONS`）
+  → 白名单清洗。用户无法注入任何标签。
+- 白名单：`p br strong em code pre blockquote ul ol li a`；其余标签（`img`、`h1-h6`、
+  `table`、`iframe`、`style` 等）连标签一起丢弃、保留内部文本；所有属性只保留 `a[href]`。
+- 链接只允许 `http:` / `https:`，其余（`javascript:`、`data:`、相对地址）退化为纯文本；
+  合法链接强制 `rel="nofollow ugc noopener noreferrer" target="_blank"`。
+- 上限：单条内容最多 **3 个链接**，超限 400 `{"error":"too_many_links"}`；
+  清洗后 HTML 最多 **20000 字符**，超限 400 `{"error":"html_too_long"}`。
+- 原始正文长度沿用各自契约：文章评论 1–5000 字（SPEC §3），留言 2–2000 字（SPEC §8）。
+- 迁移 `0007_comments_richtext.sql`：给 `comments` / `guestbook` 加 `body_html`，
+  旧数据按 HTML 转义 → 空行分段 `<p>` → 换行 `<br>` 回填。新写入一律走上面的管线。
+- 返回形状：公开评论、管理端评论、公开/管理端留言都同时带 `body` 与 `body_html`；
+  `GET /api/export` 的 `comments` 逐行包含 `body_html`。
+- 管理端 `/comments`：卡片渲染清洗后的 `body_html`（`.comment-body` 作用域）；
+  超过 80 字的正文默认折叠为纯文本摘要，展开查看完整富文本。留言板回复仍按纯文本显示。
 
 ## API 速查
 
@@ -556,18 +577,18 @@ curl -s "$BASE/api/categories?page=1&limit=50"
 # 按分类过滤文章
 curl -s "$BASE/api/posts?status=published&category=remix"
 
-# 已审核评论
+# 已审核评论（body 为原始 Markdown，body_html 为清洗后的安全 HTML）
 curl -s "$BASE/api/posts/hello-remix-3/comments"
-# -> [{"id":1,"author":"…","body":"…","created_at":"…"}, …]
+# -> [{"id":1,"author":"…","body":"…","body_html":"<p>…</p>","created_at":"…"}, …]
 
 # 提交评论（201 {"id":N,"status":"pending"}；同 IP 10 分钟 >3 条 -> 429）
 curl -i -X POST "$BASE/api/posts/hello-remix-3/comments" \
   -H 'Content-Type: application/json' \
   -d '{"author":"访客","email":"visitor@example.com","body":"写得好！"}'
 
-# 留言板：公开列表（仅 approved、倒序分页，不回 email）
+# 留言板：公开列表（仅 approved、倒序分页，不回 email；body_html 已清洗）
 curl -s "$BASE/api/guestbook?page=1&limit=20"
-# -> {"items":[{"id":1,"author":"…","body":"…","created_at":"…","reply_body":null,"reply_at":null}],"total":N,"page":1,"limit":20}
+# -> {"items":[{"id":1,"author":"…","body":"…","body_html":"<p>…</p>","created_at":"…","reply_body":null,"reply_at":null}],"total":N,"page":1,"limit":20}
 
 # 留言板：投稿（201 {"id":N,"status":"pending"}；website 蜜罐非空 -> 400；同 IP 10 分钟 >3 条 -> 429）
 curl -i -X POST "$BASE/api/guestbook" \
@@ -805,7 +826,8 @@ curl -s -b /tmp/blog-cookie "$BASE/api/export"
 - 管理端列表在 `PostSummary` 基础上额外返回 `status`、`updated_at`，公开列表不带。
 - `GET /api/posts/:slug` 在已登录且 `:slug` 为纯数字时按 id 查询，供 `/posts/:id/edit` 刷新使用；
   未登录访问草稿一律 404。
-- `PublicGuestbookEntry`：`{id,author,body,created_at,reply_body,reply_at}`（公开，不含 email）。
+- `PublicComment`：`{id,author,body,body_html,created_at}`（公开评论；`body_html` 为清洗后的 HTML）。
+- `PublicGuestbookEntry`：`{id,author,body,body_html,created_at,reply_body,reply_at}`（公开，不含 email）。
 - `AdminGuestbookEntry`：上面 + `{email,status,ip_hash}`（管理端列表）。
 
 ## 构建与验证（本次交付记录）

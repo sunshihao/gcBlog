@@ -42,11 +42,12 @@ export interface Post extends PostSummary {
   donate_enabled: boolean | null
 }
 
-/** 公开评论（SPEC §3）。 */
+/** 公开评论（SPEC §3；body_html 为清洗后的安全 HTML，v1.9 起）。 */
 export interface PublicComment {
   id: number
   author: string
   body: string
+  body_html: string
   created_at: string
 }
 
@@ -58,6 +59,7 @@ export interface PublicGuestbookEntry {
   id: number
   author: string
   body: string
+  body_html: string
   created_at: string
   reply_body: string | null
   reply_at: string | null
@@ -77,6 +79,7 @@ export interface AdminComment {
   post_slug: string
   author: string
   body: string
+  body_html: string
   status: CommentStatus
   created_at: string
 }
