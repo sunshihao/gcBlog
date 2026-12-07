@@ -2038,10 +2038,12 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   overflow-wrap: anywhere;
 }
 
-/* Music widget (SPEC §6.6, §6.9.5; blog-fng / blog-ct9): the NetEase
-   outchain player sits in a dark matte frame, its white card is inverted to
-   match the theme (`music_dark_fit`) and the bottom logo band is clipped by
-   `.widget-music__screen` (`music_auto_height` snaps the card to whole rows). */
+/* Music widget (SPEC §6.6, §6.9.5; blog-fng / blog-ct9 / blog-634): the
+   NetEase outchain player sits in a dark matte frame, its white card is
+   inverted to match the theme (`music_dark_fit`) and the bottom logo band is
+   clipped by `.widget-music__screen` (`music_auto_height` snaps the card to
+   whole rows). A surface+accent gradient, a colour-blend tint, a top sheen and
+   a CSS-only grain grid make the player read as one more card of the rail. */
 .widget-music .widget__title::before {
   width: 6px;
   height: 6px;
@@ -2074,6 +2076,16 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   background: var(--music-frame-bg, #161616);
   color-scheme: dark;
   overflow: hidden;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 10px 24px rgba(0, 0, 0, 0.28);
+}
+
+/* Daylight keeps the same bezel but halves the outer shadow (blog-634). */
+:root[data-theme="light"] .widget-music__frame {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 5px 12px rgba(0, 0, 0, 0.14);
 }
 
 /* The screen owns the visible card height so the player's cross-origin
@@ -2086,7 +2098,11 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   height: var(--music-card-height, 221px);
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--surface);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface) 90%, var(--accent) 10%),
+    var(--surface)
+  );
   overflow: hidden;
 }
 
@@ -2100,10 +2116,26 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   align-items: center;
   justify-content: center;
   padding: 0 12px;
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--faint);
   font-size: 0.75rem;
   line-height: 1.6;
   text-align: center;
+  pointer-events: none;
+}
+
+/* Top accent sheen (blog-634): a themed glow over the player header, above
+   the iframe but below the grain and never in the way of clicks. */
+.widget-music__screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: radial-gradient(
+    60% 40% at 50% 0%,
+    color-mix(in srgb, var(--accent) 18%, transparent),
+    transparent 70%
+  );
+  opacity: 0.5;
   pointer-events: none;
 }
 
@@ -2121,9 +2153,47 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
 
 /* Dark fit (default true): turn 163's white card into the theme's dark
    surface. The hue rotation restores cover art roughly to its real colours;
-   a plain invert would turn covers into negatives. */
+   a plain invert would turn covers into negatives. The light theme keeps the
+   player white and only trims contrast — no negative/blank look (blog-634). */
 .widget-music--dark-fit .widget-music__player {
-  filter: invert(0.92) hue-rotate(180deg) saturate(0.9) contrast(0.95);
+  filter: invert(0.93) hue-rotate(180deg) saturate(0.88) contrast(0.92)
+    brightness(0.98);
+}
+
+:root[data-theme="light"] .widget-music--dark-fit .widget-music__player {
+  filter: contrast(0.98);
+}
+
+/* Colour-blend tint (blog-634): `mix-blend-mode: color` keeps the player's
+   luminance (so text contrast survives) and only pulls its neutral grey
+   toward the card's surface hue. Only active with `music_dark_fit`; with the
+   fit off the original white player must come back untouched. */
+.widget-music__tint {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: none;
+  background: var(--surface);
+  mix-blend-mode: color;
+  opacity: 0.12;
+  pointer-events: none;
+}
+
+.widget-music--dark-fit .widget-music__tint {
+  display: block;
+}
+
+/* CSS-only 2px grain grid (blog-634): no image asset, inert to pointers. */
+.widget-music__grain {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.6) 0 1px, transparent 1px 2px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.6) 0 1px, transparent 1px 2px);
+  mix-blend-mode: overlay;
+  opacity: 0.03;
+  pointer-events: none;
 }
 
 /* Phones and the drawer overlay cap the playlist card at 240px while keeping

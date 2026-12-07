@@ -197,7 +197,7 @@ apps/blog/
 | `post.list_cover_mode` / `default_cover` | 列表封面：full / left / none |
 | `post.meta_*` / `show_toc` / `show_related` / `show_prev_next` | 详情页元信息与区块开关 |
 | `sidebar.sidebar_widgets` / `sidebar_sticky` | 侧栏部件顺序（profile/categories/tags/recent/random/notice/music）、吸顶、移动端抽屉 |
-| `sidebar.music_*` | 网易云部件（SPEC §6.6 / §6.9.5）：`music_enabled` / `music_type` / `music_id` / `music_autoplay`；`music_dark_fit`（默认开）给跨域 iframe 套 `invert + hue-rotate` 深色滤镜；`music_auto_height`（默认开）单曲固定 66px、歌单按 `music_height` 夹在 220–360px 并裁掉底部「网易云音乐」logo（手机 ≤240px）；关闭时按 `music_height` 原样透传。卡片高度在构建期按 30px 行高对齐，零新增 JS |
+| `sidebar.music_*` | 网易云部件（SPEC §6.6 / §6.9.5 / blog-634）：`music_enabled` / `music_type` / `music_id` / `music_autoplay`；`music_dark_fit`（默认开）给跨域 iframe 套 `invert + hue-rotate` 深色滤镜（亮色主题不 invert，只微调对比度），关闭即恢复原始白色播放器；`music_auto_height`（默认开）单曲固定 66px、歌单按 `music_height` 夹在 220–360px 并裁掉底部「网易云音乐」logo（手机 ≤240px）；关闭时按 `music_height` 原样透传。卡片高度在构建期按 30px 行高对齐；屏底是 surface+accent 渐变，`mix-blend-mode:color` 的 tint 把播放器灰拉回卡片暖灰，配合顶部强调色微光与纯 CSS 2px 颗粒（均 `pointer-events:none`），零新增 JS |
 | `footer_text` / `icp` / `social_*` | 页脚版权、备案与社交图标 |
 | `pop_*` | 弹窗通知：once / session / always + 延迟秒，纯原生 JS |
 | `document_hidden_title` / `document_visible_title` | 离屏时修改标签页标题 |

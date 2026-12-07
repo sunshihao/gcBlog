@@ -28,3 +28,6 @@ apps/admin/data/
 
 # OS
 .DS_Store
+
+# 本地 SQLite 快照（deploy/backup.sh 与 gcblog-snapshot.sh 产物）
+backups/
