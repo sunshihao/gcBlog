@@ -3,11 +3,16 @@
  * + 2 个标签 + 2 条已审核评论（SPEC §7）。
  *
  * 运行：DB_PATH=apps/admin/data/scratch.test.db npm run seed -w apps/admin -- --yes
- * 破坏性：会清空博客业务表后重新写入。
- * 硬性约束：只允许以 `.test.db` 结尾的库；生产库必须同时 `--yes --force-prod`。
+ * 首次初始化（目标库不存在或业务表全空）：直接 `npm run seed -w apps/admin` 即可
+ *（README 快速开始的原样命令，SPEC §8.7）。
+ * 破坏性：会清空博客业务表后重新写入；已有数据的库必须显式 --yes，
+ * 非 `.test.db` 库还必须再加 --force-prod。
  * 执行前会对已存在的目标库自动生成 `pre-seed-<ts>.db` 快照（保留 5 份）。
  */
+import fs from 'node:fs'
+
 import { excerptFrom, readingTime, slugify, UNCATEGORIZED_CATEGORY } from '@gascity/shared'
+import Database from 'better-sqlite3'
 
 import { dbPath, getDb, nowIso } from '../app/db.ts'
 import { ensureTag, setPostTags } from '../app/repo/posts.ts'
@@ -204,49 +209,111 @@ const posts: SeedPost[] = [
 ]
 
 // 破坏性操作保护（SPEC §7 / 2026-12-05 事故复盘）：
-// 1. 必须显式 --yes；
-// 2. 目标库必须以 `.test.db` 结尾（生产库必须再加 --force-prod，两个条件同时满足）。
-// 两道检查都在打开数据库之前完成，失败时目标库不会被触碰。
+// 1. 首次初始化（目标库不存在、0 字节，或业务表全空）放行，无需 --yes——
+//    README 快速开始的 `npm run seed -w apps/admin` 必须逐字可跑（SPEC §8.7）；
+// 2. 覆盖已有数据必须显式 --yes；
+// 3. 已有数据的非 `.test.db` 库还必须再加 --force-prod。
+// 检查都在打开数据库之前完成，失败时目标库不会被触碰。
 const seedArgs = process.argv.slice(2)
 const confirmed = seedArgs.includes('--yes') || seedArgs.includes('-y')
 const forceProd = seedArgs.includes('--force-prod')
-if (!confirmed) {
+
+/** 会被下方 seed 事务清空的业务表（与 DELETE 列表保持一致）。 */
+const SEED_MANAGED_TABLES = [
+  'posts',
+  'tags',
+  'categories',
+  'post_tags',
+  'comments',
+  'guestbook',
+  'reactions',
+  'views',
+  'settings',
+] as const
+
+/**
+ * 目标库是否为「首次初始化」：文件不存在、0 字节、没有 posts 表，或上述业务表全空。
+ * 只读探测，不创建/修改目标库。
+ */
+function isFirstRunTarget(): boolean {
+  if (!fs.existsSync(dbPath)) return true
+  try {
+    if (fs.statSync(dbPath).size === 0) return true
+    const probe = new Database(dbPath, { readonly: true, fileMustExist: true })
+    try {
+      const tables = new Set(
+        (
+          probe
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .all() as Array<{ name: string }>
+        ).map((row) => row.name),
+      )
+      for (const table of SEED_MANAGED_TABLES) {
+        if (!tables.has(table)) continue
+        if (table === 'categories') {
+          // 迁移 0004 预置保留分类 uncategorized（seed 自己也会重建），不算用户数据。
+          if (probe.prepare("SELECT 1 FROM categories WHERE slug <> 'uncategorized' LIMIT 1").get()) {
+            return false
+          }
+          continue
+        }
+        if (probe.prepare(`SELECT 1 FROM "${table}" LIMIT 1`).get()) return false
+      }
+      return true
+    } finally {
+      probe.close()
+    }
+  } catch {
+    // 打不开（权限/损坏/被占用）：按已有数据处理，交给下方守卫拒绝。
+    return false
+  }
+}
+
+const firstRun = isFirstRunTarget()
+
+if (!confirmed && !firstRun) {
   console.error(
     [
       '',
       '[admin] seed 已拒绝执行：会清空 posts / categories / tags / comments / guestbook /',
       '        reactions / views / settings，然后重建种子数据。',
+      `        目标库已有数据：${dbPath}`,
       '',
       '  确认目标是独立测试库后，追加 --yes 再运行：',
       '    DB_PATH=apps/admin/data/scratch.test.db npm run seed -w apps/admin -- --yes',
+      '',
+      '  全新/空库首次初始化无需 --yes：直接 npm run seed -w apps/admin（README 快速开始）。',
       '',
     ].join('\n'),
   )
   process.exit(1)
 }
-if (!dbPath.endsWith('.test.db')) {
-  if (!forceProd) {
-    console.error(
-      [
-        '',
-        '[admin] seed 已拒绝执行：DB_PATH 不是独立测试库（必须以 .test.db 结尾）。',
-        `        目标库：${dbPath}`,
-        '',
-        '  破坏性测试请改用测试库：',
-        '    DB_PATH=apps/admin/data/scratch.test.db npm run seed -w apps/admin -- --yes',
-        '',
-        '  确需覆盖生产库时，必须同时追加 --yes --force-prod（危险：会清空全部内容）：',
-        `    DB_PATH=${dbPath} npm run seed -w apps/admin -- --yes --force-prod`,
-        '',
-      ].join('\n'),
-    )
-    process.exit(2)
-  }
+if (!dbPath.endsWith('.test.db') && !forceProd && !firstRun) {
+  console.error(
+    [
+      '',
+      '[admin] seed 已拒绝执行：DB_PATH 不是独立测试库（必须以 .test.db 结尾）。',
+      `        目标库：${dbPath}`,
+      '',
+      '  破坏性测试请改用测试库：',
+      '    DB_PATH=apps/admin/data/scratch.test.db npm run seed -w apps/admin -- --yes',
+      '',
+      '  确需覆盖生产库时，必须同时追加 --yes --force-prod（危险：会清空全部内容）：',
+      `    DB_PATH=${dbPath} npm run seed -w apps/admin -- --yes --force-prod`,
+      '',
+    ].join('\n'),
+  )
+  process.exit(2)
+}
+if (!dbPath.endsWith('.test.db') && forceProd) {
   console.warn('!'.repeat(78))
   console.warn('[admin] --force-prod：目标不是 .test.db，仍会清空 posts/settings/categories…')
   console.warn(`[admin] 目标库：${dbPath}`)
   console.warn('[admin] 已生成 pre-seed 快照；出现问题可从快照恢复。')
   console.warn('!'.repeat(78))
+}
+if (firstRun && !confirmed) {
+  console.log('[admin] 首次初始化：目标库为空，跳过 --yes 确认（SPEC §8.7）。')
 }
 
 const snapshot = await preOpSnapshot('seed')

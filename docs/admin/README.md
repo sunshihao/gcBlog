@@ -44,8 +44,10 @@ apps/admin/
 ```bash
 npm install
 
-# 建库 + 种子数据：只允许 *.test.db 测试库（生产库 apps/admin/data/blog.db 禁跑 seed）。
+# 建库 + 种子数据：首次初始化（库不存在或业务表全空）直接跑，无需 --yes：
+#   npm run seed -w apps/admin          # 等价于 README 快速开始的原样命令
 # 3 篇已发布（含代码块/图片/长文 TOC）+ 1 篇草稿 + 2 个标签 + 3 个分类 + 2 条已审核评论
+# 已有数据的库必须 --yes，且只允许 *.test.db 测试库（生产库需再加 --force-prod）。
 DB_PATH=apps/admin/data/dev.test.db npm run seed -w apps/admin -- --yes
 
 # 开发模式（esbuild watch + 服务端），http://127.0.0.1:3000
