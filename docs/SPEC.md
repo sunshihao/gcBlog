@@ -442,3 +442,44 @@ guestbook(id INTEGER PK, author TEXT, email TEXT, body TEXT,
 - `GET /api/theme` 原样返回带后缀的字符串数组；`PUT /api/theme` 接受同样形状，`GET /api/theme/schema` 的该字段带 `itemSides:["left","right"]`。
 - 管理端 `/theme` 侧栏部件列表每行提供「默认 / 左 / 右」下拉（另有拖拽与 ↑/↓ 排序）；选「默认」写回纯 id。`sidebar_position` 的 help 文案：「未单独指定方向的部件默认停靠在这侧」。
 - 博客端：按条目的后缀决定渲染在哪一侧；无后缀部件落在 `sidebar_position` 指定的一侧。
+
+### 6.9 v1.9：导航 / 友链 / 文章图片 / 顶部波浪
+
+#### 6.9.1 顶部导航（page_config 组，+1）
+
+| 键 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `nav_items` | list | `["home","archives","tags","categories","about","guestbook","friends"]` | 顶部导航项与顺序 |
+
+- 可选值：`home`、`archives`、`tags`、`categories`、`about`、`guestbook`、`friends`、`search`、`rss`。
+- 顺序即显示顺序；不在列表中的不显示；数组为空或键缺失时前台回退默认顺序（home, archives, tags, categories, about, guestbook, friends）。
+- 管理端 `/theme` 用带中文名的排序控件（首页/归档/标签/分类/关于/留言板/友链/搜索/RSS），支持 ↑/↓ 排序与勾选显隐（从列表移除即隐藏）。
+- 校验：未知条目 → 400 `{error:"validation",details:{nav_items:"invalid_nav_item"}}`。
+
+#### 6.9.2 友链开关（page_config 组，+1）
+
+| 键 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `friends_enabled` | switch | true | 关闭后前台导航不显示友链入口、`/friends` 返回 404 |
+
+#### 6.9.3 文章图片默认展示（post 组，+6）
+
+| 键 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `image_max_width` | select(100% / 720px / 560px) | 100% | 正文图片最大宽度 |
+| `image_align` | select(center / left / right) | center | 正文图片水平对齐 |
+| `image_radius` | number(0–24) | 8 | 正文图片圆角（px） |
+| `image_shadow` | switch | false | 正文图片轻量阴影 |
+| `image_zoom` | switch | true | 点击图片灯箱放大 |
+| `image_caption` | switch | true | 用图片 alt 作为 figcaption 图注 |
+
+#### 6.9.4 顶部波浪（basic_style 组，+4）
+
+| 键 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `wave_enabled` | switch | true | 首页顶部装饰波浪 |
+| `wave_height` | number(24–160) | 60 | 波浪高度（px） |
+| `wave_speed` | number(0–3) | 1 | 动画速度倍率，0 表示静止 |
+| `wave_opacity` | number(0–1) | 1 | 波浪不透明度 |
+
+附：本版把 `sidebar_sticky` 的默认值从 `true` 改为 `false`（左右侧栏默认不吸顶滚动）；老配置里显式存了 `true` 的仍按 `true` 渲染，无需迁移。文章置顶见 6.9.5。

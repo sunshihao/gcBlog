@@ -2,8 +2,8 @@
  * 主题配置 schema（docs/SPEC.md §6.1 + §6.5 + §6.6，binding）。
  *
  * 8 组键：basic_info / basic_style / post / sidebar / page_config / pop_notice /
- * enhance / custom，合计 107 个键（v1.2 的 51 键 + v1.4 的 41 键 + v1.6 的 6 键 +
- * v1.7 的 9 键：police_icp_url、donate 5 键、cursor 3 键）。
+ * enhance / custom，合计 119 个键（v1.2 的 51 键 + v1.4 的 41 键 + v1.6 的 6 键 +
+ * v1.7 的 9 键 + v1.9 的 12 键：nav_items、friends_enabled、image_* 6、wave_* 4）。
  * 缺省值只存在代码里；数据库 `theme_config` 只存被改过的键（SPEC §6）。
  * 参考 halo-theme-dream2.0-plus（MIT）的设置结构，字段与文案按本项目重写。
  */
@@ -36,6 +36,11 @@ export interface ThemeField {
    * 设置后条目可为 `id` 或 `id@left` / `id@right`；未设置的 list 只接受纯 id。
    */
   itemSides?: string[]
+  /**
+   * list 字段专用：未知条目返回的错误码（SPEC §6.9.1 的 `invalid_nav_item`）。
+   * 缺省沿用 `invalid_item`；服务端专用，不随 schema 下发。
+   */
+  invalidItemError?: string
   help?: string
   min?: number
   max?: number
@@ -364,6 +369,40 @@ export const THEME_GROUPS: ThemeGroup[] = [
         default: true,
         help: '文章页顶部显示阅读进度条。',
       },
+      {
+        key: 'wave_enabled',
+        label: '顶部波浪',
+        type: 'switch',
+        default: true,
+        help: '首页顶部显示装饰波浪（v1.9）。',
+      },
+      {
+        key: 'wave_height',
+        label: '波浪高度',
+        type: 'number',
+        min: 24,
+        max: 160,
+        default: 60,
+        help: '波浪高度（px），建议 24–160。',
+      },
+      {
+        key: 'wave_speed',
+        label: '波浪速度',
+        type: 'number',
+        min: 0,
+        max: 3,
+        default: 1,
+        help: '波浪动画速度倍率（0–3），0 表示静止。',
+      },
+      {
+        key: 'wave_opacity',
+        label: '波浪不透明度',
+        type: 'number',
+        min: 0,
+        max: 1,
+        default: 1,
+        help: '波浪不透明度（0–1）。',
+      },
     ],
   },
   {
@@ -431,6 +470,52 @@ export const THEME_GROUPS: ThemeGroup[] = [
         max: 800,
         default: 480,
         help: '正文图片的最大高度（px）。',
+      },
+      {
+        key: 'image_max_width',
+        label: '正文图片最大宽度',
+        type: 'select',
+        options: ['100%', '720px', '560px'],
+        default: '100%',
+        help: '正文图片的最大宽度（v1.9）。',
+      },
+      {
+        key: 'image_align',
+        label: '正文图片对齐',
+        type: 'select',
+        options: ['center', 'left', 'right'],
+        default: 'center',
+        help: '正文图片水平对齐方式。',
+      },
+      {
+        key: 'image_radius',
+        label: '正文图片圆角',
+        type: 'number',
+        min: 0,
+        max: 24,
+        default: 8,
+        help: '正文图片圆角（px），0 表示直角。',
+      },
+      {
+        key: 'image_shadow',
+        label: '正文图片阴影',
+        type: 'switch',
+        default: false,
+        help: '为正文图片添加轻量阴影。',
+      },
+      {
+        key: 'image_zoom',
+        label: '正文图片点击放大',
+        type: 'switch',
+        default: true,
+        help: '点击正文图片打开灯箱放大。',
+      },
+      {
+        key: 'image_caption',
+        label: '正文图片图注',
+        type: 'switch',
+        default: true,
+        help: '用图片 alt 作为 figcaption 图注。',
       },
       {
         key: 'code_fold',
@@ -517,8 +602,8 @@ export const THEME_GROUPS: ThemeGroup[] = [
         key: 'sidebar_sticky',
         label: '侧栏吸顶',
         type: 'switch',
-        default: true,
-        help: '滚动时侧栏保持可见。',
+        default: false,
+        help: '滚动时侧栏保持可见。默认关闭（v1.9）；旧配置里显式存为 true 的仍保持吸顶。',
       },
       {
         key: 'profile_location',
@@ -607,6 +692,32 @@ export const THEME_GROUPS: ThemeGroup[] = [
     id: 'page_config',
     label: '页面',
     fields: [
+      {
+        key: 'nav_items',
+        label: '顶部导航',
+        type: 'list',
+        default: ['home', 'archives', 'tags', 'categories', 'about', 'guestbook', 'friends'],
+        options: [
+          'home',
+          'archives',
+          'tags',
+          'categories',
+          'about',
+          'guestbook',
+          'friends',
+          'search',
+          'rss',
+        ],
+        invalidItemError: 'invalid_nav_item',
+        help: '导航项与顺序（可拖动或用 ↑/↓ 调整，移除即隐藏）：首页、归档、标签、分类、关于、留言板、友链、搜索、RSS。留空或缺失时前台回退默认顺序。',
+      },
+      {
+        key: 'friends_enabled',
+        label: '友链入口',
+        type: 'switch',
+        default: true,
+        help: '关闭后前台导航不显示友链入口，/friends 返回 404。',
+      },
       {
         key: 'friends_intro',
         label: '友链页说明',
@@ -958,7 +1069,7 @@ export function validateThemeValue(field: ThemeField, value: unknown): ThemeVali
         if (typeof entry !== 'string') return { ok: false, error: 'expected_string_item' }
         const { id, side } = splitListItem(entry)
         if (field.options && !field.options.some((option) => String(option) === id)) {
-          return { ok: false, error: 'invalid_item' }
+          return { ok: false, error: field.invalidItemError ?? 'invalid_item' }
         }
         if (side !== null && (!field.itemSides || !field.itemSides.includes(side))) {
           // 非法后缀直接 400，不静默丢弃（SPEC §6.8）。
