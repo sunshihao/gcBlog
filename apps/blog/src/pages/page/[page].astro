@@ -1,6 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import ArchiveTimeline from '../../components/ArchiveTimeline.astro';
+import PostItem from '../../components/PostItem.astro';
 import Pagination from '../../components/Pagination.astro';
 import Sidebar from '../../components/Sidebar.astro';
 import PageRail from '../../components/PageRail.astro';
@@ -59,12 +59,18 @@ const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
         </div>
 
         {posts.length > 0 ? (
-          <ArchiveTimeline
-            posts={posts}
-            tagNames={tagNames}
-            group={theme.page.archives_group}
-            defaultCover={theme.post.default_cover}
-          />
+          <ul class="post-list post-list--home">
+            {posts.map((post) => (
+              <PostItem
+                post={post}
+                tagNames={tagNames}
+                variant="small"
+                coverMode={theme.post.list_cover_mode}
+                defaultCover={theme.post.default_cover}
+                headingLevel={3}
+              />
+            ))}
+          </ul>
         ) : (
           <p class="empty-state">这一页还没有文章。</p>
         )}

@@ -19,6 +19,7 @@ import { formatDate, readingLabel } from '../lib/format';
 import { mediaUrl } from '../lib/site';
 import { getTheme } from '../lib/theme';
 import '../styles/pinned.css';
+import '../styles/post-cover-full.css';
 
 interface Props {
   post: PostSummary;
@@ -57,6 +58,10 @@ const visibleTags = category
   ? post.tags.filter((tag) => tag !== category.slug)
   : post.tags;
 const hasCover = Boolean(cover) && coverMode !== 'none';
+// `list_cover_mode=full`: small cards stack the cover above the text instead
+// of the left thumbnail. The class also covers the no-cover placeholder art so
+// the layout stays predictable when a post falls back to `default_cover`.
+const fullCover = variant === 'small' && coverMode === 'full';
 const Heading = `h${headingLevel}` as 'h2' | 'h3';
 const date = formatDate(post.published_at, theme.basic.time_format);
 const viewLabel =
@@ -75,6 +80,7 @@ const classes = [
       ? 'card-small'
       : 'card-grid',
   variant === 'small' && !hasCover ? 'post-item--no-thumb' : '',
+  fullCover ? 'post-item--full-cover' : '',
   variant === 'card' && !hasCover ? 'post-item--no-cover' : '',
   pinned ? 'post-item--pinned' : '',
   featuredPin && pinned ? 'post-item--pin-featured' : '',

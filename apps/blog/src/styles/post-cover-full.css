@@ -1,0 +1,21 @@
+/* blog-961: `post.list_cover_mode = full` — list cards show the cover as a
+   full-width banner above the text instead of the left thumbnail. PostItem
+   adds `.post-item--full-cover` only to small variant cards in that mode; the
+   left-thumb rules in global.css keep winning for every other mode. */
+
+.post-item--small.post-item--full-cover {
+  flex-direction: column;
+}
+
+.post-item--small.post-item--full-cover .post-item__thumb {
+  flex: none;
+  width: 100%;
+  align-self: stretch;
+  aspect-ratio: 16 / 9;
+  clip-path: none;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.post-item--small.post-item--full-cover .card-content.main {
+  width: 100%;
+}
