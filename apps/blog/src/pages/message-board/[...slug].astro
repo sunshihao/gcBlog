@@ -16,8 +16,10 @@
  * a client framework and works as SSR HTML before that script runs.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import MarkdownEditor from '../../components/MarkdownEditor.astro';
 import PageRail from '../../components/PageRail.astro';
 import Sidebar from '../../components/Sidebar.astro';
+import { isUnsafeRichHtml } from '../../components/comment-editor';
 import { fetchAllSummaries, fetchTags, serverApiBase } from '../../lib/api';
 import { publicApiBase } from '../../lib/site';
 import { getTheme } from '../../lib/theme';
@@ -34,6 +36,7 @@ interface GuestbookEntry {
   id: number;
   author: string;
   body: string;
+  body_html?: string | null;
   created_at: string;
   reply_body: string | null;
   reply_at: string | null;
@@ -172,10 +175,7 @@ const tokens = pagerTokens(currentPage, totalPages);
                   <input name="email" type="email" maxlength="200" autocomplete="email" />
                 </label>
               </div>
-              <label>
-                内容
-                <textarea name="body" required minlength="2" maxlength="2000" rows="5"></textarea>
-              </label>
+              <MarkdownEditor id="gb-body" maxlength={2000} minlength={2} required />
               <div class="comment-form__hp" aria-hidden="true">
                 <label>
                   网址
@@ -222,7 +222,11 @@ const tokens = pagerTokens(currentPage, totalPages);
                         {relativeTime(entry.created_at)}
                       </time>
                     </div>
-                    <p class="gb-item__body">{entry.body}</p>
+                    {entry.body_html && !isUnsafeRichHtml(entry.body_html) ? (
+                      <div class="gb-item__body comment-body" set:html={entry.body_html} />
+                    ) : (
+                      <p class="gb-item__body comment-body comment-body--text">{entry.body}</p>
+                    )}
                     {entry.reply_body && (
                       <div class="gb-item__reply">
                         <p class="gb-item__reply-label">站长回复</p>
@@ -276,7 +280,7 @@ const tokens = pagerTokens(currentPage, totalPages);
                   <span class="gb-item__author" data-gb-author></span>
                   <time class="gb-item__time" data-gb-time data-gb-relative></time>
                 </div>
-                <p class="gb-item__body" data-gb-body></p>
+                <div class="gb-item__body comment-body" data-gb-body></div>
                 <div class="gb-item__reply" data-gb-reply>
                   <p class="gb-item__reply-label">站长回复</p>
                   <p class="gb-item__reply-body" data-gb-reply-body></p>
@@ -295,10 +299,13 @@ const tokens = pagerTokens(currentPage, totalPages);
   </div>
 
   <script>
+    import { initMarkdownEditors, renderRichBody } from '../../components/comment-editor';
+
     interface GuestbookEntry {
       id: number;
       author: string;
       body: string;
+      body_html?: string | null;
       created_at: string;
       reply_body: string | null;
       reply_at: string | null;
@@ -387,7 +394,7 @@ const tokens = pagerTokens(currentPage, totalPages);
         }
 
         const body = node.querySelector<HTMLElement>('[data-gb-body]');
-        if (body) body.textContent = entry.body;
+        if (body) renderRichBody(body, entry.body_html, entry.body);
 
         const reply = node.querySelector<HTMLElement>('[data-gb-reply]');
         if (!entry.reply_body) {
@@ -565,6 +572,8 @@ const tokens = pagerTokens(currentPage, totalPages);
       }
       window.setInterval(refreshTimes, 60_000);
     }
+
+    initMarkdownEditors();
 
     if (form) {
       const fieldLabels: Record<string, string> = {

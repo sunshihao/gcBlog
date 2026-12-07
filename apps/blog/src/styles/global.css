@@ -3785,8 +3785,85 @@ body.sidebar-open {
 
 .comment__body {
   margin: 0;
-  white-space: pre-line;
   overflow-wrap: break-word;
+}
+
+/* Rich comment body — backend-sanitised `body_html`; `--text` marks the
+   escaped plain-text fallback used for legacy rows without HTML. */
+.comment-body {
+  color: var(--text);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.comment-body--text {
+  white-space: pre-line;
+}
+
+.comment-body > :first-child {
+  margin-top: 0;
+}
+
+.comment-body > :last-child {
+  margin-bottom: 0;
+}
+
+.comment-body p {
+  margin: 0 0 0.7em;
+  line-height: 1.7;
+}
+
+.comment-body code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--code-bg);
+  color: var(--code-inline);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+.comment-body pre {
+  margin: 0.7em 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-inner);
+  background: var(--code-bg);
+  overflow-x: auto;
+}
+
+.comment-body pre code {
+  padding: 0;
+  background: none;
+  color: var(--text);
+  font-size: 0.85em;
+}
+
+.comment-body blockquote {
+  margin: 0.7em 0;
+  padding: 0.1em 0 0.1em 0.85em;
+  border-left: 3px solid var(--accent);
+  color: var(--muted);
+}
+
+.comment-body ul,
+.comment-body ol {
+  margin: 0.6em 0;
+  padding-left: 1.5em;
+}
+
+.comment-body li {
+  margin: 0.2em 0;
+  line-height: 1.7;
+}
+
+.comment-body a {
+  color: var(--text-strong);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.comment-body a:hover {
+  color: var(--accent-hover);
 }
 
 .comments__empty,
@@ -3859,6 +3936,106 @@ body.sidebar-open {
   margin: 0;
   color: var(--faint);
   font-size: 0.76rem;
+}
+
+/* Markdown composer (blog-9c1): toolbar + preview + counter. */
+.md-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.md-field__label {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.md-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.md-toolbar__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-inner);
+  background: var(--bg-deep);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.md-toolbar__btn:hover {
+  color: var(--text-strong);
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.md-toolbar__btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.md-toolbar__btn svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.md-toolbar__preview {
+  width: auto;
+  margin-left: auto;
+  padding: 0 0.7rem;
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.md-toolbar__preview[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.md-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.2rem 0.8rem;
+}
+
+.md-count {
+  margin-left: auto;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.md-count.is-over {
+  color: #e58f7c;
+}
+
+.md-preview {
+  min-height: 7.5rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-inner);
+  background: var(--bg-deep);
+}
+
+:root[data-theme="light"] .md-preview {
+  background: var(--surface-solid);
+}
+
+.md-preview__empty {
+  margin: 0;
+  color: var(--faint);
 }
 
 .button {
@@ -4032,7 +4209,6 @@ body.sidebar-open {
   margin: 0.35rem 0 0;
   color: var(--text);
   line-height: 1.7;
-  white-space: pre-line;
   overflow-wrap: anywhere;
 }
 

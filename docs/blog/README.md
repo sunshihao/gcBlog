@@ -95,7 +95,10 @@ Start apps/admin first (ADMIN_PORT=3000) or point BLOG_API_URL at a running API.
 
 **浏览器侧**（渐进增强，禁用 JS 时文章仍可正常阅读）：
 
-- `GET/POST /api/posts/:slug/comments` —— 加载已审核评论、提交新评论（进入待审核）
+- `GET/POST /api/posts/:slug/comments` —— 加载已审核评论、提交新评论（进入待审核）；
+  评论框带 Markdown 工具栏（粗体/斜体/行内代码/引用/链接/无序列表）、
+  Ctrl/Cmd+B/I/K、预览与字数计数（评论 0/5000、留言板 0/2000，超限禁用提交）。
+  列表优先渲染后端清洗过的 `body_html`，缺失时回退为转义纯文本（老数据可读）
 - `POST /api/posts/:slug/reactions` —— 点赞（`kind: "like"`，服务端按 visitor 幂等；本地 localStorage 记忆状态）
 - `POST /api/posts/:slug/views` —— 每次会话记一次浏览
 - `GET /api/guestbook?page=N&limit=20` —— 留言板第 2 页起的列表（构建期已渲染第 1 页；翻页走原生 fetch）
@@ -314,7 +317,8 @@ apps/blog/
   `<details>` 抽屉（默认收起，点击左下角「目录」展开）。浮层的目录只在桌面由
   悬浮工具栏的「目录」按钮拉起，不再自动展开。
 - **交互**：评论、点赞、浏览量的挂载点与请求逻辑未改动，只换皮；第二轮加入
-  代码窗、scroll spy 与悬浮工具后，文章页内联 + 打包 JS 合计约 8.9KB gzip
+  代码窗、scroll spy 与悬浮工具，第三轮加入 Markdown 评论框（共享
+  `comment-editor` 块 2.1KB gzip）后，文章页内联 + 打包 JS 合计约 11.4KB gzip
   （预算 30KB）。
 - **无障碍**：正文/次要文字/链接两套主题实测 ≥4.5:1；可见焦点环、跳过导航、
   连续标题层级；`prefers-reduced-motion` 下关闭滚动动画与 hover 位移。

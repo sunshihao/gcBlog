@@ -1,4 +1,5 @@
 ---
+import MarkdownEditor from './MarkdownEditor.astro';
 import { publicApiBase } from '../lib/site';
 
 interface Props {
@@ -28,10 +29,7 @@ const apiBase = publicApiBase;
         <input name="email" type="email" maxlength="200" autocomplete="email" />
       </label>
     </div>
-    <label>
-      内容
-      <textarea name="body" required maxlength="4000" rows="5"></textarea>
-    </label>
+    <MarkdownEditor id="comment-body" maxlength={5000} required />
     <div class="comment-form__footer">
       <button class="button" type="submit">提交评论</button>
       <p class="comment-form__hint">评论需审核后才会显示。</p>
@@ -41,6 +39,8 @@ const apiBase = publicApiBase;
 </section>
 
 <script>
+  import { initMarkdownEditors, renderRichBody } from './comment-editor';
+
   (() => {
   const root = document.querySelector<HTMLElement>('[data-comments]');
 
@@ -61,7 +61,15 @@ const apiBase = publicApiBase;
       if (status) status.textContent = text;
     }
 
-    function renderComments(comments: Array<{ id: number; author: string; body: string; created_at: string }>): void {
+    function renderComments(
+      comments: Array<{
+        id: number;
+        author: string;
+        body: string;
+        created_at: string;
+        body_html?: string | null;
+      }>,
+    ): void {
       if (!list) return;
       list.replaceChildren();
       if (comments.length === 0) {
@@ -89,9 +97,9 @@ const apiBase = publicApiBase;
           ? comment.created_at
           : dateFormatter.format(parsed);
 
-        const body = document.createElement('p');
-        body.className = 'comment__body';
-        body.textContent = comment.body;
+        const body = document.createElement('div');
+        body.className = 'comment__body comment-body';
+        renderRichBody(body, comment.body_html, comment.body);
 
         meta.append(author, time);
         item.append(meta, body);
@@ -111,6 +119,7 @@ const apiBase = publicApiBase;
           author: string;
           body: string;
           created_at: string;
+          body_html?: string | null;
         }>;
         renderComments(Array.isArray(comments) ? comments : []);
       } catch {
@@ -121,6 +130,8 @@ const apiBase = publicApiBase;
         list.append(error);
       }
     }
+
+    initMarkdownEditors();
 
     if (form) {
       form.hidden = false;

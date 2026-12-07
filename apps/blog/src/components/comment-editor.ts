@@ -1,0 +1,276 @@
+/**
+ * Markdown comment composer (blog-9c1).
+ *
+ * Wires the toolbar / shortcuts / preview / counter of every
+ * `[data-md-editor]` field inside a form, and renders `body_html` comments
+ * with a plain-text fallback for legacy rows.
+ *
+ * The preview renderer is deliberately tiny and local: the input is escaped
+ * first, so it can only produce the tags built here — no third-party parser,
+ * no `innerHTML` from user input. The backend sanitises `body_html` before it
+ * reaches the page; `isUnsafeRichHtml` is only defence in depth.
+ */
+
+const TOOLBAR_SNIPPET: Record<string, [before: string, after: string, placeholder: string]> = {
+  bold: ['**', '**', '粗体'],
+  italic: ['*', '*', '斜体'],
+  code: ['`', '`', 'code'],
+};
+
+const UNSAFE_RICH_HTML = /<(?:script|style|iframe|object|embed|form)\b|javascript:|on[a-z]+\s*=/i;
+
+export function isUnsafeRichHtml(html: string): boolean {
+  return UNSAFE_RICH_HTML.test(html);
+}
+
+/** Fill a comment body: backend-sanitised HTML, else escaped plain text. */
+export function renderRichBody(
+  el: HTMLElement,
+  html: string | null | undefined,
+  text: string,
+): void {
+  if (typeof html === 'string' && html.trim() !== '' && !isUnsafeRichHtml(html)) {
+    el.innerHTML = html;
+    el.classList.remove('comment-body--text');
+  } else {
+    el.textContent = text;
+    el.classList.add('comment-body--text');
+  }
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** Inline emphasis on already-escaped text; code spans and links are stashed. */
+function renderInline(text: string): string {
+  const tokens: string[] = [];
+  const stash = (html: string): string => {
+    tokens.push(html);
+    return `\u0000${tokens.length - 1}\u0000`;
+  };
+
+  let out = text.replace(/`([^`\n]+)`/g, (_match, code: string) => stash(`<code>${code}</code>`));
+  out = out.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (match, label: string, url: string) =>
+    /^(https?:\/\/|mailto:)/i.test(url)
+      ? stash(`<a href="${url}" rel="nofollow noopener" target="_blank">${label}</a>`)
+      : match,
+  );
+  out = out.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
+  out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+  out = out.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
+  return out.replace(/\u0000(\d+)\u0000/g, (_match, index: string) => tokens[Number(index)] ?? '');
+}
+
+/** Tiny Markdown block renderer for the preview pane. */
+export function renderMarkdown(source: string): string {
+  const lines = source.replace(/\r\n?/g, '\n').split('\n');
+  const blocks: string[] = [];
+  const isFence = (line: string): boolean => /^```/.test(line);
+  const isQuote = (line: string): boolean => /^\s*>\s?/.test(line);
+  const isList = (line: string): boolean => /^\s*(?:[-*+]|\d+[.)])\s+/.test(line);
+  let index = 0;
+
+  while (index < lines.length) {
+    const line = lines[index];
+
+    if (isFence(line)) {
+      const lang = line.slice(3).trim();
+      const body: string[] = [];
+      index += 1;
+      while (index < lines.length && !isFence(lines[index])) body.push(lines[index++]);
+      index += 1; // closing fence (or EOF)
+      const cls = lang ? ` class="language-${escapeHtml(lang)}"` : '';
+      blocks.push(`<pre><code${cls}>${escapeHtml(body.join('\n'))}</code></pre>`);
+    } else if (isQuote(line)) {
+      const body: string[] = [];
+      while (index < lines.length && isQuote(lines[index])) {
+        body.push(lines[index++].replace(/^\s*>\s?/, ''));
+      }
+      blocks.push(`<blockquote>${renderMarkdown(body.join('\n'))}</blockquote>`);
+    } else if (isList(line)) {
+      const ordered = /^\s*\d+[.)]\s+/.test(line);
+      const items: string[] = [];
+      while (index < lines.length && isList(lines[index])) {
+        const match = lines[index++].match(/^\s*(?:[-*+]|\d+[.)])\s+(.*)$/);
+        items.push(`<li>${renderInline(escapeHtml(match?.[1] ?? ''))}</li>`);
+      }
+      blocks.push(`<${ordered ? 'ol' : 'ul'}>${items.join('')}</${ordered ? 'ol' : 'ul'}>`);
+    } else if (line.trim() === '') {
+      index += 1;
+    } else {
+      const body: string[] = [];
+      while (
+        index < lines.length &&
+        lines[index].trim() !== '' &&
+        !isFence(lines[index]) &&
+        !isQuote(lines[index]) &&
+        !isList(lines[index])
+      ) {
+        body.push(lines[index++]);
+      }
+      blocks.push(`<p>${body.map((text) => renderInline(escapeHtml(text))).join('<br>')}</p>`);
+    }
+  }
+
+  return blocks.join('');
+}
+
+function dispatchInput(textarea: HTMLTextAreaElement): void {
+  textarea.focus();
+  textarea.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function insertSnippet(
+  textarea: HTMLTextAreaElement,
+  before: string,
+  after: string,
+  placeholder: string,
+): void {
+  const start = textarea.selectionStart ?? textarea.value.length;
+  const end = textarea.selectionEnd ?? start;
+  const selected = textarea.value.slice(start, end);
+  const text = selected || placeholder;
+  textarea.setRangeText(before + text + after, start, end, 'end');
+  const textStart = start + before.length;
+  textarea.setSelectionRange(textStart, textStart + text.length);
+  dispatchInput(textarea);
+}
+
+function insertLink(textarea: HTMLTextAreaElement): void {
+  const start = textarea.selectionStart ?? textarea.value.length;
+  const end = textarea.selectionEnd ?? start;
+  const selected = textarea.value.slice(start, end);
+  if (selected) {
+    textarea.setRangeText(`[${selected}](url)`, start, end, 'end');
+    const urlStart = start + selected.length + 3; // '[' + text + ']('
+    textarea.setSelectionRange(urlStart, urlStart + 3);
+  } else {
+    textarea.setRangeText('[链接文字](url)', start, end, 'end');
+    textarea.setSelectionRange(start + 1, start + 5);
+  }
+  dispatchInput(textarea);
+}
+
+/** Toggle a line prefix (`> ` / `- `) over every line touched by the selection. */
+function toggleLinePrefix(textarea: HTMLTextAreaElement, prefix: string): void {
+  const value = textarea.value;
+  const start = textarea.selectionStart ?? value.length;
+  const end = textarea.selectionEnd ?? start;
+  const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+  let lineEnd = value.indexOf('\n', end);
+  if (lineEnd === -1) lineEnd = value.length;
+
+  const lines = value.slice(lineStart, lineEnd).split('\n');
+  const hasPrefix = lines.every((line) => line.startsWith(prefix));
+  const next = lines.map((line) => (hasPrefix ? line.slice(prefix.length) : prefix + line)).join('\n');
+  textarea.setRangeText(next, lineStart, lineEnd, 'select');
+  dispatchInput(textarea);
+}
+
+function initEditor(form: HTMLFormElement): void {
+  const field = form.querySelector<HTMLElement>('[data-md-editor]');
+  const textarea = field?.querySelector<HTMLTextAreaElement>('textarea[name="body"]');
+  if (!field || !textarea) return;
+
+  const toolbar = field.querySelector<HTMLElement>('.md-toolbar');
+  const previewButton = field.querySelector<HTMLButtonElement>('[data-md-preview]');
+  const previewLabel = field.querySelector<HTMLElement>('[data-md-preview-label]');
+  const previewPanel = field.querySelector<HTMLElement>('[data-md-preview-panel]');
+  const countEl = field.querySelector<HTMLElement>('[data-md-count]');
+  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+  const max = Number(textarea.getAttribute('maxlength')) || Number.MAX_SAFE_INTEGER;
+  let previewing = false;
+  let wasOver = false;
+
+  const syncCount = (): void => {
+    const length = textarea.value.length;
+    if (countEl) {
+      countEl.textContent = `${length}/${max}`;
+      countEl.classList.toggle('is-over', length > max);
+    }
+    const over = length > max;
+    if (over !== wasOver) {
+      wasOver = over;
+      if (submit) submit.disabled = over;
+    }
+  };
+
+  const updatePreview = (): void => {
+    if (!previewPanel) return;
+    const rendered = renderMarkdown(textarea.value);
+    previewPanel.innerHTML = rendered || '<p class="md-preview__empty">还没有可预览的内容。</p>';
+  };
+
+  const setPreview = (next: boolean): void => {
+    previewing = next;
+    textarea.hidden = next;
+    if (previewPanel) previewPanel.hidden = !next;
+    if (previewButton) {
+      previewButton.setAttribute('aria-pressed', next ? 'true' : 'false');
+      previewButton.setAttribute('aria-label', next ? '返回编辑' : '预览');
+      previewButton.title = next ? '返回编辑' : '预览 Markdown';
+    }
+    if (previewLabel) previewLabel.textContent = next ? '编辑' : '预览';
+    if (next) updatePreview();
+    else textarea.focus();
+  };
+
+  toolbar?.addEventListener('click', (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('button[data-md-action]');
+    if (!button) return;
+    const action = button.dataset.mdAction ?? '';
+    if (action === 'quote') toggleLinePrefix(textarea, '> ');
+    else if (action === 'list') toggleLinePrefix(textarea, '- ');
+    else if (action === 'link') insertLink(textarea);
+    else {
+      const snippet = TOOLBAR_SNIPPET[action];
+      if (snippet) insertSnippet(textarea, ...snippet);
+    }
+  });
+
+  previewButton?.addEventListener('click', () => setPreview(!previewing));
+
+  textarea.addEventListener('keydown', (event) => {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+    // Never hijack an input-method composition (IME) session.
+    if (event.isComposing || event.keyCode === 229) return;
+    const key = event.key.toLowerCase();
+    if (key === 'b') {
+      event.preventDefault();
+      insertSnippet(textarea, ...TOOLBAR_SNIPPET.bold);
+    } else if (key === 'i') {
+      event.preventDefault();
+      insertSnippet(textarea, ...TOOLBAR_SNIPPET.italic);
+    } else if (key === 'k') {
+      event.preventDefault();
+      insertLink(textarea);
+    }
+  });
+
+  textarea.addEventListener('input', () => {
+    syncCount();
+    if (previewing) updatePreview();
+  });
+
+  form.addEventListener('reset', () => {
+    window.setTimeout(() => {
+      syncCount();
+      if (previewing) updatePreview();
+    }, 0);
+  });
+
+  syncCount();
+}
+
+/** Wire every Markdown field on the page. Safe to call once per page. */
+export function initMarkdownEditors(): void {
+  for (const form of document.querySelectorAll('form')) {
+    if (form.querySelector('[data-md-editor]')) initEditor(form);
+  }
+}

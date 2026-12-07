@@ -1,0 +1,124 @@
+---
+/**
+ * Markdown composer field (blog-9c1).
+ *
+ * Presentational only: a labelled textarea with a six-button Markdown
+ * toolbar, a preview toggle, a one-line policy hint and a live character
+ * counter. Behaviour lives in `comment-editor.ts`, imported by the page
+ * scripts that call `initMarkdownEditors()`.
+ */
+interface Props {
+  id: string;
+  maxlength: number;
+  rows?: number;
+  required?: boolean;
+  minlength?: number;
+}
+
+const { id, maxlength, rows = 5, required = false, minlength } = Astro.props;
+const hintId = `${id}-hint`;
+---
+
+<div class="md-field" data-md-editor>
+  <label class="md-field__label" for={id}>内容</label>
+
+  <div class="md-toolbar" role="toolbar" aria-label="Markdown 工具栏">
+    <button
+      class="md-toolbar__btn"
+      type="button"
+      data-md-action="bold"
+      aria-label="粗体"
+      title="粗体（Ctrl/Cmd+B）"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M7 5h6.2a3.5 3.5 0 0 1 0 7H7Zm0 7h7.2a3.5 3.5 0 0 1 0 7H7Z"></path>
+      </svg>
+    </button>
+    <button
+      class="md-toolbar__btn"
+      type="button"
+      data-md-action="italic"
+      aria-label="斜体"
+      title="斜体（Ctrl/Cmd+I）"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10 5h8M6 19h8M14.5 5 9.5 19"></path>
+      </svg>
+    </button>
+    <button
+      class="md-toolbar__btn"
+      type="button"
+      data-md-action="code"
+      aria-label="行内代码"
+      title="行内代码"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m9 7-4 5 4 5M15 7l4 5-4 5"></path>
+      </svg>
+    </button>
+    <button
+      class="md-toolbar__btn"
+      type="button"
+      data-md-action="quote"
+      aria-label="引用"
+      title="引用"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5 5v14M9 7h10M9 12h10M9 17h7"></path>
+      </svg>
+    </button>
+    <button
+      class="md-toolbar__btn"
+      type="button"
+      data-md-action="link"
+      aria-label="插入链接"
+      title="插入链接（Ctrl/Cmd+K）"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10.5 13.5a4 4 0 0 0 5.6 0l2.4-2.4a4 4 0 0 0-5.6-5.6l-1.2 1.2"></path>
+        <path d="M13.5 10.5a4 4 0 0 0-5.6 0l-2.4 2.4a4 4 0 0 0 5.6 5.6l1.2-1.2"></path>
+      </svg>
+    </button>
+    <button
+      class="md-toolbar__btn"
+      type="button"
+      data-md-action="list"
+      aria-label="无序列表"
+      title="无序列表"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 6h11M9 12h11M9 18h11"></path>
+        <circle cx="4.5" cy="6" r="1"></circle>
+        <circle cx="4.5" cy="12" r="1"></circle>
+        <circle cx="4.5" cy="18" r="1"></circle>
+      </svg>
+    </button>
+    <button
+      class="md-toolbar__btn md-toolbar__preview"
+      type="button"
+      data-md-preview
+      aria-pressed="false"
+      aria-label="预览"
+      title="预览 Markdown"
+    >
+      <span data-md-preview-label>预览</span>
+    </button>
+  </div>
+
+  <textarea
+    id={id}
+    name="body"
+    required={required}
+    minlength={minlength}
+    maxlength={maxlength}
+    rows={rows}
+    aria-describedby={hintId}
+  ></textarea>
+
+  <div class="md-foot">
+    <p class="comment-form__hint" id={hintId}>支持 Markdown，禁止图片与外链堆砌（最多 3 个链接）。</p>
+    <span class="md-count" data-md-count>0/{maxlength}</span>
+  </div>
+
+  <div class="md-preview comment-body" data-md-preview-panel hidden aria-live="polite"></div>
+</div>
