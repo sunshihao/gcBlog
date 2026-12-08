@@ -6,6 +6,13 @@
  * passes QA_DB_PATH so the storage-layer assertions can verify that
  * `theme_config` only stores changed keys.
  *
+ * SAFETY (bead blog-5lp): this suite calls POST /api/theme/reset, which is
+ * destructive. `ADMIN_BASE_URL` is **required** (no default; a missing value
+ * makes every request throw) and a port-3000 target is refused unless
+ * ALLOW_LIVE_DB=1. The admin itself must run with ADMIN_ALLOW_RESET=1, or
+ * every reset answers 403 `reset_disabled` — never point this suite at a live
+ * instance.
+ *
  * Tests run sequentially: the suite resets the theme, then walks through
  * validation, partial update and both reset variants, leaving the database
  * at the built-in defaults for the build-time suite that follows.
@@ -19,12 +26,17 @@ import { test } from 'node:test'
 
 import {
   assertErrorBody,
+  assertSafeAdminBase,
   clearSession,
   jsonRequest,
   login,
 } from './helpers.mjs'
 
-/** SPEC §6.1 + §6.5–§6.8: 8 groups, 107 keys (v1.2 51 + v1.4 41 + v1.6 6 + v1.7 9). */
+// 双重保险：helpers 在 import 时已经检查过一次；这里再查一次，保证直接
+// `node --test tests/theme.test.mjs` 不会在缺配置时发出任何 HTTP 请求。
+assertSafeAdminBase()
+
+/** SPEC §6.1 + §6.5–§6.9 及后续增量：8 groups, 123 keys（以 schema 实际下发为准）。 */
 const GROUP_IDS = [
   'basic_info',
   'basic_style',
@@ -35,7 +47,12 @@ const GROUP_IDS = [
   'enhance',
   'custom',
 ]
-const KEY_COUNT = 107
+/**
+ * SPEC §6.1(51) + §6.5(41) + §6.6(6) + §6.7(9) + §6.9(14) = 121 键，
+ * 再加上后续增量（cover_from_body、police_icp_url 等），实际 schema 为 123 键。
+ * 以 `GET /api/theme/schema` 实际下发为准（docs/admin/README.md 同步记 123）。
+ */
+const KEY_COUNT = 123
 
 /** Spot checks against the SPEC §6.1 default column. */
 const SPEC_DEFAULTS = {
@@ -57,7 +74,8 @@ const SPEC_DEFAULTS = {
   show_related: true,
   show_prev_next: true,
   sidebar_widgets: ['profile', 'categories', 'tags', 'recent', 'random', 'notice'],
-  sidebar_sticky: true,
+  // SPEC §6.9.5 附：v1.9 起默认不吸顶（老配置显式 true 的仍按 true）。
+  sidebar_sticky: false,
   profile_stats: 'posts',
   archives_group: 'year',
   pop_enabled: false,
@@ -147,7 +165,7 @@ test('theme: GET is public; schema/PUT/reset are 401 without a session', async (
   assertErrorBody(assert, reset.data, 'unauthorized')
 })
 
-test('theme: admin session unlocks the schema (8 groups / 107 fields)', async () => {
+test('theme: admin session unlocks the schema (8 groups / 123 fields)', async () => {
   const { res } = await login()
   assert.equal(res.status, 204)
 
@@ -191,9 +209,9 @@ test('theme: admin session unlocks the schema (8 groups / 107 fields)', async ()
       'donate_wechat',
       'donate_alipay',
       'friends_avatar_default',
-      'cursor_custom',
+      'cursor_image',
     ],
-    'attachment fields drive the media-library picker (SPEC §6.3/§6.5/§6.7)',
+    'attachment fields drive the media-library picker (SPEC §6.3/§6.5/§6.7/§6.9.7)',
   )
   assert.deepEqual(byKey.get('font_size').options, [15, 16, 17, 18])
   assert.deepEqual(byKey.get('list_cover_mode').options, ['full', 'left', 'none'])
@@ -202,7 +220,7 @@ test('theme: admin session unlocks the schema (8 groups / 107 fields)', async ()
   assert.equal(byKey.get('content_width').max, 900)
 })
 
-test('theme: GET returns all 107 defaults merged, matching the schema defaults', async () => {
+test('theme: GET returns all 123 defaults merged, matching the schema defaults', async () => {
   const { res: resetRes, data: resetData } = await resetTheme({})
   assert.equal(resetRes.status, 200, 'reset before the defaults check')
   assert.ok(resetData.reset >= 0)

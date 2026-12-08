@@ -23,7 +23,10 @@
 1. **生产库禁跑 seed。** seed 只接受 `*.test.db`；覆盖生产库必须 `--yes --force-prod`
    同时给出（先确认有最新快照）。
 2. **破坏性验证必须 `DB_PATH=*.test.db`。** 测试库 + 独立端口，绝不指向
-   `apps/admin/data/blog.db`。
+   `apps/admin/data/blog.db`。自 2026-12-08（bead blog-5lp）起另有两道代码防线：
+   `POST /api/theme/reset` 未设 `ADMIN_ALLOW_RESET=1` 时返回 `403 reset_disabled`
+   （库不变，生产 `.env.admin` 永远不设该变量）；`tests/helpers.mjs` 缺少
+   `ADMIN_BASE_URL` 或指向 3000 而未设 `ALLOW_LIVE_DB=1` 时直接退出，不发任何请求。
 3. **出现数据异常先用 `backups/history/` 里最近的快照恢复。** 没有合适的历史快照时，
    用 `apps/admin/data/pre-<op>-<ts>.db` 自动快照。
 
@@ -74,3 +77,8 @@ npm run start -w apps/admin
   `apps/admin/data/blog.db` 并写入 QA 夹具（`qa-cat-post` 等），47 篇导入文章丢失；
   靠重跑 Halo 导入恢复。此后 seed 对非 `*.test.db` 硬失败（exit 2），并为
   seed / import-halo / theme reset 增加自动快照；测试与门禁默认不再指向生产库。
+- **2026-12-08**：`tests/theme.test.mjs` 直接 `node --test` 跑，`ADMIN_BASE_URL`
+  缺省回落到 3000，命中 live admin；`POST /api/theme/reset` 连续 5 次清空用户
+  24 个主题键（快照里是 QA 夹具 `QA Footer 7f3a`）。`backups/history/` 快照恢复。
+  此后（bead blog-5lp）测试 helper 无默认端口并对 3000 硬拒绝；
+  reset 增加 `ADMIN_ALLOW_RESET=1` 服务端守卫（生产永不开）。

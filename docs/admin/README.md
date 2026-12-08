@@ -116,6 +116,9 @@ npm run test -w apps/admin      # 预览与博客端 marked 配置一致性回�
 2. **破坏性验证必须 `DB_PATH=*.test.db`。** seed、Halo 导入重跑、`POST /api/theme/reset`
    的测试一律指向独立测试库 + 独立端口；门禁 `qa-gate.test.db` 与主题端到端
    `theme-e2e.test.db` 就是模板。测试的存储层断言默认跳过，不再回落到生产库。
+   2026-12-08 起还有两道代码防线：`POST /api/theme/reset` 未设 `ADMIN_ALLOW_RESET=1`
+   时返回 `403 reset_disabled`（库不变）；`tests/helpers.mjs` 没有 `ADMIN_BASE_URL`
+   直接退出，指向 3000 且未设 `ALLOW_LIVE_DB=1` 也直接退出（一个 HTTP 请求都不发）。
 3. **出现数据异常先用 `backups/history/` 里最近的快照恢复。** 本机看护脚本每 10 分钟
    对生产库做在线快照（`backups/history/blog-YYYYMMDD-HHMM.db`，保留 72 份，状态见
    `snapshot.log`）；部署机见 [`docs/DEPLOY.md`](../DEPLOY.md) §3.5。此外每次
@@ -154,11 +157,31 @@ ADMIN_PORT=3101 npm run start -w apps/admin
   `400 {"error":"confirm_required"}`。重置前自动生成整库快照 `pre-theme-reset-*.db`
   （保留 5 份），并把当前 `theme_config` 全量导出到数据库文件同目录的
   `theme-backup-<ISO>.json`（响应里带 `backup` 路径，保留 10 份）。
+- **reset 还有环境守卫（2026-12-08 事故，bead blog-5lp）**：未设置 `ADMIN_ALLOW_RESET=1`
+  时一律 `403 {"error":"reset_disabled"}`，库不变；`NODE_ENV=production` 下永久禁用
+  （即使设了变量）。`.env.admin` 与 systemd unit **不要**设置该变量；只有 QA 脚本启动的
+  `*.test.db` 临时实例才设 `ADMIN_ALLOW_RESET=1`（`scripts/qa/theme-e2e.sh` 已内置）。
+  本地临时验证：`ADMIN_ALLOW_RESET=1 DB_PATH=…/x.test.db npm run start -w apps/admin`。
 - `npm run seed` 默认拒绝执行（不带 `--yes` exit 1）；目标库不以 `.test.db` 结尾且没有
   `--force-prod` 时 exit 2（两道检查都在打开数据库之前）。示例：
   `DB_PATH=apps/admin/data/scratch.test.db npm run seed -w apps/admin -- --yes`。
 - `npm run import-halo` 实跑（非 `--dry-run`）前自动生成 `pre-import-halo-*.db` 快照。
 - 测试结束后删除测试库（含 `-wal` / `-shm`）与测试上传目录；生产数据只通过复制备份操作。
+- 契约测试（`tests/*.mjs`）必须显式指定 `ADMIN_BASE_URL`，否则 `tests/helpers.mjs` 直接
+  exit 1（一个请求都不发）；端口是 3000（live 默认端口）时还要 `ALLOW_LIVE_DB=1` 才放行。
+  模板：
+
+  ```bash
+  # 临时实例（3311 + *.test.db），theme reset 类套件需要 ADMIN_ALLOW_RESET=1
+  DB_PATH=apps/admin/data/scratch.test.db UPLOAD_DIR=apps/admin/data/test-uploads \
+  ADMIN_PORT=3311 ADMIN_ALLOW_RESET=1 npm run start -w apps/admin &
+
+  ADMIN_BASE_URL=http://127.0.0.1:3311 QA_DB_PATH="$PWD/apps/admin/data/scratch.test.db" \
+    node --test tests/theme.test.mjs tests/reset-guard.test.mjs
+  ```
+
+  门禁 `bash scripts/qa/gate.sh` / 主题端到端 `bash scripts/qa/theme-e2e.sh` 会自动完成
+  这套配置（包括 `ADMIN_ALLOW_RESET=1` 与 1e 的「关闭时 403」探针），手动跑套件时才需要照抄。
 
 ## 管理端页面
 
@@ -384,6 +407,8 @@ schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**8 组、12
   `music_id` 额外校验：纯数字或含 `id=<数字>` 的链接，保存时归一化为纯数字 ID，否则 400
   `{"details":{"music_id":"expected_music_id"}}`；空串表示未设置。
 - **reset**：body `{"group":"basic_info"}` 只重置该组；`{}` 或空 body 重置全部；未知组 400。响应 `{reset:n}`。
+  服务端需 `ADMIN_ALLOW_RESET=1`（且非 `NODE_ENV=production`），否则未登录 401 之后一律
+  `403 {"error":"reset_disabled"}`；生产部署不要设置该变量。
 
 v1.4 扩展（SPEC §6.5）在原 7 组上补 41 键，并新增 `enhance`（「增强」）组：
 basic_info 补 favicon / time_format / police_icp / site_birthday / copy_notice /

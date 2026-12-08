@@ -7,7 +7,8 @@
 #   2. build admin + seed a fresh scratch database (qa-gate.test.db — the
 #      destructive seed guard requires --yes and a standalone test DB)
 #   3. boot the admin (README's `npm run dev` command) and run
-#      tests/taxonomy.test.mjs then tests/api.test.mjs
+#      tests/taxonomy.test.mjs then tests/api.test.mjs, then the reset-guard
+#      suite (tests/reset-guard.test.mjs, bead blog-5lp)
 #   4. build the blog against that API and run tests/blog.test.mjs and
 #      tests/dream2.test.mjs on the dist (the admin stays up for the latter:
 #      its fixture rebuild flips theme config, then restores it)
@@ -157,6 +158,7 @@ say ""
 require_free_port "$ADMIN_PORT" "admin"
 say "starting admin on $ADMIN_BASE ..."
 ADMIN_PASSWORD=admin ADMIN_PORT="$ADMIN_PORT" DB_PATH="$QA_DB_REL" \
+  ADMIN_ALLOW_RESET=1 \
   npm run dev -w apps/admin >"$ARTIFACTS/admin-dev.log" 2>&1 &
 ADMIN_PID=$!
 ADMIN_STARTED=1
@@ -166,25 +168,38 @@ if wait_http "$ADMIN_BASE/api/auth/me"; then
   # Taxonomy runs first: it needs the pristine seed, cleans up after itself,
   # and rebuilds the blog once with a fixture post (category ≠ first tag)
   # before step 3a rebuilds the default site for the blog suite.
+  # ALLOW_LIVE_DB=1：门禁默认就用 3000（live 端口），但 DB_PATH 是
+  # *.test.db scratch 库；tests/helpers.mjs 的端口守卫需要这个显式确认。
   if ADMIN_BASE_URL="$ADMIN_BASE" ADMIN_PASSWORD=admin \
-      QA_DB_PATH="$QA_DB" \
+      QA_DB_PATH="$QA_DB" ALLOW_LIVE_DB=1 \
       node --test tests/taxonomy.test.mjs >"$ARTIFACTS/taxonomy-tests.log" 2>&1; then
     step_pass "2b. taxonomy contract suite (tests/taxonomy.test.mjs)"
   else
     step_fail "2b. taxonomy contract suite (tests/taxonomy.test.mjs)"
   fi
   if ADMIN_BASE_URL="$ADMIN_BASE" ADMIN_PASSWORD=admin \
-      QA_DB_PATH="$QA_DB" \
+      QA_DB_PATH="$QA_DB" ALLOW_LIVE_DB=1 \
       node --test tests/api.test.mjs >"$ARTIFACTS/api-tests.log" 2>&1; then
     step_pass "2c. API contract suite (tests/api.test.mjs)"
   else
     step_fail "2c. API contract suite (tests/api.test.mjs)"
+  fi
+  # Reset guard (bead blog-5lp): helpers must refuse unsafe targets without a
+  # request; the admin was booted with ADMIN_ALLOW_RESET=1, so an authenticated
+  # reset must still succeed here (RESET_GUARD_EXPECT defaults to "enabled").
+  if ADMIN_BASE_URL="$ADMIN_BASE" ADMIN_PASSWORD=admin \
+      QA_DB_PATH="$QA_DB" ALLOW_LIVE_DB=1 \
+      node --test tests/reset-guard.test.mjs >"$ARTIFACTS/reset-guard-tests.log" 2>&1; then
+    step_pass "2d. reset guard suite (tests/reset-guard.test.mjs)"
+  else
+    step_fail "2d. reset guard suite (tests/reset-guard.test.mjs)"
   fi
 else
   step_fail "2a. admin failed to start"
   tail -40 "$ARTIFACTS/admin-dev.log"
   step_fail "2b. taxonomy contract suite (admin unavailable)"
   step_fail "2c. API contract suite (admin unavailable)"
+  step_fail "2d. reset guard suite (admin unavailable)"
 fi
 
 # ---------------------------------------------------------------------------
@@ -219,7 +234,7 @@ if [ -d apps/blog/dist ]; then
       step_fail "3c. blog output suite (tests/blog.test.mjs)"
     fi
     if SITE_BASE_URL="$SITE_BASE" DIST_DIR="$ROOT/apps/blog/dist" BLOG_API_URL="$ADMIN_BASE" \
-        ADMIN_BASE_URL="$ADMIN_BASE" ADMIN_PASSWORD=admin \
+        ADMIN_BASE_URL="$ADMIN_BASE" ADMIN_PASSWORD=admin ALLOW_LIVE_DB=1 \
         node --test tests/dream2.test.mjs >"$ARTIFACTS/dream2-tests.log" 2>&1; then
       step_pass "3d. Dream2.0 layout suite (tests/dream2.test.mjs)"
     else

@@ -16,10 +16,13 @@
 #      warning (SPEC §6.4)
 #   7. sanity-check the literal dead-port build (content API unreachable fails
 #      per SPEC §5; recorded as INFO, the theme-specific fallback is step 6)
+#   Plus (bead blog-5lp): the main admin runs with ADMIN_ALLOW_RESET=1; a second
+#   guarded instance (no ADMIN_ALLOW_RESET) must answer 403 reset_disabled and
+#   leave theme_config untouched (step 1e).
 #
 # Environment overrides:
 #   QA_THEME_ADMIN_PORT (default 3311), QA_THEME_SITE_PORT (default 4411),
-#   QA_THEME_PROXY_PORT (default 4511),
+#   QA_THEME_PROXY_PORT (default 4511), QA_THEME_GUARD_PORT (default 3312),
 #   QA_THEME_DB_REL (default apps/admin/data/theme-e2e.test.db; must end .test.db),
 #   QA_SKIP_INSTALL=1, QA_KEEP_ARTIFACTS=1
 set -uo pipefail
@@ -30,9 +33,11 @@ cd "$ROOT"
 ADMIN_PORT="${QA_THEME_ADMIN_PORT:-3311}"
 SITE_PORT="${QA_THEME_SITE_PORT:-4411}"
 PROXY_PORT="${QA_THEME_PROXY_PORT:-4511}"
+GUARD_PORT="${QA_THEME_GUARD_PORT:-3312}"
 ADMIN_BASE="http://127.0.0.1:${ADMIN_PORT}"
 SITE_BASE="http://127.0.0.1:${SITE_PORT}"
 PROXY_BASE="http://127.0.0.1:${PROXY_PORT}"
+GUARD_BASE="http://127.0.0.1:${GUARD_PORT}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin}"
 # 破坏性脚本：只允许测试库；绝不指向生产库 apps/admin/data/blog.db。
 DB_REL="${QA_THEME_DB_REL:-apps/admin/data/theme-e2e.test.db}"
@@ -52,9 +57,11 @@ FAIL=0
 ADMIN_PID=""
 SITE_PID=""
 PROXY_PID=""
+GUARD_PID=""
 ADMIN_STARTED=0
 SITE_STARTED=0
 PROXY_STARTED=0
+GUARD_STARTED=0
 
 say() { printf '%s\n' "$*"; }
 record() { printf '%s\n' "$*" >>"$RESULT_FILE"; }
@@ -86,7 +93,7 @@ rm -f "$COOKIES"
 
 cleanup() {
   local pid
-  for pid in "$ADMIN_PID" "$SITE_PID" "$PROXY_PID"; do
+  for pid in "$ADMIN_PID" "$SITE_PID" "$PROXY_PID" "$GUARD_PID"; do
     [ -n "$pid" ] || continue
     kill "$pid" 2>/dev/null || true
     pkill -P "$pid" 2>/dev/null || true
@@ -97,6 +104,7 @@ cleanup() {
   if [ "$ADMIN_STARTED" = "1" ]; then kill_port "$ADMIN_PORT"; fi
   if [ "$SITE_STARTED" = "1" ]; then kill_port "$SITE_PORT"; fi
   if [ "$PROXY_STARTED" = "1" ]; then kill_port "$PROXY_PORT"; fi
+  if [ "$GUARD_STARTED" = "1" ]; then kill_port "$GUARD_PORT"; fi
   sleep 1
 }
 trap cleanup EXIT
@@ -120,8 +128,10 @@ admin_login() {
 }
 
 admin_reset_all() {
+  # 自 blog-9ju 起 reset 必须显式 confirm（缺省 400 confirm_required）；
+  # 自 blog-5lp 起服务端还要 ADMIN_ALLOW_RESET=1（本脚本启动 admin 时已设置）。
   curl -sS -b "$COOKIES" -X POST "$ADMIN_BASE/api/theme/reset" \
-    -H 'content-type: application/json' -d '{}' -o /dev/null -w '%{http_code}'
+    -H 'content-type: application/json' -d '{"confirm":true}' -o /dev/null -w '%{http_code}'
 }
 
 theme_rows() {
@@ -196,6 +206,7 @@ say ""
 require_free_port "$ADMIN_PORT" "admin"
 say "starting admin on $ADMIN_BASE ..."
 ADMIN_PASSWORD="$ADMIN_PASSWORD" ADMIN_PORT="$ADMIN_PORT" DB_PATH="$DB_REL" \
+  ADMIN_ALLOW_RESET=1 \
   npm run dev -w apps/admin >"$ARTIFACTS/admin-dev.log" 2>&1 &
 ADMIN_PID=$!
 ADMIN_STARTED=1
@@ -242,6 +253,54 @@ if [ "$THEME_UI_STATUS" = "200" ] && [ "$BUNDLE_STATUS" = "200" ] && \
 else
   step_fail "1d. /theme UI / media picker missing (SPA $THEME_UI_STATUS, bundle $BUNDLE_STATUS, media $MEDIA_STATUS, groups $GROUPS_STATUS)"
 fi
+
+# --- 1e. Reset guard (bead blog-5lp): a guarded instance must refuse reset ---
+# Boot a second admin on the same scratch DB *without* ADMIN_ALLOW_RESET and
+# prove POST /api/theme/reset answers 403 reset_disabled, leaves theme_config
+# untouched, and requires a session first (401 before 403). `npm run start`
+# (not dev) so the second instance does not add another esbuild watcher.
+require_free_port "$GUARD_PORT" "guarded admin"
+say "starting guarded admin (no ADMIN_ALLOW_RESET) on $GUARD_BASE ..."
+ADMIN_PASSWORD="$ADMIN_PASSWORD" ADMIN_PORT="$GUARD_PORT" DB_PATH="$DB_REL" \
+  npm run start -w apps/admin >"$ARTIFACTS/admin-guard.log" 2>&1 &
+GUARD_PID=$!
+GUARD_STARTED=1
+if wait_http "$GUARD_BASE/api/auth/me"; then
+  GUARD_COOKIES="$ARTIFACTS/guard-cookies.txt"
+  rm -f "$GUARD_COOKIES"
+  GUARD_LOGIN="$(curl -sS -c "$GUARD_COOKIES" -X POST "$GUARD_BASE/api/auth/login" \
+    -H 'content-type: application/json' -d "{\"password\":\"${ADMIN_PASSWORD}\"}" \
+    -o /dev/null -w '%{http_code}')"
+  # 先写一个键，证明 403 之后配置确实原样保留（0→0 证明力不够）。
+  GUARD_SEED_PUT="$(curl -sS -b "$GUARD_COOKIES" -o /dev/null -w '%{http_code}' \
+    -X PUT "$GUARD_BASE/api/theme" -H 'content-type: application/json' \
+    -d '{"values":{"site_title":"Guard Probe 5lp"}}')"
+  ROWS_BEFORE="$(theme_rows)"
+  GUARD_401="$(curl -sS -o "$ARTIFACTS/guard-401.json" -w '%{http_code}' \
+    -X POST "$GUARD_BASE/api/theme/reset" -H 'content-type: application/json' -d '{}')"
+  GUARD_403="$(curl -sS -b "$GUARD_COOKIES" -o "$ARTIFACTS/guard-403.json" -w '%{http_code}' \
+    -X POST "$GUARD_BASE/api/theme/reset" -H 'content-type: application/json' \
+    -d '{"confirm":true}')"
+  ROWS_AFTER="$(theme_rows)"
+  if [ "$GUARD_LOGIN" = "204" ] && [ "$GUARD_SEED_PUT" = "200" ] && \
+     [ "$GUARD_401" = "401" ] && [ "$GUARD_403" = "403" ] && \
+     [ "$(jq -r '.error' "$ARTIFACTS/guard-403.json")" = "reset_disabled" ] && \
+     [ "$ROWS_BEFORE" = "$ROWS_AFTER" ] && [ "$ROWS_AFTER" -ge 1 ]; then
+    step_pass "1e. reset guard: 401 without session, 403 reset_disabled with session, theme_config unchanged ($ROWS_AFTER rows)"
+  else
+    step_fail "1e. reset guard (login $GUARD_LOGIN, seeded $GUARD_SEED_PUT, no-session $GUARD_401, guarded $GUARD_403, rows $ROWS_BEFORE→$ROWS_AFTER)"
+  fi
+else
+  step_fail "1e. guarded admin failed to start"
+  tail -40 "$ARTIFACTS/admin-guard.log"
+fi
+kill "$GUARD_PID" 2>/dev/null || true
+pkill -P "$GUARD_PID" 2>/dev/null || true
+wait "$GUARD_PID" 2>/dev/null || true
+GUARD_PID=""
+kill_port "$GUARD_PORT"
+GUARD_STARTED=0
+sleep 0.5
 
 # ---------------------------------------------------------------------------
 # 3. Default build + output assertions

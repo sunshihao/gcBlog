@@ -1,5 +1,6 @@
 import { requireAuth } from '../auth.ts'
 import type { RouteContext } from '../context.ts'
+import { assertResetAllowed } from '../guards.ts'
 import { ApiError, json, readJsonObject, readOptionalJsonObject, validationError } from '../http.ts'
 import { getThemePayload, resetTheme, saveThemeValues } from '../repo/theme.ts'
 import { themeSchemaGroups } from '../theme/schema.ts'
@@ -35,9 +36,13 @@ export async function putTheme(context: RouteContext): Promise<Response> {
  * POST /api/theme/reset — 管理员；`{group?, confirm:true}`，缺省重置全部。
  * 破坏性操作：必须显式确认（body `confirm:true` 或 query `?confirm=1`），
  * 否则 400 `{error:"confirm_required"}`；重置前自动备份当前配置。
+ *
+ * 环境守卫（bead blog-5lp）：未设置 `ADMIN_ALLOW_RESET=1`（且非 production）时
+ * 一律 403 `{error:"reset_disabled"}`，让误指向 live 库的测试无法清空主题配置。
  */
 export async function postThemeReset(context: RouteContext): Promise<Response> {
   requireAuth(context.request)
+  assertResetAllowed('POST /api/theme/reset')
   const body = await readOptionalJsonObject(context.request)
   rejectUnknownKeys(body, ['group', 'confirm'])
 

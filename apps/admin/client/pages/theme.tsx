@@ -312,7 +312,15 @@ export function ThemePage() {
         // 保留本地版本号
       }
     } catch (err) {
-      setError(errorMessage(err))
+      // 服务端环境守卫（bead blog-5lp）：生产/未开 ADMIN_ALLOW_RESET 时 reset 被禁用。
+      if (err instanceof ApiError && err.code === 'reset_disabled') {
+        setError(
+          '服务端已禁用主题重置（未设置 ADMIN_ALLOW_RESET=1）。这是保护生产库的默认行为；' +
+            '如需重置，请手动修改字段后保存，或仅在测试实例上临时开启该变量。',
+        )
+      } else {
+        setError(errorMessage(err))
+      }
     } finally {
       setResetting(false)
     }

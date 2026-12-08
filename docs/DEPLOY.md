@@ -198,6 +198,14 @@ chmod 600 /srv/gcblog/.env.admin
 | `TRUST_PROXY` | 信任 `X-Forwarded-*` | nginx 后面设 `1` |
 | `DB_PATH` | 库路径（相对仓库根） | 生产建议 `apps/admin/data/blog.db`（默认） |
 | `UPLOAD_DIR` | 图片目录 | 默认 `apps/admin/data/uploads` |
+| `ADMIN_ALLOW_RESET` | 允许 `POST /api/theme/reset` 等破坏性端点 | **不要设置**（见下） |
+
+> **生产禁止 reset。** 自 2026-12-08（bead blog-5lp）起，`POST /api/theme/reset`
+> 只有同时满足「`ADMIN_ALLOW_RESET=1` 且 `NODE_ENV` 不是 `production`」才执行，
+> 否则返回 `403 {"error":"reset_disabled"}` 且库不变。**生产 `.env.admin` 与
+> systemd unit 永远不要写 `ADMIN_ALLOW_RESET`**——这是给误指向 live 库的测试
+> 准备的最后一道闸（2026-12-08 曾把 24 个主题键清空）。只有 QA 脚本启动的
+> `*.test.db` 临时实例才设置它（`scripts/qa/theme-e2e.sh` / `gate.sh` 已内置）。
 
 ### 4.3 安装依赖并构建
 
@@ -433,6 +441,7 @@ tail -f ~/HermesWorkspace/state/logs/supervise.log
 | `ADMIN_PORT` | admin | `3000` | |
 | `ADMIN_PASSWORD` | admin | 强口令 | 默认 `admin`，必须改 |
 | `TRUST_PROXY` | admin | `1` | nginx 后面设，用于取真实 IP |
+| `ADMIN_ALLOW_RESET` | admin | **不设** | 破坏性端点开关；生产永远不设，只有 `*.test.db` QA 实例设 `1` |
 | `DB_PATH` | admin | 默认 | 相对仓库根；测试用 `data/test.db` |
 | `UPLOAD_DIR` | admin | 默认 | 相对仓库根 |
 | `BLOG_API_URL` | blog 构建 | `http://127.0.0.1:3000` | 构建期取数 |
