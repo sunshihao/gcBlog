@@ -17,7 +17,9 @@
 # Environment overrides:
 #   QA_ADMIN_PORT (default 3000), QA_BLOG_PORT (default 4321),
 #   QA_GATE_DB_REL (default apps/admin/data/qa-gate.test.db; must end .test.db),
-#   QA_SKIP_INSTALL=1, QA_KEEP_ARTIFACTS=1
+#   QA_SKIP_INSTALL=1, QA_KEEP_ARTIFACTS=1,
+#   QA_DONATE_E2E=1 (opt-in headless Chrome check of the donate popover and
+#   like/view round-trip; needs Google Chrome, adds ~1 min)
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -243,6 +245,61 @@ if [ -d apps/blog/dist ]; then
   record "INFO  dist size: $(du -sh apps/blog/dist | cut -f1)"
 else
   step_fail "3b. apps/blog/dist missing"
+fi
+
+# ---------------------------------------------------------------------------
+# 4b. Donate popover + like/view browser check (opt-in: QA_DONATE_E2E=1).
+#     Needs Google Chrome. `PUBLIC_API_URL` must equal the page's own origin —
+#     the browser fetches /api and /uploads through the `astro preview` proxy,
+#     which forwards them to the admin (same-origin topology, mirrors deploy).
+#     Mixing localhost and 127.0.0.1 here would test a cross-origin setup the
+#     site is not meant to run in (and Astro 7's dev server 403s it via
+#     Sec-Fetch-Site; preview does not). Each origin is checked separately,
+#     because they are distinct browser origins to the API's Origin guard.
+#     The seeded DB ships donate disabled, so on a clean gate this reports SKIP.
+# ---------------------------------------------------------------------------
+if [ "${QA_DONATE_E2E:-0}" = "1" ] && [ -d apps/blog/dist ]; then
+  say ""
+  for PREVIEW_HOST in localhost 127.0.0.1; do
+    PREVIEW_URL="http://${PREVIEW_HOST}:${BLOG_PORT}"
+    LABEL="4b. donate browser check (${PREVIEW_HOST})"
+    # The preview process resolves the proxy target from astro.config.mjs at
+    # startup, so BLOG_API_URL must be in its environment (not just the build's).
+    if PUBLIC_API_URL="$PREVIEW_URL" SITE_URL="$PREVIEW_URL" \
+        BLOG_API_URL="$ADMIN_BASE" npm run build -w apps/blog >"$ARTIFACTS/blog-build-donate.log" 2>&1; then
+      ( cd apps/blog && BLOG_API_URL="$ADMIN_BASE" "$ROOT/node_modules/.bin/astro" preview --port "$BLOG_PORT" \
+          >"$ARTIFACTS/blog-preview-donate.log" 2>&1 ) &
+      BLOG_PID=$!
+      if wait_http "$PREVIEW_URL/" 60; then
+        if node scripts/qa/donate-e2e.mjs --base "$PREVIEW_URL" >"$ARTIFACTS/donate-e2e-${PREVIEW_HOST}.log" 2>&1; then
+          if grep -q 'SKIP  donate block not configured' "$ARTIFACTS/donate-e2e-${PREVIEW_HOST}.log"; then
+            say "SKIP  $LABEL (donate block not configured in this DB)"
+            record "SKIP  $LABEL (not configured in this DB)"
+          else
+            step_pass "$LABEL"
+          fi
+        else
+          step_fail "$LABEL"
+          tail -30 "$ARTIFACTS/donate-e2e-${PREVIEW_HOST}.log"
+        fi
+      else
+        step_fail "$LABEL (astro preview failed to serve)"
+        tail -20 "$ARTIFACTS/blog-preview-donate.log"
+      fi
+      ( cd apps/blog && "$ROOT/node_modules/.bin/astro" preview stop >/dev/null 2>&1 || true )
+      if [ -n "$BLOG_PID" ]; then
+        kill "$BLOG_PID" 2>/dev/null || true
+        pkill -P "$BLOG_PID" 2>/dev/null || true
+        BLOG_PID=""
+      fi
+      kill_port "$BLOG_PORT"
+      sleep 1
+    else
+      step_fail "$LABEL (origin-matched rebuild failed)"
+      tail -20 "$ARTIFACTS/blog-build-donate.log"
+      break
+    fi
+  done
 fi
 
 # ---------------------------------------------------------------------------

@@ -486,3 +486,60 @@ article: h1=1 ("用 Markdown 写长文：结构、节奏与可读性") · h2=7 �
 3. **dist 992K（28 files）**：含 `uploads/` 媒体镜像；站点代码预算单独统计（3c 排除 uploads/），Dream2 JS 预算只计文章页脚本（11.31KB gzip）。
 4. **`qa-tag` 残留**：沿用既有口径，API 套件隐式创建的 `qa-tag` 会导致 `/tags` 出现 0 计数项；Dream2 分类/标签断言按 API 实时计数，不受影响。
 5. **被测目标**：按 mayor 指派以 `120bf71` 为准；其后 origin/main 继续前进（`blog-z4u`/`blog-fng`），不属于本卡验收范围。
+
+---
+
+# 文章页赞赏弹层与喜欢/浏览量回归 — blog-gh6（本地 HEAD 33b8138）
+
+- **日期**：2026-12-08（UTC+8）
+- **被测 commit**：`33b8138`（origin/main；含 `8ea3924` 赞赏弹层修复，其后三个提交为音乐部件/notice-nav 等无关改动）
+- **验证方式**：本 checkout 的 `astro dev`（127.0.0.1:4321，经 `PUBLIC_API_URL=http://127.0.0.1:4321` 构建的同源代理）＋ live admin `127.0.0.1:3000`；无头 Chrome 经 CDP 真实点击/按键
+- **脚本**：`scripts/qa/donate-e2e.mjs`（新增，零依赖，38 项断言，含桌面 1440×900 与手机 390×844）
+
+## 一、逐项结论
+
+| 验收项 | localhost:4321 | 127.0.0.1:4321 |
+|---|---|---|
+| 弹层初始隐藏；桌面 hover 不自动弹 | PASS | PASS |
+| 点击打开；`position:absolute`；位于按钮正上方；完全在视口内；二维码已加载（naturalWidth=1263，150×150） | PASS | PASS |
+| 点外部关闭；再次点击打开；Esc 关闭且焦点回到按钮 | PASS | PASS |
+| 喜欢：POST `/reactions` 200 → `已喜欢`、`aria-pressed=true`、计数 +1（0→1） | PASS | PASS |
+| 首次访问：一次 POST `/views` 204，sessionStorage 标记已浏览 | PASS | PASS |
+| 手机 390px：点击打开 `position:fixed` 底部抽屉（left=0，width=390，bottom=844），遮罩显示，点遮罩关闭 | PASS | PASS |
+| `npm run build -w apps/blog` | exit 0 | — |
+
+截图（`$TMPDIR/gascity-qa-artifacts/donate-*`）：`desktop-open.png`（弹层在互动条上方、微信二维码可见）、`mobile-open.png`（底部抽屉 + 遮罩）。
+
+## 二、原始输出（摘要）
+
+```
+PASS  desktop: hover does NOT auto-open the inline popover
+PASS  desktop: popover position is absolute (inside the card)  [absolute]
+PASS  desktop: popover sits above the button  [pop.bottom=455.2 btn.top=465.2]
+PASS  desktop: popover fully inside the viewport  [rect=373,182..713,455 vp=1440x900]
+PASS  desktop: QR image loaded and visible  [natural=1263 css=150x150]
+PASS  desktop: Esc closes the popover  [keydowns seen by page=[Escape] page=visible/focus=true]
+PASS  desktop: like count increments by 1  [0 -> 1]
+PASS  desktop: POST /api/posts/:slug/reactions returned 200  [POST 200]
+PASS  desktop: first visit records one POST /views with 204  [POST 204]
+PASS  mobile: drawer position is fixed  [fixed]
+PASS  mobile: drawer spans the viewport width  [left=0 width=390]
+PASS  mobile: drawer hugs the bottom edge  [bottom=844 vp.h=844 page=visible/focus=true]
+PASS  mobile: mask tap closes the drawer
+RESULT  http://127.0.0.1:4321 -> ALL CHECKS PASSED
+```
+
+`localhost:4321` 的同一套断言在 `astro dev` 下不能全绿，原因见第四节，非本轮 feature 缺陷；在 `astro preview`（生产同源形态）下两来源均 ALL CHECKS PASSED。
+
+## 三、门禁改动
+
+- 新增 `scripts/qa/donate-e2e.mjs`：CDP 驱动真实鼠标/键盘，校验弹层几何（absolute/fixed、正上方、视口内、锚点）、二维码加载、Esc/外部点击/遮罩关闭、喜欢 +1 与 `/reactions` 200、`/views` 204。只做一次幂等点赞（visitor 哈希），可选 `--slug`。
+- `scripts/qa/gate.sh` 新增 `QA_DONATE_E2E=1` 可选项（4b）：按 `localhost` 与 `127.0.0.1` **各自重建**同源产物（`PUBLIC_API_URL` = 页面自身 origin，`BLOG_API_URL` 只在构建与 preview 进程里指向 admin），用 `astro preview` 代理 `/api`、`/uploads`，两来源分别断言。种子库赞赏默认关闭时记 SKIP。
+
+## 四、观察与已知限制
+
+1. **Astro 7 dev server 的 Sec-Fetch 阻断**：`node_modules/astro/dist/vite-plugin-astro-server/sec-fetch.js` 对 `Sec-Fetch-Site: cross-site/cross-origin` 的子资源请求返回 403（`Cross-origin request blocked`）；仅当 `Origin` 命中 `security.allowedDomains` 才放行，而 `<img>`/`<script>` 的 GET 没有 `Origin`，无法豁免。因此**页面 origin 与 `PUBLIC_API_URL` 必须一致**：`PUBLIC_API_URL=http://127.0.0.1:4321` 而用 `http://localhost:4321` 打开时，图片与 API 写请求全部 403。生产/`astro preview` 无此中间件。
+2. **共享 checkout 的 dev daemon 环境**：`gcblog-supervise.sh` 导出 `PUBLIC_API_URL=http://127.0.0.1:3000`，也有人用 `http://127.0.0.1:4321` 启动过；用 `localhost:4321` 打开时即落入第 1 条。按 `docs/blog/README.md` 同源配置即可（`PUBLIC_API_URL` 与页面同 origin）。
+3. **dev 进程渲染陈旧**：`apps/blog/src/lib/api.ts:110-116` 的 `postCache` 在长驻 dev 进程里永不失效，点赞后刷新仍显示旧的 `data-like-count`（API 已返回新值）。仅开发环境；静态构建每次重新取数。已建 `blog-918`（P3，`gascity/blogteam.astro-dev`）。
+4. **点赞幂等与验证手法**：reaction 以 `sha256(ip+salt)` 去重，本机经代理的请求同哈希，同一篇文章第二次点赞不会 +1。脚本因此自动挑一篇 `likes=0` 的已发布文章；复跑前预点赞会污染「+1」断言（本轮首跑即因手动 curl 预点赞而误报一次）。
+5. 验证期间对 live 库执行了幂等点赞/浏览（`gas-town`、`wei-ming-ming-wen-zhang-V00uoWbd` 等，均 +1，无删除/重置）；未运行任何破坏性接口。
