@@ -22,6 +22,7 @@ export type SidebarWidgetId =
   | 'recent'
   | 'random'
   | 'notice'
+  | 'notice-nav'
   | 'music'
 
 export interface SidebarWidgetStatus {
@@ -37,6 +38,7 @@ const WIDGET_LABELS: Record<SidebarWidgetId, string> = {
   recent: '最近文章',
   random: '随机文章',
   notice: '公告',
+  'notice-nav': '公告+导航',
   music: '网易云音乐',
 }
 
@@ -118,6 +120,9 @@ export function sidebarWidgetStatuses(
       hasContent: !noticeEmpty,
       reason: noticeEmpty ? '「公告内容」(basic.index_notice) 为空' : null,
     },
+    // 公告 + 站点导航（blog-dix）：导航项始终存在，公告为空时也只渲染导航，
+    // 因此该部件总是有内容。
+    'notice-nav': { hasContent: true, reason: null },
     music: {
       hasContent: musicProblem === null,
       reason: musicProblem,

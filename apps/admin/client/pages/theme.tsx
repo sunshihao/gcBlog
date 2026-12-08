@@ -38,6 +38,7 @@ const OPTION_LABELS: Record<string, string> = {
   recent: '最近文章',
   random: '随机文章',
   notice: '公告',
+  'notice-nav': '公告+导航',
   music: '网易云音乐',
   home: '首页',
   archives: '归档',

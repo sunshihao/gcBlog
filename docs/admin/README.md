@@ -456,6 +456,12 @@ v1.8（SPEC §6.8）不新增键：`sidebar_widgets` 条目支持可选方向后
 保存后若仍有被跳过的部件，页面顶部显示一条可关闭的黄色提示条。
 `sidebar_position` 的 help 也补了「部件本身没有内容时，即使指定了方向也不会显示」。
 
+公告+导航部件（blog-dix 的 admin 半边，blog-8u0）：`sidebar_widgets` 的可选值新增
+`notice-nav`，管理端 `/theme` 显示为「公告+导航」（列表行、添加下拉与提示文案同步）。
+该部件总是 `hasContent: true`（导航项始终存在，公告为空时只渲染导航），不会进
+`warnings`；`PUT/GET` 往返原样保留，未知 token 仍按既有规则 400 `invalid_item`。
+博客端渲染（左栏公告卡 + 站点导航）属 astro-dev（blog-dix）。
+
 文章级赞赏三态（迁移 `0006_post_donate.sql`）：`posts.donate_enabled INTEGER NULL`，
 NULL=跟随全局、0=隐藏、1=显示；`Post` 返回布尔或 `null`，`POST/PATCH /api/posts`
 接受 `donate_enabled: true|false|null`（省略按 null）。编辑器「发布」卡片提供
