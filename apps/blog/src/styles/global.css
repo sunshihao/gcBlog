@@ -2073,7 +2073,10 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--music-frame-bg, #161616);
+  /* The bezel used to be a hard-coded #161616, so it ignored the theme
+     (blog-mb6). Derive it from the card surface instead: a touch deeper, in
+     both daylight and night. */
+  background: var(--music-frame-bg, color-mix(in srgb, var(--surface) 88%, #000));
   color-scheme: dark;
   overflow: hidden;
   box-shadow:
@@ -2098,11 +2101,9 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   height: var(--music-card-height, 221px);
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--surface) 90%, var(--accent) 10%),
-    var(--surface)
-  );
+  /* Same surface as every other rail card (blog-mb6): no gradient, no accent
+     wash — the player tint is the only thing that touches the hue. */
+  background: var(--surface);
   overflow: hidden;
 }
 
@@ -2130,12 +2131,13 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   position: absolute;
   inset: 0;
   z-index: 2;
-  background: radial-gradient(
-    60% 40% at 50% 0%,
-    color-mix(in srgb, var(--accent) 18%, transparent),
-    transparent 70%
+  /* Quiet top sheen instead of the old accent radial: keeps the card reading
+     as a card without tinting it away from its neighbours (blog-mb6). */
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--text-strong) 6%, transparent),
+    transparent 45%
   );
-  opacity: 0.5;
   pointer-events: none;
 }
 
@@ -2175,7 +2177,7 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   display: none;
   background: var(--surface);
   mix-blend-mode: color;
-  opacity: 0.12;
+  opacity: 0.07;
   pointer-events: none;
 }
 

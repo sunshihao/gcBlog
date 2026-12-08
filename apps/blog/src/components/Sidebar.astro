@@ -144,9 +144,35 @@ const MUSIC_FOOTER = 40;
 const MUSIC_CARD_MIN = 220;
 const MUSIC_CARD_MAX = 360;
 const MUSIC_MOBILE_MAX = 240;
+const MUSIC_TRACK_LIMIT = 10; // 10 rows ≈ the 420px ceiling (blog-mb6)
+const MUSIC_API_BASE = (
+  (import.meta.env.BLOG_API_URL as string | undefined) || 'http://127.0.0.1:3000'
+).replace(/\/+$/, '');
 const MUSIC_COMPACT_HEIGHTS = [32, 66, 90];
 const isCompactMusic = (height: number) =>
   MUSIC_COMPACT_HEIGHTS.includes(height);
+
+// Real track count (blog-mb6). The 163 player is cross-origin, so the row
+// count can only come from the admin's /api/music/meta proxy, resolved at
+// build time. A timeout or a missing API leaves it null and the height falls
+// back to the configured `music_height` — a build must never fail over this.
+let musicTrackCount: number | null = null;
+if (musicAutoHeight && musicIsPlaylist) {
+  try {
+    const metaUrl = `${MUSIC_API_BASE}/api/music/meta?type=playlist&id=${encodeURIComponent(
+      String(theme.sidebar.music_id),
+    )}`;
+    const response = await fetch(metaUrl, { signal: AbortSignal.timeout(4000) });
+    if (response.ok) {
+      const meta = (await response.json()) as { trackCount?: number | null };
+      if (typeof meta.trackCount === 'number' && meta.trackCount > 0) {
+        musicTrackCount = meta.trackCount;
+      }
+    }
+  } catch {
+    // API unreachable: keep the configured height.
+  }
+}
 
 let musicUrlHeight: number; // 163 `height` param; also selects the layout
 let musicIframeHeight: number; // iframe viewport height
@@ -163,17 +189,19 @@ if (musicAutoHeight && !musicIsPlaylist) {
   musicIframeHeight = 66 + MUSIC_TOP_PAD;
   musicPlayerOffset = -MUSIC_TOP_PAD;
 } else if (musicAutoHeight) {
-  // Playlist: clamp the configured height into 220–360, then grow the card
-  // to the next whole row so the crop never slices one in half.
+  // Playlist: height follows the real number of tracks (blog-mb6) — a 2-song
+  // playlist is visibly shorter than a 10-song one. Without the API we clamp
+  // the configured height into 220–360 and snap it to whole rows, as before.
   const target = Math.min(
     MUSIC_CARD_MAX,
     Math.max(MUSIC_CARD_MIN, theme.sidebar.music_height),
   );
-  const maxRows = Math.floor((MUSIC_CARD_MAX - MUSIC_LIST_TOP) / MUSIC_ROW);
-  const rows = Math.min(
-    maxRows,
-    Math.max(1, Math.ceil((target - MUSIC_LIST_TOP) / MUSIC_ROW)),
+  const maxRows = MUSIC_TRACK_LIMIT;
+  const configuredRows = Math.max(
+    1,
+    Math.ceil((target - MUSIC_LIST_TOP) / MUSIC_ROW),
   );
+  const rows = Math.min(maxRows, musicTrackCount ?? configuredRows);
   musicCardHeight = MUSIC_LIST_TOP + rows * MUSIC_ROW;
   // Ask 163 for one footer band more than we show: the extra 40px is the
   // logo strip the screen crops away.
