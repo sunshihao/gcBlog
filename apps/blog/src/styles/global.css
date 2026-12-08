@@ -5568,3 +5568,88 @@ body.noise-overlay::after {
     padding: 0.9rem 1rem;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   赞赏按钮（内联版，blog-anp）：贴在文章底部互动条里「喜欢」的左侧。
+   悬浮层从按钮上方向上展开；≤768px 变成底部抽屉（沿用 .donate-pop__mask）。
+   --------------------------------------------------------------------------- */
+.post-actions {
+  position: relative;
+}
+
+.donate-widget--inline {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.donate-widget--inline .donate-inline__button {
+  gap: 0.4rem;
+  padding: 0.42rem 0.95rem;
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 400;
+}
+
+.donate-widget--inline .donate-inline__button svg {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+
+.donate-widget--inline .donate-inline__button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.donate-widget--inline .donate-pop--inline {
+  right: auto;
+  left: 0;
+  bottom: calc(100% + 10px);
+  width: 340px;
+  max-width: min(340px, calc(100vw - 2rem));
+  transform: none;
+}
+
+.donate-widget--inline .donate-pop--inline:not([hidden]) {
+  animation: donate-inline-in 0.12s ease-out;
+}
+
+@keyframes donate-inline-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .donate-widget--inline .donate-pop--inline {
+    position: fixed;
+    left: 50%;
+    right: auto;
+    bottom: 0;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 100%;
+    border-radius: 16px 16px 0 0;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  @keyframes donate-inline-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, 100%);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  }
+}

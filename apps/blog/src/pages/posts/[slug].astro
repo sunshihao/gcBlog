@@ -1,7 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import Comments from '../../components/Comments.astro';
-import DonateFab from '../../components/DonateFab.astro';
 import { enhanceCodeWindows } from '../../components/code-window';
 import PageRail from '../../components/PageRail.astro';
 import PostInteractions from '../../components/PostInteractions.astro';
@@ -360,7 +359,12 @@ const jsonLd = {
             </aside>
           )}
 
-          <PostInteractions slug={post.slug} likes={post.likes ?? 0} views={views} />
+          <PostInteractions
+            slug={post.slug}
+            likes={post.likes ?? 0}
+            views={views}
+            donate={showDonate ? { title: donateTitle, note: theme.post.donate_note, wechat: donateWechat, alipay: donateAlipay } : null}
+          />
 
           {isLongRead && (
             <a class="article-back-to-top" href="#top">回到顶部 ↑</a>
@@ -426,12 +430,4 @@ const jsonLd = {
     </div>
   </div>
 
-  {showDonate && (
-    <DonateFab
-      title={donateTitle}
-      note={theme.post.donate_note}
-      wechat={donateWechat}
-      alipay={donateAlipay}
-    />
-  )}
 </BaseLayout>

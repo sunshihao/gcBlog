@@ -1,13 +1,16 @@
 ---
+import DonateFab from './DonateFab.astro';
 import { publicApiBase } from '../lib/site';
 
 interface Props {
   slug: string;
   likes: number;
   views: number;
+  /** 赞赏按钮（贴在这条互动栏里「喜欢」的左侧，blog-anp）。 */
+  donate?: { title: string; note?: string; wechat: string | null; alipay: string | null } | null;
 }
 
-const { slug, likes, views } = Astro.props;
+const { slug, likes, views, donate = null } = Astro.props;
 const apiBase = publicApiBase;
 const numberFormat = new Intl.NumberFormat('zh-CN');
 ---
@@ -19,6 +22,7 @@ const numberFormat = new Intl.NumberFormat('zh-CN');
   data-api-base={apiBase}
   aria-label="文章互动"
 >
+  {donate && <DonateFab variant="inline" {...donate} />}
   <button class="like-button" type="button" data-like aria-pressed="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
       <path d="M12 20.3 4.9 13.2a4.6 4.6 0 0 1 0-6.5 4.6 4.6 0 0 1 6.5 0l.6.6.6-.6a4.6 4.6 0 0 1 6.5 0 4.6 4.6 0 0 1 0 6.5Z"></path>
