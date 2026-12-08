@@ -428,7 +428,7 @@ v1.9 扩展（SPEC §6.9）补 14 键，合计 121 键（blog-0re 换成 3 个�
 - `basic_style`：`wave_enabled`（switch true）、`wave_height`（number 24–160，默认 60）、
   `wave_speed`（number 0–3，默认 1）、`wave_opacity`（number 0–1，默认 1）。
 - `sidebar`：`music_dark_fit`（switch true，播放器外框深色适配）、
-  `music_auto_height`（switch true，按类型自动高度：单曲 66px / 歌单 430px，忽略 `music_height`）。
+  `music_auto_height`（switch true，按类型自动高度：单曲 66px；歌单按曲目数计算，见下方 blog-a23，忽略 `music_height`）。
 - `sidebar_sticky` 默认值改为 `false`（左右侧栏默认不吸顶）；旧配置显式存 `true` 的仍为 `true`。
 - 管理端 `/theme` 的导航列表用带中文名的排序控件（首页/归档/标签/分类/关于/留言板/友链/搜索/RSS），
   支持拖拽、↑/↓ 与移除/添加；`friends_enabled` 为普通开关。
@@ -468,6 +468,16 @@ NULL=跟随全局、0=隐藏、1=显示；`Post` 返回布尔或 `null`，`POST/
 （布尔或 `0/1/true/false`），`GET /api/posts?pinned=1` 只取置顶，导出 JSON 含 `pinned`。
 文章列表每行有图钉按钮（点击即 PATCH，乐观更新、失败回滚，置顶项排到最前并显示
 「置顶」徽标）；编辑器「发布」卡片有「置顶（列表最前）」开关。
+
+网易云元数据代理（blog-a23）：`GET /api/music/meta?type=playlist|song&id=<纯数字>`，
+公开只读、无密钥。服务端请求网易云公开接口（歌单 `/api/v6/playlist/detail?id=`、
+单曲 `/api/song/detail?ids=[id]`），返回 `{trackCount, name}`；只接受纯数字 id
+（非法 400 `expected_numeric_id`，type 非法 400 `expected_one_of:playlist|song`）；
+进程内缓存，成功 1 小时、失败 5 分钟，响应头 `X-Music-Cache: hit|miss`。
+上游失败或歌单不存在返回 200 `{trackCount:null,name:null}`，不阻断博客构建。
+博客端构建期据此算歌单高度（头部 + min(trackCount, 12)×32 + 尾部，clamp [160,420]；
+拿不到 trackCount 时回退旧的 clamp 220–360），`music_auto_height=false` 时仍按
+`music_height` 透传（渲染属博客端职责）。
 
 ### 页面 `/theme`
 
@@ -637,6 +647,18 @@ curl -s -X POST "$BASE/api/posts/hello-remix-3/reactions" \
 
 # 浏览量（按天累加，204）
 curl -s -o /dev/null -w '%{http_code}\n' -X POST "$BASE/api/posts/hello-remix-3/views"
+
+# 网易云元数据（blog-a23）：只读代理，返回曲目数与名称；博客构建期据此算音乐部件高度。
+# type=playlist|song，id 只接受纯数字；进程内缓存（成功 1h、失败 5min），
+# 上游失败/歌单不存在时返回 trackCount:null（200，不报错）。
+curl -s "$BASE/api/music/meta?type=playlist&id=8807916034"
+# -> {"trackCount":4,"name":"blog"}            （X-Music-Cache: miss/hit）
+curl -s "$BASE/api/music/meta?type=song&id=1824045033"
+# -> {"trackCount":1,"name":"再见莫妮卡"}
+curl -s "$BASE/api/music/meta?type=playlist&id=abc"
+# -> 400 {"error":"validation","details":{"id":"expected_numeric_id"}}
+curl -s "$BASE/api/music/meta?type=playlist&id=999999999999999"
+# -> {"trackCount":null,"name":null}（歌单不存在）
 ```
 
 > 博客端（`http://localhost:4321`）跨源调用公开写接口时会先发 `OPTIONS` 预检，

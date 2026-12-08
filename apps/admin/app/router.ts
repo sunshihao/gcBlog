@@ -25,6 +25,7 @@ import {
   patchPost,
   postPosts,
 } from './actions/posts.ts'
+import { getMusicMeta } from './actions/music.ts'
 import { postReaction, postView } from './actions/reactions.ts'
 import {
   deleteCategoryAction,
@@ -74,6 +75,7 @@ router.post('/api/posts/:slug/views', postView)
 router.get('/api/guestbook', getGuestbook)
 router.post('/api/guestbook', postGuestbook)
 router.get('/api/theme', getTheme)
+router.get('/api/music/meta', getMusicMeta)
 
 // --- 认证 ------------------------------------------------------------------
 

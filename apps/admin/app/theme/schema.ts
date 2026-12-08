@@ -726,7 +726,7 @@ export const THEME_GROUPS: ThemeGroup[] = [
         label: '播放器高度自适应',
         type: 'switch',
         default: true,
-        help: '按类型自动取高度（单曲 66px、歌单 430px），忽略「播放器高度」；关闭时按该值渲染。',
+        help: '按类型自动取高度：单曲 66px；歌单按曲目数计算（约 64 + 曲目数×32 + 32，上限 420px），忽略「播放器高度」；关闭时按该值渲染。',
       },
     ],
   },
