@@ -3479,6 +3479,10 @@ body.sidebar-open {
   cursor: default;
 }
 
+.like-button[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
 .like-button svg {
   width: 1rem;
   height: 1rem;
@@ -5584,35 +5588,78 @@ body.noise-overlay::after {
 }
 
 .donate-widget--inline .donate-inline__button {
-  gap: 0.4rem;
-  padding: 0.42rem 0.95rem;
-  border: 1px solid var(--border-subtle);
-  background: transparent;
-  color: var(--text);
+  gap: 0.42rem;
+  padding: 0.4rem 0.92rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 48%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: color-mix(in srgb, var(--accent) 82%, var(--text));
   font-size: 0.88rem;
-  font-weight: 400;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent);
+  transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease,
+    transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .donate-widget--inline .donate-inline__button svg {
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
   color: var(--accent);
+  transition: transform 0.2s ease;
 }
 
 .donate-widget--inline .donate-inline__button:hover:not(:disabled) {
   border-color: var(--accent);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--accent-hover);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.donate-widget--inline .donate-inline__button:hover:not(:disabled) svg {
+  transform: translateY(-1px) rotate(-4deg);
+}
+
+.donate-widget--inline .donate-inline__button:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: inset 0 1px 3px color-mix(in srgb, #000 22%, transparent);
+}
+
+.donate-widget--inline .donate-inline__button[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent-hover);
 }
 
 .donate-widget--inline .donate-pop--inline {
+  /* absolute, not fixed: the popover must hug the button inside the article
+     card. `fixed` + `bottom:100%` resolved against the viewport and parked the
+     panel off-screen above the fold (blog-anp). */
+  position: absolute;
   right: auto;
   left: 0;
   bottom: calc(100% + 10px);
   width: 340px;
   max-width: min(340px, calc(100vw - 2rem));
   transform: none;
+  box-shadow: 0 18px 44px color-mix(in srgb, #000 42%, transparent);
 }
+
+@media (min-width: 769px) {
+  /* Replace the FAB's right-pointing tail with one pointing down at the button. */
+  .donate-widget--inline .donate-pop--inline::after {
+    right: auto;
+    left: 26px;
+    top: auto;
+    bottom: -5px;
+    border-top: 0;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    border-left: 0;
+    transform: rotate(45deg);
+  }
+}
+
 
 .donate-widget--inline .donate-pop--inline:not([hidden]) {
   animation: donate-inline-in 0.12s ease-out;
