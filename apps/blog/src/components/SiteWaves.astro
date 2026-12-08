@@ -48,6 +48,15 @@ const style = [
       id="gc-gentle-wave"
       d="M-160 44c30 0 58-18 88-18s58 18 88 18 58-18 88-18 58 18 88 18v44h-352z"
     ></path>
+    <!-- Vertical fill for every layer: a lighter crest at the top fading to
+         the page ground at the bottom. Colours are theme vars in wave.css so
+         the ridge stays visible on the night ground without breaking the
+         seamless merge into the section below. -->
+    <linearGradient id="gc-wave-fill" gradientUnits="userSpaceOnUse" x1="0" y1="24" x2="0" y2="52">
+      <stop class="site-waves__stop--hi" offset="0" />
+      <stop class="site-waves__stop--mid" offset="0.55" />
+      <stop class="site-waves__stop--lo" offset="1" />
+    </linearGradient>
   </defs>
   <g class="site-waves__parallax">
     <use href="#gc-gentle-wave" x="48" y="0"></use>

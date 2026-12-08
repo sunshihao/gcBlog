@@ -941,6 +941,35 @@ body.has-hero main {
   color: #fff;
 }
 
+/* The chevron is painted with the theme gradient, so `color` no longer
+   reaches it; brighten the fill instead to keep the hover cue. */
+.home-hero__scroll:hover svg {
+  filter: brightness(1.18);
+}
+
+/* Chevron gradient stops are theme-aware (index.astro paints the path with
+   `url(#hero-scroll-arrow)`): near-white over the night banner, dark grey
+   where the daylight theme fades the hero into white. */
+.hero-scroll-arrow__stop--start {
+  stop-color: #ffffff;
+}
+.hero-scroll-arrow__stop--mid {
+  stop-color: #e6e9f0;
+}
+.hero-scroll-arrow__stop--end {
+  stop-color: #9aa3b5;
+}
+
+:root[data-theme="light"] .hero-scroll-arrow__stop--start {
+  stop-color: #5b6478;
+}
+:root[data-theme="light"] .hero-scroll-arrow__stop--mid {
+  stop-color: #3f4759;
+}
+:root[data-theme="light"] .hero-scroll-arrow__stop--end {
+  stop-color: #232936;
+}
+
 .home-hero__scroll svg {
   width: 1.35rem;
   height: 1.35rem;
@@ -1453,7 +1482,6 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
 
 .post-item--small {
   display: flex;
-  min-height: 12rem;
 }
 
 /* blog-rlq §3: every list cover is a uniform 16:9 crop; the thumb is
@@ -1477,19 +1505,11 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   transition: transform 0.5s ease;
 }
 
-/* blog-rlq §3: no cover is not a blank hole — a quiet gradient stands in. */
-.post-item__thumb--art {
-  background:
-    radial-gradient(90% 120% at 80% 0%, var(--accent-soft), transparent 55%),
-    radial-gradient(90% 120% at 10% 100%, rgba(93, 147, 219, 0.16), transparent 60%),
-    linear-gradient(145deg, #10152f 0%, #0a0f27 55%, #080c28 100%);
-}
-
-:root[data-theme="light"] .post-item__thumb--art {
-  background:
-    radial-gradient(90% 120% at 80% 0%, var(--accent-soft), transparent 55%),
-    radial-gradient(90% 120% at 10% 100%, rgba(93, 147, 219, 0.1), transparent 60%),
-    linear-gradient(145deg, #f2f5fb 0%, #e9eef7 55%, #dfe5f0 100%);
+/* No-cover small cards: the thumb column is dropped entirely and the text
+   takes the full card width (blog-961 follow-up). PostItem simply omits the
+   `.post-item__thumb` element; `.card-content.main` below widens to 100%. */
+.post-item--small.post-item--no-thumb .card-content.main {
+  width: 100%;
 }
 
 .post-item--small:hover .post-item__thumb img {
@@ -1941,6 +1961,19 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--bg) 45%, transparent);
 }
 
+/* Hovering the avatar spins it once (full turn). The curve is a long
+   ease-out (easeOutQuint-ish): quick to start, then a slow silky glide into
+   the final position. The reduced-motion block above collapses the
+   transition, so it snaps instead of animating. */
+.widget-profile__avatar {
+  transition: transform 1.8s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.widget-profile__avatar:hover {
+  transform: rotate(360deg);
+}
+
 .widget-profile__initial {
   display: inline-flex;
   align-items: center;
@@ -2069,19 +2102,11 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
 
 .widget-music__frame {
   position: relative;
-  margin: 0.75rem;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
   /* The bezel used to be a hard-coded #161616, so it ignored the theme
      (blog-mb6). Derive it from the card surface instead: a touch deeper, in
      both daylight and night. */
-  background: var(--music-frame-bg, color-mix(in srgb, var(--surface) 88%, #000));
   color-scheme: dark;
   overflow: hidden;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 10px 24px rgba(0, 0, 0, 0.28);
 }
 
 /* Daylight keeps the same bezel but halves the outer shadow (blog-634). */
@@ -2098,9 +2123,6 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
    iframe paints. */
 .widget-music__screen {
   position: relative;
-  height: var(--music-card-height, 221px);
-  border: 1px solid var(--border);
-  border-radius: 10px;
   /* Same surface as every other rail card (blog-mb6): no gradient, no accent
      wash — the player tint is the only thing that touches the hue. */
   background: var(--surface);

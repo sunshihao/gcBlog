@@ -59,9 +59,9 @@ const visibleTags = category
   : post.tags;
 const hasCover = Boolean(cover) && coverMode !== 'none';
 // `list_cover_mode=full`: small cards stack the cover above the text instead
-// of the left thumbnail. The class also covers the no-cover placeholder art so
-// the layout stays predictable when a post falls back to `default_cover`.
-const fullCover = variant === 'small' && coverMode === 'full';
+// of the left thumbnail. The class stays off no-cover cards, which drop the
+// thumb column entirely and widen the text instead of showing placeholder art.
+const fullCover = variant === 'small' && coverMode === 'full' && hasCover;
 const Heading = `h${headingLevel}` as 'h2' | 'h3';
 const date = formatDate(post.published_at, theme.basic.time_format);
 const viewLabel =
@@ -127,12 +127,10 @@ const classes = [
       {pinned && (
         <span class="pinned-badge" aria-label="置顶文章">置顶</span>
       )}
-      {hasCover ? (
+      {hasCover && (
         <a class="post-item__thumb" href={href} tabindex="-1" aria-hidden="true">
           <img class="small-image" src={cover!} alt="" loading="lazy" decoding="async" />
         </a>
-      ) : (
-        <span class="post-item__thumb post-item__thumb--art" aria-hidden="true"></span>
       )}
       <div class="card-content main">
         <Heading class="title">
@@ -166,12 +164,10 @@ const classes = [
       {pinned && (
         <span class="pinned-badge" aria-label="置顶文章">置顶</span>
       )}
-      {hasCover ? (
+      {hasCover && (
         <a class="post-item__thumb" href={href} tabindex="-1" aria-hidden="true">
           <img class="thumbnail-image" src={cover!} alt="" loading="lazy" decoding="async" />
         </a>
-      ) : (
-        <span class="post-item__thumb post-item__thumb--art" aria-hidden="true"></span>
       )}
       <div class="card-content main">
         <div class="meta post-meta">

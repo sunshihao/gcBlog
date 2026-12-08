@@ -4,11 +4,13 @@
  * offset vertically and animated at different speeds, fade the home banner
  * into the page ground. Pure SVG + CSS — no JavaScript, no images.
  *
- * Every layer fills with `var(--bg)` and differs in fill-opacity, so the
- * wave follows the live theme switch (dark night ground / white daylight)
- * without any per-theme rules. The bottom layer (y=7) stays opaque; the
- * ones above it are translucent, which reads as one shape dissolving into
- * the page.
+ * Every layer is painted with one shared vertical gradient
+ * (`#gc-wave-fill`): a slightly accent-tinted crest that fades to exactly
+ * `var(--bg)` at the bottom, so the ridge stays readable on the night
+ * ground (a flat `var(--bg)` fill was invisible — the hero scrim already
+ * ends in the same colour) while still melting into the section below.
+ * The stop colours are the only theme-aware piece; the wave shape and
+ * motion are shared by both themes.
  *
  * Tunables come from the v1.9 theme keys (defaults are applied in
  * lib/theme.ts; an older admin build simply keeps them):
@@ -31,9 +33,32 @@
 }
 
 .site-waves__parallax > use {
-  fill: var(--bg);
+  fill: url(#gc-wave-fill);
   animation: gc-wave-move 20s ease-in-out infinite;
   will-change: transform;
+}
+
+/* Fill stops (SiteWaves.astro paints every layer with `url(#gc-wave-fill)`).
+   The old flat `var(--bg)` fill was invisible on the night ground because
+   the hero scrim already fades into the same colour. Tinting the crest with
+   the accent lifts it off the scrim while the bottom stop stays exactly
+   `var(--bg)` so the wave still melts into the section below. */
+.site-waves__stop--hi {
+  stop-color: color-mix(in srgb, var(--accent) 34%, var(--bg));
+}
+.site-waves__stop--mid {
+  stop-color: color-mix(in srgb, var(--accent) 16%, var(--bg));
+}
+.site-waves__stop--lo {
+  stop-color: var(--bg);
+}
+
+/* Daylight: white ground needs a firmer tint to read at all. */
+:root[data-theme="light"] .site-waves__stop--hi {
+  stop-color: color-mix(in srgb, var(--accent) 30%, var(--bg));
+}
+:root[data-theme="light"] .site-waves__stop--mid {
+  stop-color: color-mix(in srgb, var(--accent) 14%, var(--bg));
 }
 
 /* The four layers: 0.7 / 0.5 / 0.3 / 1 with 7s / 10s / 13s / 20s periods.

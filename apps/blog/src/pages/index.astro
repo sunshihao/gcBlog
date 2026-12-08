@@ -246,8 +246,24 @@ const jsonLd = {
     </div>
 
     <a class="home-hero__scroll banner-slide" href="#latest" aria-label="向下滚动到最新文章">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="m6 9 6 6 6-6"></path>
+      <svg
+        class="banner-slide"
+        viewBox="0 0 1024 1024"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <defs>
+          <!-- Chevron sheen is theme-aware: white → grey on the night banner,
+               darker grey where the daylight theme fades to white. The stop
+               colours live in global.css (`.hero-scroll-arrow__stop--*`). -->
+          <linearGradient id="hero-scroll-arrow" x1="0" y1="0" x2="0" y2="1">
+            <stop class="hero-scroll-arrow__stop--start" offset="0" />
+            <stop class="hero-scroll-arrow__stop--mid" offset="0.55" />
+            <stop class="hero-scroll-arrow__stop--end" offset="1" />
+          </linearGradient>
+        </defs>
+        <path d="M448.72390438 351.872a88.32 88.32 0 0 0 124.41599999 0L894.93190437 32l52.99200001 52.992a87.552 87.552 0 0 1 0 124.416l-372.86400001 372.864a88.32 88.32 0 0 1-124.416 0L75.85990438 209.408a88.32 88.32 0 0 1 0-124.416L128.85190438 32z m124.41599999 384L894.93190437 416l52.99200001 52.992a87.552 87.552 0 0 1 0 124.416l-372.86400001 372.864a88.32 88.32 0 0 1-124.416 0L75.85990438 593.408a88.32 88.32 0 0 1 0-124.416L128.85190438 416l319.872 319.872a88.32 88.32 0 0 0 124.41599999 0z" fill="url(#hero-scroll-arrow)"></path>
       </svg>
     </a>
 
