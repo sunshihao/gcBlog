@@ -111,8 +111,19 @@ export function fetchAllSummaries(): Promise<PostSummary[]> {
 
 const postCache = new Map<string, Promise<Post>>();
 
-/** Full post by slug. Cached per build. */
+/**
+ * Full post by slug. Cached per build.
+ *
+ * blog-918: `astro dev` keeps this module alive across requests, so a
+ * build-style cache would pin likes/views from the first load and a
+ * `POST /api/posts/:slug/reactions|views` would never show up until a
+ * restart. DEV therefore refetches on every request (same policy as
+ * `getTheme`); the static build still fetches each slug once.
+ */
 export function fetchPost(slug: string): Promise<Post> {
+  if (import.meta.env.DEV) {
+    return request<Post>(`/api/posts/${encodeURIComponent(slug)}`);
+  }
   let promise = postCache.get(slug);
   if (!promise) {
     promise = request<Post>(`/api/posts/${encodeURIComponent(slug)}`);

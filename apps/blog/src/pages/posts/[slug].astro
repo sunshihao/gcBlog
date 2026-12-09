@@ -50,7 +50,12 @@ export async function getStaticPaths() {
   }));
 }
 
-const { post, prev, next, related } = Astro.props;
+const { post: staticPost, prev, next, related } = Astro.props;
+// blog-918: `astro dev` caches getStaticPaths props for the whole process, so
+// the static post object would pin likes/views (and content) from the first
+// load. DEV refetches the full post per request; the static build uses the
+// props fetched once above.
+const post = import.meta.env.DEV ? await fetchPost(staticPost.slug) : staticPost;
 const [theme, tags, allSummaries] = await Promise.all([
   getTheme(),
   fetchTags(),
