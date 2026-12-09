@@ -2400,6 +2400,107 @@ textarea {
   }
 }
 
+/* 备份与恢复（blog-7p4） */
+.backup-tabs {
+  margin-bottom: 0.9rem;
+}
+
+.backup-meta {
+  margin: 0.5rem 0;
+  font-size: 0.82rem;
+}
+
+.import-drop {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  padding: 0.9rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-small);
+  background: var(--bg-subtle);
+  margin-bottom: 0.9rem;
+}
+
+.import-preview h3,
+.import-result h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.import-mode {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: 0.7rem 0.9rem;
+  margin: 0.8rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.import-mode legend {
+  padding: 0 0.35rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.import-mode-option {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+
+.import-mode-option.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-elevated));
+}
+
+.import-mode-option input {
+  margin-top: 0.2rem;
+}
+
+.import-mode-option strong {
+  display: block;
+  font-size: 0.9rem;
+}
+
+.import-mode-option small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.import-confirm input {
+  margin-left: 0.5rem;
+  width: 9rem;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  border-radius: var(--radius-small);
+  padding: 0.35rem 0.6rem;
+}
+
+.import-result {
+  margin-top: 1rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--bg-elevated);
+}
+
+.import-result ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.88rem;
+}
+
 /* list（可拖动排序） */
 .list-editor-wrap {
   display: flex;

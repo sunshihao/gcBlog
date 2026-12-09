@@ -8,7 +8,10 @@
 #      destructive seed guard requires --yes and a standalone test DB)
 #   3. boot the admin (README's `npm run dev` command) and run
 #      tests/taxonomy.test.mjs then tests/api.test.mjs, then the reset-guard
-#      suite (tests/reset-guard.test.mjs, bead blog-5lp)
+#      suite (tests/reset-guard.test.mjs, bead blog-5lp) and the
+#      import/export suite (tests/import-export.test.mjs, bead blog-7p4; the
+#      admin is booted with ADMIN_ALLOW_RESET=1 + IMPORT_ALLOW_REPLACE=1 so the
+#      replace path is exercised for real)
 #   4. build the blog against that API and run tests/blog.test.mjs and
 #      tests/dream2.test.mjs on the dist (the admin stays up for the latter:
 #      its fixture rebuild flips theme config, then restores it)
@@ -194,12 +197,22 @@ if wait_http "$ADMIN_BASE/api/auth/me"; then
   else
     step_fail "2d. reset guard suite (tests/reset-guard.test.mjs)"
   fi
+  # Import/export (bead blog-7p4): replace mode is exercised for real because
+  # this instance runs with ADMIN_ALLOW_RESET=1 on a scratch DB.
+  if ADMIN_BASE_URL="$ADMIN_BASE" ADMIN_PASSWORD=admin \
+      QA_DB_PATH="$QA_DB" ALLOW_LIVE_DB=1 IMPORT_ALLOW_REPLACE=1 \
+      node --test tests/import-export.test.mjs >"$ARTIFACTS/import-export-tests.log" 2>&1; then
+    step_pass "2e. import/export suite (tests/import-export.test.mjs)"
+  else
+    step_fail "2e. import/export suite (tests/import-export.test.mjs)"
+  fi
 else
   step_fail "2a. admin failed to start"
   tail -40 "$ARTIFACTS/admin-dev.log"
   step_fail "2b. taxonomy contract suite (admin unavailable)"
   step_fail "2c. API contract suite (admin unavailable)"
   step_fail "2d. reset guard suite (admin unavailable)"
+  step_fail "2e. import/export suite (admin unavailable)"
 fi
 
 # ---------------------------------------------------------------------------

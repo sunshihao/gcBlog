@@ -9,7 +9,7 @@ type SettingsTab = 'general' | 'export'
 
 const SETTINGS_TABS: Array<{ value: SettingsTab; label: string }> = [
   { value: 'general', label: '站点设置' },
-  { value: 'export', label: '导出' },
+  { value: 'export', label: '备份与恢复' },
 ]
 
 interface SocialRow {
@@ -190,7 +190,7 @@ export function SettingsPage({ initialTab: forcedTab }: { initialTab?: SettingsT
       <header className="page-header">
         <div>
           <h1>设置</h1>
-          <p className="muted">站点信息与数据导出。</p>
+          <p className="muted">站点信息与数据备份/恢复。</p>
         </div>
       </header>
 

@@ -200,7 +200,7 @@ ADMIN_PORT=3101 npm run start -w apps/admin
 | `/categories` | 分类管理：「文章」二级导航；新建/编辑、删除时选择文章转移目标（默认未分类）；未分类不可删 |
 | `/comments` | 评论：二级 tab「文章评论 / 留言板」；正文按清洗后的 `body_html` 渲染（长文折叠为 80 字摘要，可展开）；通过 / 标为垃圾 / 重新挂起；留言板筛选、删除、内联回复（分页每页 20） |
 | `/media` | 媒体库：分组（新建/改名/删除）、搜索、分页、多选、拖拽批量上传、移动、改名、caption/alt、复制 URL/Markdown、删除（引用检测） |
-| `/theme` | 主题配置：8 组表单、媒体库选图（attachment）、保存 / 恢复本组默认 |
+| `/theme` | 主题配置：9 组表单（含「背景质感」缩略图网格 + 实时预览）、媒体库选图（attachment）、保存 / 恢复本组默认 |
 | `/settings` | 「设置」分区：站点设置（标题、描述、社交链接）/ 导出（全量 JSON 导出与下载） |
 | `/export` | 保留入口，直达时重定向到 `/settings#export`（顶部仍高亮「设置」） |
 
@@ -945,10 +945,42 @@ curl -s -b /tmp/blog-cookie -X POST "$BASE/api/theme/reset" \
 curl -s -b /tmp/blog-cookie -X POST "$BASE/api/theme/reset?confirm=1"
 # -> 全部重置（query 确认，空 body）
 
-# 全量导出
+# 全量导出（SPEC §6.11，bead blog-7p4）
 curl -s -b /tmp/blog-cookie "$BASE/api/export"
-# -> {"posts":[…],"tags":[…],"post_tags":[…],"comments":[…]}
+# -> {"posts":[…],"tags":[…],"post_tags":[…],"comments":[…],
+#     "theme":{version,values},"categories":[…],"media":{items,groups},
+#     "guestbook":[…],"settings":{…},"site":{schema,exported_at,software}}
+# 内联上传文件（体积大；默认只导元数据）
+curl -s -b /tmp/blog-cookie "$BASE/api/export?include=media" > backup.json
+
+# 导入：合并（默认；按 slug upsert，评论/留言追加为 pending）
+curl -s -b /tmp/blog-cookie -X POST "$BASE/api/import" \
+  -H 'Content-Type: application/json' --data-binary @backup.json
+# -> 400 {"error":"confirm_required"}（必须显式确认）
+curl -s -b /tmp/blog-cookie -X POST "$BASE/api/import?confirm=1" \
+  -H 'Content-Type: application/json' --data-binary @backup.json
+# -> {"posts":{"created":0,"updated":4},"tags":0,"categories":0,"media":0,
+#     "comments":2,"guestbook":0,"settings":0,"theme":{"updated":138,"skipped":0},
+#     "replaced":false,"snapshot":"…/pre-import-… .db"}
+
+# 导入：整库替换（危险，需服务端 ADMIN_ALLOW_RESET=1，否则 403 reset_disabled）
+curl -s -b /tmp/blog-cookie -X POST "$BASE/api/import?confirm=1" \
+  -H 'Content-Type: application/json' \
+  -d '{"mode":"replace","confirm":true,"posts":[]}'   # 清空示例
 ```
+
+备份与恢复（SPEC §6.11，2026-12-09，bead blog-7p4）：
+`GET /api/export` 在 v1 的 `posts/tags/post_tags/comments` 四表（形状不变）之上增加
+`theme`（合并默认值后的全量配置，含 15 个背景质感键）、`categories`、`media`
+（`items` + `groups`，`?include=media` 时另带 base64 `files`）、`guestbook`、
+`settings`（保留键 `_` 前缀不导）与 `site`（导出格式版本 1 / 时间 / 软件标识）。
+`POST /api/import` 接受同构 JSON：必须 `?confirm=1` 或 body `{confirm:true}`（否则
+400 `confirm_required`）；`mode=merge`（默认）按 slug upsert 文章、标签按 name 去重、
+主题只覆盖提供的键、评论与留言追加为 pending；`mode=replace` 先清空再写入，需服务端
+`ADMIN_ALLOW_RESET=1`，否则 403 `reset_disabled`。任意层级 `__proto__` 键、`<script>`
+内容、非 `/uploads/` 或 `http(s)` 的 URL 一律 400；每类行数上限 10 000；写入事务失败
+整体回滚，导入前自动整库快照 `pre-import-<ts>.db`。测试见 `tests/import-export.test.mjs`
+（gate.sh 步骤 2e，实例已开 `ADMIN_ALLOW_RESET=1`，replace 路径真实执行）。
 
 ## 数据形状
 

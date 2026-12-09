@@ -38,7 +38,7 @@ import {
   postTag,
   postTagMerge,
 } from './actions/taxonomy.ts'
-import { getExport, getSiteSettings, putSiteSettings } from './actions/settings.ts'
+import { getExport, getSiteSettings, postImport, putSiteSettings } from './actions/settings.ts'
 import { getTheme, getThemeSchema, postThemeReset, putTheme } from './actions/theme.ts'
 import {
   serveClientAsset,
@@ -113,6 +113,7 @@ router.get('/api/theme/schema', getThemeSchema)
 router.put('/api/theme', putTheme)
 router.post('/api/theme/reset', postThemeReset)
 router.get('/api/export', getExport)
+router.post('/api/import', postImport)
 
 // --- 静态资源与 SPA 壳 ------------------------------------------------------
 

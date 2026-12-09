@@ -1121,7 +1121,20 @@ test('admin export: full dump shape and current data', async () => {
   await login()
   const { res, data } = await jsonRequest('/api/export', { useSession: true })
   assert.equal(res.status, 200)
-  assert.deepEqual(Object.keys(data).sort(), ['comments', 'post_tags', 'posts', 'tags'])
+  // v1.11 (blog-7p4)：在四张表之上增加 theme / categories / media / guestbook /
+  // settings / site；原有四表形状保持不变。
+  assert.deepEqual(Object.keys(data).sort(), [
+    'categories',
+    'comments',
+    'guestbook',
+    'media',
+    'post_tags',
+    'posts',
+    'settings',
+    'site',
+    'tags',
+    'theme',
+  ])
   assert.ok(Array.isArray(data.posts))
   assert.ok(Array.isArray(data.tags))
   assert.ok(Array.isArray(data.post_tags))

@@ -75,7 +75,8 @@ media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEG
 | PATCH | `/api/media/groups/:slug` | `{name?,sort?}` → 200 |
 | DELETE | `/api/media/groups/:slug` | → 204；组内媒体回落到 `uncategorized`（不删文件） |
 | GET | `/api/settings` / PUT `/api/settings` | `{site_title,site_description,social_links{},…}` |
-| GET | `/api/export` | 全量 dump `{posts,tags,post_tags,comments}` |
+| GET | `/api/export` | 全量 dump `{posts,tags,post_tags,comments,theme,categories,media,guestbook,settings,site}`；`?include=media` 内联上传文件（base64） |
+| POST | `/api/import` | 导入导出同构 JSON（`?confirm=1` 或 body `{confirm:true}`，否则 400；`mode:merge|replace`，replace 需 `ADMIN_ALLOW_RESET=1`，见 §11） |
 
 错误统一 `{error:"<code>", details?:any}`；未知资源 404，非法输入 400，未登录 401，限流 429。
 所有写操作校验 `Origin` 头与本站一致（CSRF 基本防护）。
@@ -91,7 +92,7 @@ media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEG
 **信息架构（固定）**：顶部只有 5 个 tab —— **文章 / 评论 / 媒体 / 主题 / 设置**。新增能力一律挂到既有 tab 下的二级导航或分区，**不要新增顶部 tab**。
 
 - 「文章」下的二级导航：**文章列表 / 标签 / 分类**（`/`、`/tags`、`/categories` 都高亮「文章」）
-- 「设置」下的分区：**站点设置 / 导出**（`/export` 归这里，直达时重定向到设置页导出分区）
+- 「设置」下的分区：**站点设置 / 备份与恢复**（`/export` 归这里，直达时重定向到设置页备份分区；备份分区内含「导出 / 导入」两个 tab，见 §11）
 - 其余：评论（`/comments`）、媒体（`/media`）、主题（`/theme`）各自单页
 
 `/login` → `/`（列表：草稿/已发布/搜索/分页）→ `/posts/new`、`/posts/:id/edit`（markdown 编辑器 + 实时预览 + 标签输入 + 封面上传 + 发布开关 + 删除）→ `/comments`（审核：通过/垃圾）→ `/media` → `/settings` → `/export`。
@@ -553,3 +554,48 @@ v1.7 的 `cursor_style` / `cursor_custom`（§6.7.3）由 `enhance` 组的三个
   `::after` 图层 + CSS 变量（`--tex-pattern` / `--tex-opacity` / `--tex-grain` 等，
   见共享模块 `textureCssVariables()`）；构建期按 scope 输出 `data-texture-scope`；
   `bg_texture_enabled=false` 时不输出任何纹理节点。
+
+### 6.11 v1.11：备份与恢复（导出 / 导入，blog-7p4）
+
+「设置 → 备份与恢复」是整站迁移入口，API 见 §3 的 `/api/export` 与 `/api/import`。
+
+**导出**（`GET /api/export`，管理员）在 v1 的
+`posts / tags / post_tags / comments` 四表（原形状不变）之上增加：
+
+| 字段 | 形状 | 说明 |
+|---|---|---|
+| `theme` | `{version, values}` | 合并默认值后的全量主题配置（含 §6.10 的 15 个背景质感键） |
+| `categories` | 表行数组 | `categories` 全量 |
+| `media` | `{items, groups, files?}` | `media` 与 `media_groups` 表行；`files` 仅在 `?include=media` 时出现（base64 内联 `{url,name,mime,bytes,base64}`） |
+| `guestbook` | 表行数组 | 留言板全量 |
+| `settings` | 对象 | 站点设置（保留键 `_` 前缀不导出） |
+| `site` | `{schema, exported_at, software}` | 导出格式版本（当前 1）、时间、软件标识 |
+
+上传文件本体默认不内联（体积大）；迁移文件推荐 `rsync apps/admin/data/uploads/`，
+或 `?include=media` 一次性打包（导入时配合 `?include=media` 落盘）。
+
+**导入**（`POST /api/import`，管理员）接受与导出同构的 JSON：
+
+- 确认：body `{confirm:true}` 或 query `?confirm=1`，否则 400 `{error:"confirm_required"}`；
+  非法 JSON 400 `{details:{body:"invalid_json"}}`。
+- 模式（`mode`，缺省 `merge`）：
+  - `merge`：文章按 slug 更新/新增；标签按 name 去重（slug 冲突复用现有行）；
+    分类按 slug；主题只覆盖文件里提供的键（未知键计入 `theme.skipped`，不报错）；
+    媒体只登记不存在的 url；评论与留言追加且 `status='pending'`；设置覆盖同名键。
+    带 `posts[].id` / `categories[].id` / `tags[].id` 与 `post_tags` 的导出文件也能正确
+    映射（导入端把所有原始 id 换成 slug 再关联，本库 id 不必与导出文件一致）。
+  - `replace`：先清空 posts/tags/post_tags/comments/reactions/views/categories（保留
+    `uncategorized`）/media/media_groups/guestbook/theme_config/settings，再写入。
+    **危险**：需要 `mode:'replace'` 且服务端 `ADMIN_ALLOW_RESET=1`（复用 theme reset
+    守卫），否则 403 `{error:"reset_disabled"}`。
+- 安全：任意层级出现 `__proto__` / `constructor` / `prototype` 键 → 400；
+  `content_md` / 评论 / 留言里出现 `<script` → 400 `script_not_allowed`；
+  `cover_url` / 媒体 `url` 必须以 `/uploads/` 或 `http(s)://` 开头（`javascript:` 等
+  400 `unsafe_url`）；单类行数上限 10 000（`too_many_rows`）。
+- 事务：写入包在 SQLite 事务里，失败整体回滚；导入前自动生成整库快照
+  `pre-import-<ts>.db`（保留 5 份，路径在响应的 `snapshot` 里）。
+- 响应：`{posts:{created,updated}, tags, categories, media, comments, guestbook,
+  settings, theme:{updated,skipped}, replaced, snapshot}`。
+- 管理端 `/settings#export` 为「备份与恢复」：导出 tab 展示各表条数与「包含主题 N 键」，
+  提供「下载完整 JSON」「仅下载文章」；导入 tab 支持选择文件、预览计数、合并/替换
+  单选、替换需输入 `REPLACE` 二次确认，完成后展示 affected counts。
