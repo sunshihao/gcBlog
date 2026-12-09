@@ -1,8 +1,9 @@
 ---
 /**
- * Friends page slot (docs/style-restore-dream2.md §2 / SPEC §6.9.2): the Halo
- * link plugin has no data source here, so this renders the configured intro
- * plus the "申请友链" button and an honest empty state.
+ * Friends page (SPEC §6.9.2): renders the link list from
+ * `GET /api/friend-links` (blog-id76) plus the configured intro and the
+ * "申请友链" button. When the API is unavailable or has no rows, the page
+ * keeps the honest empty state instead of failing the build.
  *
  * `page_config.friends_enabled` decides whether the route exists at all.
  * This is a static build, so "404 when disabled" means the route must not be
@@ -11,6 +12,8 @@
  * with the normal 404 page. The message board uses the same pattern.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getFriendLinks } from '../../lib/api';
+import { mediaUrl } from '../../lib/site';
 import { getTheme } from '../../lib/theme';
 
 export async function getStaticPaths() {
@@ -21,6 +24,14 @@ export async function getStaticPaths() {
 
 const theme = await getTheme();
 const applyUrl = theme.page.friends_apply_url.trim();
+const defaultAvatar = mediaUrl(theme.page.friends_avatar_default);
+
+const friends = (await getFriendLinks()).map((link) => ({
+  ...link,
+  avatarSrc: mediaUrl(link.avatar) || defaultAvatar,
+  initial: Array.from(link.name)[0] ?? '?',
+  href: link.url,
+}));
 ---
 
 <BaseLayout
@@ -36,9 +47,45 @@ const applyUrl = theme.page.friends_apply_url.trim();
         {theme.page.friends_intro && <p class="article-lede">{theme.page.friends_intro}</p>}
       </header>
 
-      <div class="prose">
-        <p class="empty-state">暂无友链数据。友链插件的数据源尚未接入，这里先保留页面与文案配置。</p>
-      </div>
+      {friends.length > 0 ? (
+        <ul class="friends-grid" role="list">
+          {friends.map((friend) => (
+            <li>
+              <a
+                class="friend-card"
+                href={friend.href}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {friend.avatarSrc ? (
+                  <img
+                    class="friend-card__avatar"
+                    src={friend.avatarSrc}
+                    alt={friend.name}
+                    width="48"
+                    height="48"
+                    decoding="async"
+                  />
+                ) : (
+                  <span class="friend-card__avatar friend-card__avatar--initial" aria-hidden="true">
+                    {friend.initial}
+                  </span>
+                )}
+                <span class="friend-card__body">
+                  <span class="friend-card__name">{friend.name}</span>
+                  {friend.description && (
+                    <span class="friend-card__desc">{friend.description}</span>
+                  )}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div class="prose">
+          <p class="empty-state">暂无友链数据。友链插件的数据源尚未接入，这里先保留页面与文案配置。</p>
+        </div>
+      )}
 
       {applyUrl && (
         <p class="friends-apply">

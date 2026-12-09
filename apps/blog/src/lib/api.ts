@@ -306,6 +306,93 @@ export function postInCategory(post: PostSummary, slug: string): boolean {
   return (post.tags ?? [])[0] === slug;
 }
 
+/**
+ * Friend link (blog-id76): `GET /api/friend-links` returns only visible rows,
+ * sorted by `sort`; the contract lives on the bead because it is not in the
+ * SPEC yet. The endpoint may be missing while the admin side is being built,
+ * so failures degrade to an empty list instead of aborting the build.
+ */
+export interface FriendLink {
+  id: number;
+  name: string;
+  url: string;
+  avatar: string;
+  description: string;
+  sort: number;
+  visible: boolean;
+}
+
+/**
+ * Cards link straight to the target site, so only http(s)/protocol-relative/
+ * root-relative URLs are allowed (`javascript:` etc. is dropped, mirroring the
+ * `unsafe_url` rule for import in SPEC §6.11).
+ */
+function toFriendLink(raw: unknown): FriendLink | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Record<string, unknown>;
+  const name = typeof item.name === 'string' ? item.name.trim() : '';
+  const url = typeof item.url === 'string' ? item.url.trim() : '';
+  if (!name || !/^(?:https?:\/\/|\/\/|\/)/i.test(url)) return null;
+  if (item.visible === false) return null;
+  const id = Number(item.id);
+  const sort = Number(item.sort);
+  return {
+    id: Number.isFinite(id) ? id : 0,
+    name,
+    url,
+    avatar: typeof item.avatar === 'string' ? item.avatar.trim() : '',
+    description: typeof item.description === 'string' ? item.description.trim() : '',
+    sort: Number.isFinite(sort) ? sort : 0,
+    visible: true,
+  };
+}
+
+let friendLinksPromise: Promise<FriendLink[]> | null = null;
+let friendLinksWarned = false;
+
+function warnFriendLinks(url: string, cause: unknown): void {
+  if (friendLinksWarned) return;
+  friendLinksWarned = true;
+  const message = ((cause as Error)?.message ?? String(cause))
+    .split('\n')[0]
+    .replace(/^\[blog\]\s*/, '');
+  console.warn(
+    `[blog] Friend links API unavailable at ${url} (${message}). ` +
+      'Rendering the empty friends page; the build continues.',
+  );
+}
+
+/**
+ * Friend links for this build (same caching policy as `fetchPost`: one fetch
+ * per build, per-request fetch under `astro dev`). Network errors and non-200
+ * responses return `[]` with a single warning — never throw.
+ */
+export function getFriendLinks(): Promise<FriendLink[]> {
+  const load = async (): Promise<FriendLink[]> => {
+    const url = `${serverApiBase}/api/friend-links`;
+    try {
+      const payload = await request<unknown>('/api/friend-links');
+      const items =
+        payload && typeof payload === 'object' && Array.isArray((payload as { items?: unknown }).items)
+          ? ((payload as { items: unknown[] }).items)
+          : Array.isArray(payload)
+            ? payload
+            : null;
+      if (!items) throw new Error('unexpected payload shape (expected {items:[...]})');
+      return items
+        .map(toFriendLink)
+        .filter((link): link is FriendLink => link !== null)
+        .sort((a, b) => a.sort - b.sort);
+    } catch (cause) {
+      warnFriendLinks(url, cause);
+      return [];
+    }
+  };
+  if (import.meta.env.DEV) return load();
+  friendLinksPromise ??= load();
+  return friendLinksPromise;
+}
+
 /** Posts sharing at least one tag with `post`, best match first. */
 export function relatedPosts(
   post: PostSummary,
