@@ -77,7 +77,19 @@ export async function postImport(context: RouteContext): Promise<Response> {
         throw validationError({ 'media.files': 'invalid_name' })
       }
       fs.mkdirSync(uploadDir, { recursive: true })
-      fs.writeFileSync(path.join(uploadDir, safe), buffer)
+      const target = path.join(uploadDir, safe)
+      // 已存在且内容相同就跳过；只读文件（历史遗留 444）先补写权限，
+      // 否则导入会因 EACCES 整体失败——2026-12-09 实测踩到。
+      if (fs.existsSync(target)) {
+        const existing = fs.readFileSync(target)
+        if (existing.length === buffer.length && existing.equals(buffer)) return
+        try {
+          fs.chmodSync(target, 0o644)
+        } catch {
+          // 权限补不上就让下面的 write 报出真实原因
+        }
+      }
+      fs.writeFileSync(target, buffer)
     },
   })
 
