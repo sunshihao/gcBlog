@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>无缝质感背景</title>
+<meta name="claude:search" content="可切换的 CSS 无缝平铺背景演示：八种半透明复古图案（花卉、小碎花、徽章、装饰艺术、菱格、星芒、山形纹、日芒），可叠加副图案，分别调节主图案、副图案、纸张颗粒、暗角的透明度，以及底色、线色和图案大小，并输出可复制的 CSS。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{
+  --ink:#f1e6c8; --gold:#e9d8a6; --panel:rgba(18,14,10,.76); --line:rgba(233,216,166,.32);
+  color-scheme:dark; box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100vh;padding:5vh 5vw;color:var(--ink);background:#1f3b31;
+  font:16px/1.7 "Songti SC","Noto Serif SC","Source Han Serif SC",serif}
+main{max-width:680px;margin:0 auto;padding:24px 26px 20px;background:var(--panel);
+  border:1px solid var(--line);outline:1px solid var(--line);outline-offset:-8px;
+  backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+main[hidden]{display:none}
+h1{margin:0 0 4px;font-size:26px;font-weight:700;letter-spacing:.06em}
+p{margin:0 0 16px;color:#d9ccaa;font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.row>b,.sl>span{font-weight:400;color:#b9ab86;min-width:6.2em;font-size:14px}
+.sl{display:flex;align-items:center;gap:10px;margin:0 0 6px}
+.sl output{min-width:3em;font-size:13px;color:#d9ccaa;text-align:right}
+button.chip,select{font:inherit;font-size:14px;color:var(--ink);background:transparent;border:1px solid var(--line);
+  padding:3px 12px;cursor:pointer}
+select{background:#241c12}
+button.chip[aria-pressed="true"]{background:var(--gold);color:#2a2012;border-color:var(--gold)}
+button.sw{width:26px;height:26px;border:1px solid var(--gold);border-radius:50%;cursor:pointer;padding:0}
+button.sw[aria-pressed="true"]{box-shadow:0 0 0 3px #17120c,0 0 0 4px var(--gold)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+input[type=range]{accent-color:var(--gold);flex:1;min-width:120px;max-width:280px}
+textarea{width:100%;height:130px;margin-top:8px;padding:10px;resize:vertical;color:#cfe3c4;
+  background:rgba(0,0,0,.45);border:1px solid var(--line);font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}
+small{display:block;margin-top:6px;color:#b9ab86;font-size:13px}
+#show{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));
+  background:var(--panel);display:none}
+</style>
+<style id="bg"></style>
+</head>
+<body>
+<main id="panel">
+  <h1>无缝质感背景</h1>
+  <p>半透明线稿图案叠在底色上，再加颗粒与暗角。每一层都有自己的透明度。</p>
+  <div class="row" id="pats"><b>主图案</b></div>
+  <div class="row"><b>副图案</b><select id="sub" aria-label="副图案"></select></div>
+  <div class="row" id="cols"><b>底色</b></div>
+  <div class="row" id="lines"><b>线色</b></div>
+  <div id="sls"></div>
+  <div class="row" style="margin-top:10px"><button class="chip" id="hide">隐藏面板，看全屏效果</button></div>
+  <textarea id="out" readonly aria-label="生成的 CSS"></textarea>
+  <small>点击文本框全选，复制后粘贴进样式表即可。</small>
+</main>
+<button class="chip" id="show">显示面板</button>
+<script>
+const X="xmlns='http://www.w3.org/2000/svg'";
+const enc=s=>'url("data:image/svg+xml,'+encodeURIComponent(s.replace(/\s+/g,' ').trim())+'")';
+const svg=(w,h,b)=>`<svg ${X} width='${w}' height='${h}'>${b}</svg>`;
+const op=(s,o)=>s.replace('<svg ',`<svg opacity='${o.toFixed(2)}' `);
+const st=(C,o,w)=>`fill='none' stroke='${C}' stroke-opacity='${o}' stroke-width='${w}'`;
+const use=(id,x,y,s=1,r=0)=>`<use href='#${id}' transform='translate(${x} ${y}) rotate(${r}) scale(${s})'/>`;
+const pt=(cx,cy,r,a)=>[cx+r*Math.cos(a),cy+r*Math.sin(a)];
+const petals=[0,1,2,3,4].map(i=>`<ellipse cx='0' cy='-11' rx='5.5' ry='10' transform='rotate(${i*72})'/>`).join('');
+const fdef=C=>`<defs><g id='f' ${st(C,.55,1.1)}>${petals}<circle r='3.6' fill='${C}' fill-opacity='.5'/><circle r='7' stroke-dasharray='1 2'/></g>
+<path id='l' d='M4 0C10-7 20-7 26 0C20 7 10 7 4 0Z' fill='${C}' fill-opacity='.14' stroke='${C}' stroke-opacity='.4' stroke-width='.9'/></defs>`;
+const J=a=>a.join('');
+
+// 每个图案的边缘元素都在对边复制，保证平铺无接缝
+const P={
+'复古花卉':[120,120,C=>svg(120,120,fdef(C)+use('f',60,60,1.15)+J([45,135,225,315].map(r=>use('l',60,60,1.7,r)))
+  +J([[0,0,45],[120,0,135],[0,120,-45],[120,120,225]].map(([x,y,r])=>use('f',x,y,1.15)+use('l',x,y,1.7,r)))
+  +J([[60,0],[60,120],[0,60],[120,60]].map(([x,y])=>use('f',x,y,.45))))],
+'小碎花':[64,64,C=>svg(64,64,fdef(C)+use('f',16,16,.55)+use('f',48,48,.55)+use('f',48,16,.3)+use('f',16,48,.3)
+  +J([[16,16,45],[16,16,135],[48,48,225],[48,48,315]].map(([x,y,r])=>use('l',x,y,.8,r))))],
+'复古徽章':[140,140,C=>{
+  const dots=J([...Array(16)].map((_,i)=>{const[x,y]=pt(70,70,29,i*Math.PI/8);return `<circle cx='${x.toFixed(1)}' cy='${y.toFixed(1)}' r='1.1'/>`}));
+  return svg(140,140,`<defs><path id='d' d='M0-7L4 0 0 7-4 0Z'/></defs><g fill='${C}' fill-opacity='.5'>${dots}
+  ${J([[0,0],[140,0],[0,140],[140,140]].map(([x,y])=>`<use href='#d' x='${x}' y='${y}'/>`))}
+  ${J([[70,0],[70,140],[0,70],[140,70]].map(([x,y])=>`<circle cx='${x}' cy='${y}' r='2'/>`))}</g>
+  <g ${st(C,.5,1.2)}><circle cx='70' cy='70' r='36'/><circle cx='70' cy='70' r='33.5' stroke-width='.6'/><circle cx='70' cy='70' r='22'/>
+  <polygon fill='${C}' fill-opacity='.3' points='70,52 74.2,64.2 87.1,64.4 76.9,72.2 80.6,84.6 70,77.2 59.4,84.6 63.1,72.2 52.9,64.4 65.8,64.2'/></g>`)}],
+'装饰艺术':[40,40,C=>svg(40,40,`<g ${st(C,.42,1)}>`+J([[0,0],[40,0],[0,40],[40,40],[20,20]].map(([x,y])=>J([14,10,6,2].map(r=>`<circle cx='${x}' cy='${y}' r='${r}'/>`))))+'</g>')],
+'菱格':[40,40,C=>svg(40,40,`<g ${st(C,.5,1)}><path d='M20 0L40 20 20 40 0 20Z'/><path d='M20 9L31 20 20 31 9 20Z' stroke-opacity='.28'/></g>
+  <g fill='${C}' fill-opacity='.5'><circle cx='20' cy='20' r='1.6'/>${J([[0,0],[40,0],[0,40],[40,40]].map(([x,y])=>`<circle cx='${x}' cy='${y}' r='2'/>`))}</g>`)],
+'星芒':[60,60,C=>svg(60,60,`<defs><g id='s' ${st(C,.5,1)}><rect x='-11' y='-11' width='22' height='22'/><rect x='-11' y='-11' width='22' height='22' transform='rotate(45)'/><circle r='3' fill='${C}' fill-opacity='.45'/></g></defs>`
+  +J([[30,30],[0,0],[60,0],[0,60],[60,60]].map(([x,y])=>use('s',x,y)))
+  +`<g fill='${C}' fill-opacity='.45'>`+J([[30,0],[30,60],[0,30],[60,30]].map(([x,y])=>`<circle cx='${x}' cy='${y}' r='1.6'/>`))+'</g>')],
+'山形纹':[40,10,C=>svg(40,10,`<g ${st(C,.5,1.2)} stroke-linejoin='round'><path d='M0 12L20 2L40 12M0 2L20-8L40 2'/></g>
+  <g transform='translate(0 5)' ${st(C,.22,.8)}><path d='M0 12L20 2L40 12M0 2L20-8L40 2'/></g>`)],
+'日芒':[60,60,C=>{
+  const sun=(x,y)=>`<g transform='translate(${x} ${y})' ${st(C,.5,1)}><circle r='5'/><circle r='2' fill='${C}' fill-opacity='.45'/>`
+    +J([...Array(16)].map((_,i)=>{const a=i*Math.PI/8,r2=i%2?12:16,[x1,y1]=pt(0,0,8,a),[x2,y2]=pt(0,0,r2,a);return `<path d='M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}'/>`}))+'</g>';
+  return svg(60,60,J([[30,30],[0,0],[60,0],[0,60],[60,60]].map(([x,y])=>sun(x,y))))}]
+};
+const grain=g=>`<svg ${X} width='220' height='220' opacity='${(g/100).toFixed(2)}'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .1 0 0 0 0 .08 0 0 0 0 .05 0 0 0 .45 0'/></filter><rect width='100%' height='100%' filter='url(#n)'/></svg>`;
+
+const COLS={'墨绿':'#1f3b31','酒红':'#4a1c26','靛蓝':'#1d2b4a','驼棕':'#5a4128','炭黑':'#1c1b1a'};
+const LINES={'金':'#e9d8a6','象牙':'#f4efe3','铜':'#e0a276','薄荷':'#bfe3cf'};
+const SL=[['po','主图案透明度',0,100,100],['so','副图案透明度',0,100,45],['gr','纸张颗粒',0,100,60],['vg','暗角',0,100,50],['sz','图案大小',50,200,100]];
+const S={pat:'复古花卉',sub:'无',col:'墨绿',line:'金'};SL.forEach(s=>S[s[0]]=s[4]);
+const $=id=>document.getElementById(id);
+
+function render(){
+  const k=S.sz/100,L=LINES[S.line],lay=[];
+  if(S.gr>0)lay.push([enc(grain(S.gr)),'220px','0 0','repeat']);
+  if(S.vg>0){const v=S.vg/100;lay.push([`radial-gradient(ellipse at 50% 35%,rgba(255,240,200,${(.14*v).toFixed(2)}),rgba(0,0,0,${(.7*v).toFixed(2)}) 100%)`,'cover','0 0','no-repeat'])}
+  const [w,h,f]=P[S.pat];
+  if(S.po>0)lay.push([enc(op(f(L),S.po/100)),`${Math.round(w*k)}px ${Math.round(h*k)}px`,'0 0','repeat']);
+  if(S.sub!=='无'&&S.so>0){const [w2,h2,f2]=P[S.sub];lay.push([enc(op(f2(L),S.so/100)),`${Math.round(w2*k*1.8)}px ${Math.round(h2*k*1.8)}px`,'23px 17px','repeat'])}
+  const css=`body{
+  background-color:${COLS[S.col]};
+  background-image:
+    ${lay.map(l=>l[0]).join(',\n    ')};
+  background-size:${lay.map(l=>l[1]).join(', ')};
+  background-position:${lay.map(l=>l[2]).join(', ')};
+  background-repeat:${lay.map(l=>l[3]).join(', ')};
+  background-attachment:fixed;
+}`;
+  $('bg').textContent=css;$('out').value=css;
+  document.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',S[b.dataset.k]===b.dataset.v));
+}
+function chips(box,items,key,cls,sw){for(const n in items){const b=document.createElement('button');b.className=cls;b.dataset.k=key;b.dataset.v=n;
+  if(sw){b.style.background=items[n];b.title=n;b.setAttribute('aria-label',n)}else b.textContent=n;
+  b.onclick=()=>{S[key]=n;render()};$(box).append(b)}}
+chips('pats',P,'pat','chip');chips('cols',COLS,'col','sw',1);chips('lines',LINES,'line','sw',1);
+['无',...Object.keys(P)].forEach(n=>{const o=document.createElement('option');o.textContent=n;$('sub').append(o)});
+$('sub').onchange=e=>{S.sub=e.target.value;render()};
+SL.forEach(([id,label,min,max,val])=>{const d=document.createElement('label');d.className='sl';
+  d.innerHTML=`<span>${label}</span><input type="range" min="${min}" max="${max}" value="${val}"><output>${val}%</output>`;
+  const i=d.querySelector('input'),o=d.querySelector('output');
+  i.oninput=()=>{S[id]=+i.value;o.textContent=i.value+'%';render()};$('sls').append(d)});
+$('out').onclick=e=>e.target.select();
+$('hide').onclick=()=>{$('panel').hidden=true;$('show').style.display='block'};
+$('show').onclick=()=>{$('panel').hidden=false;$('show').style.display='none'};
+render();
+</script>
+</body>
+</html>
