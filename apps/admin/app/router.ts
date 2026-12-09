@@ -139,6 +139,7 @@ for (const path of [
   '/posts/:id/edit',
   '/tags',
   '/categories',
+  '/friends',
   '/comments',
   '/media',
   '/theme',
