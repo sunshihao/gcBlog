@@ -36,11 +36,12 @@ import {
 // `node --test tests/theme.test.mjs` 不会在缺配置时发出任何 HTTP 请求。
 assertSafeAdminBase()
 
-/** SPEC §6.1 + §6.5–§6.9 及后续增量：8 groups, 123 keys（以 schema 实际下发为准）。 */
+/** SPEC §6.1 + §6.5–§6.10 及后续增量：9 groups, 138 keys（以 schema 实际下发为准）。 */
 const GROUP_IDS = [
   'basic_info',
   'basic_style',
   'post',
+  'texture',
   'sidebar',
   'page_config',
   'pop_notice',
@@ -48,11 +49,11 @@ const GROUP_IDS = [
   'custom',
 ]
 /**
- * SPEC §6.1(51) + §6.5(41) + §6.6(6) + §6.7(9) + §6.9(14) = 121 键，
- * 再加上后续增量（cover_from_body、police_icp_url 等），实际 schema 为 123 键。
- * 以 `GET /api/theme/schema` 实际下发为准（docs/admin/README.md 同步记 123）。
+ * SPEC §6.1(51) + §6.5(41) + §6.6(6) + §6.7(9) + §6.9(14) + §6.10(15) = 136 键，
+ * 再加上后续增量（cover_from_body、police_icp_url 等），实际 schema 为 138 键。
+ * 以 `GET /api/theme/schema` 实际下发为准（docs/admin/README.md 同步记 138）。
  */
-const KEY_COUNT = 123
+const KEY_COUNT = 138
 
 /** Spot checks against the SPEC §6.1 default column. */
 const SPEC_DEFAULTS = {
@@ -82,6 +83,22 @@ const SPEC_DEFAULTS = {
   pop_button: '我知道了',
   pop_mode: 'once',
   pop_delay: 1,
+  // SPEC §6.10 背景质感
+  bg_texture_enabled: false,
+  bg_texture_scope: ['home', 'post'],
+  bg_pattern: 'none',
+  bg_pattern_sub: 'none',
+  bg_pattern_opacity: 100,
+  bg_pattern_sub_opacity: 45,
+  bg_grain: 60,
+  bg_vignette: 50,
+  bg_pattern_scale: 100,
+  bg_color: '#1f3b31',
+  bg_line_color: '#e9d8a6',
+  bg_color_dark: '#1c1b1a',
+  bg_line_color_dark: '#f4efe3',
+  bg_texture_fixed: true,
+  bg_texture_theme_aware: true,
 }
 
 /** The 12 keys named in bead blog-ag8 item 2. */
@@ -165,7 +182,7 @@ test('theme: GET is public; schema/PUT/reset are 401 without a session', async (
   assertErrorBody(assert, reset.data, 'unauthorized')
 })
 
-test('theme: admin session unlocks the schema (8 groups / 123 fields)', async () => {
+test('theme: admin session unlocks the schema (9 groups / 138 fields)', async () => {
   const { res } = await login()
   assert.equal(res.status, 204)
 
@@ -218,9 +235,38 @@ test('theme: admin session unlocks the schema (8 groups / 123 fields)', async ()
   assert.deepEqual(byKey.get('pop_mode').options, ['once', 'session', 'always'])
   assert.equal(byKey.get('content_width').min, 640)
   assert.equal(byKey.get('content_width').max, 900)
+
+  // SPEC §6.10 背景质感（blog-lex）：9 值图案、7 值 scope、range 上下限。
+  assert.deepEqual(byKey.get('bg_pattern').options, [
+    'none',
+    'floral',
+    'daisy',
+    'badge',
+    'deco',
+    'argyle',
+    'star',
+    'chevron',
+    'sunburst',
+  ])
+  assert.deepEqual(byKey.get('bg_pattern_sub').options, byKey.get('bg_pattern').options)
+  assert.deepEqual(byKey.get('bg_texture_scope').options, [
+    'home',
+    'post',
+    'archive',
+    'page',
+    'site',
+    'body',
+    'hero',
+  ])
+  assert.equal(byKey.get('bg_texture_scope').type, 'multi')
+  assert.deepEqual(byKey.get('bg_texture_scope').default, ['home', 'post'])
+  assert.equal(byKey.get('bg_pattern_scale').min, 50)
+  assert.equal(byKey.get('bg_pattern_scale').max, 200)
+  assert.equal(byKey.get('bg_grain').min, 0)
+  assert.equal(byKey.get('bg_grain').max, 100)
 })
 
-test('theme: GET returns all 123 defaults merged, matching the schema defaults', async () => {
+test('theme: GET returns all 138 defaults merged, matching the schema defaults', async () => {
   const { res: resetRes, data: resetData } = await resetTheme({})
   assert.equal(resetRes.status, 200, 'reset before the defaults check')
   assert.ok(resetData.reset >= 0)
@@ -312,6 +358,94 @@ test('theme: PUT rejects unknown keys, bad types/enums/ranges and invalid bodies
 
   const badGroup = await resetTheme({ group: 'nope' })
   await expectValidation(badGroup, { group: 'unknown' })
+})
+
+test('theme: texture scope normalizes (site wins, body/hero -> hero) and bad patterns 400', async () => {
+  const { res: resetRes } = await resetTheme({})
+  assert.equal(resetRes.status, 200)
+
+  // 含 site 则忽略其它（SPEC §6.10）。
+  const site = await putTheme({ bg_texture_scope: ['site', 'home', 'post'] })
+  assert.equal(site.res.status, 200)
+  assert.deepEqual((await getTheme()).values.bg_texture_scope, ['site'])
+
+  // body 与 hero 同选时保留 hero。
+  const hero = await putTheme({ bg_texture_scope: ['body', 'hero', 'post'] })
+  assert.equal(hero.res.status, 200)
+  assert.deepEqual((await getTheme()).values.bg_texture_scope, ['hero', 'post'])
+
+  // 重复条目去重，保持顺序。
+  const dedupe = await putTheme({ bg_texture_scope: ['home', 'home', 'post'] })
+  assert.equal(dedupe.res.status, 200)
+  assert.deepEqual((await getTheme()).values.bg_texture_scope, ['home', 'post'])
+
+  // 非法 scope 条目 / 非法图案 / 越界滑杆。
+  await expectValidation(await putTheme({ bg_texture_scope: ['nope'] }), {
+    bg_texture_scope: 'invalid_item',
+  })
+  await expectValidation(await putTheme({ bg_pattern: 'plaid' }), {
+    bg_pattern: 'expected_one_of:none|floral|daisy|badge|deco|argyle|star|chevron|sunburst',
+  })
+  await expectValidation(await putTheme({ bg_pattern_sub: 'plaid' }), {
+    bg_pattern_sub: 'expected_one_of:none|floral|daisy|badge|deco|argyle|star|chevron|sunburst',
+  })
+  await expectValidation(await putTheme({ bg_grain: 101 }), { bg_grain: 'too_large' })
+  await expectValidation(await putTheme({ bg_pattern_scale: 49 }), {
+    bg_pattern_scale: 'too_small',
+  })
+  await expectValidation(await putTheme({ bg_color: 'green' }), { bg_color: 'expected_color' })
+
+  // 合法写入并回读一致；15 键默认值在 GET 中齐全。
+  const applied = await putTheme({
+    bg_texture_enabled: true,
+    bg_pattern: 'floral',
+    bg_pattern_sub: 'daisy',
+    bg_pattern_opacity: 80,
+    bg_pattern_sub_opacity: 40,
+    bg_grain: 30,
+    bg_vignette: 20,
+    bg_pattern_scale: 120,
+    bg_color: '#1d2b4a',
+    bg_line_color: '#bfe3cf',
+    bg_color_dark: '#101010',
+    bg_line_color_dark: '#eeeeee',
+    bg_texture_fixed: false,
+    bg_texture_theme_aware: false,
+  })
+  assert.equal(applied.res.status, 200)
+  const payload = await getTheme()
+  for (const [key, value] of Object.entries({
+    bg_texture_enabled: true,
+    bg_pattern: 'floral',
+    bg_pattern_sub: 'daisy',
+    bg_pattern_opacity: 80,
+    bg_pattern_sub_opacity: 40,
+    bg_grain: 30,
+    bg_vignette: 20,
+    bg_pattern_scale: 120,
+    bg_color: '#1d2b4a',
+    bg_line_color: '#bfe3cf',
+    bg_color_dark: '#101010',
+    bg_line_color_dark: '#eeeeee',
+    bg_texture_fixed: false,
+    bg_texture_theme_aware: false,
+  })) {
+    assert.deepEqual(payload.values[key], value, `${key}: round-trip`)
+  }
+  // 主/副透明度都 > 70 时给出对比度 warning（不阻断）。
+  const warning = await putTheme({
+    bg_pattern_opacity: 90,
+    bg_pattern_sub_opacity: 90,
+  })
+  assert.equal(warning.res.status, 200)
+  assert.ok(
+    Array.isArray(warning.data.warnings) &&
+      warning.data.warnings.some((text) => text.includes('对比度')),
+    'contrast warning present',
+  )
+
+  const cleanup = await resetTheme({})
+  assert.equal(cleanup.res.status, 200)
 })
 
 test('theme: PUT stores changed keys, normalizes types, and only changed keys hit the DB', async () => {

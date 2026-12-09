@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 
+import {
+  normalizeTextureScope,
+  textureBackgroundStyle,
+  texturePatternUrl,
+  textureSettingsFromValues,
+  TEXTURE_PATTERN_LABELS,
+  TEXTURE_SCOPE_LABELS,
+} from '@gascity/shared'
 import type { ThemeField, ThemeGroup, ThemeValue } from '../../app/theme/schema.ts'
 import { ApiError, api, errorMessage } from '../api.ts'
 import { ErrorBox, Spinner, Toast } from '../components.tsx'
@@ -83,6 +91,28 @@ const OPTION_LABELS: Record<string, string> = {
   'cursor_preset:custom': '自定义上传',
   'cursor_click_effect:none': '关闭',
   'cursor_click_effect:ripple': '波纹',
+  'bg_pattern:none': TEXTURE_PATTERN_LABELS.none,
+  'bg_pattern:floral': TEXTURE_PATTERN_LABELS.floral,
+  'bg_pattern:daisy': TEXTURE_PATTERN_LABELS.daisy,
+  'bg_pattern:badge': TEXTURE_PATTERN_LABELS.badge,
+  'bg_pattern:deco': TEXTURE_PATTERN_LABELS.deco,
+  'bg_pattern:argyle': TEXTURE_PATTERN_LABELS.argyle,
+  'bg_pattern:star': TEXTURE_PATTERN_LABELS.star,
+  'bg_pattern:chevron': TEXTURE_PATTERN_LABELS.chevron,
+  'bg_pattern:sunburst': TEXTURE_PATTERN_LABELS.sunburst,
+  'bg_pattern_sub:none': TEXTURE_PATTERN_LABELS.none,
+  'bg_pattern_sub:floral': TEXTURE_PATTERN_LABELS.floral,
+  'bg_pattern_sub:daisy': TEXTURE_PATTERN_LABELS.daisy,
+  'bg_pattern_sub:badge': TEXTURE_PATTERN_LABELS.badge,
+  'bg_pattern_sub:deco': TEXTURE_PATTERN_LABELS.deco,
+  'bg_pattern_sub:argyle': TEXTURE_PATTERN_LABELS.argyle,
+  'bg_pattern_sub:star': TEXTURE_PATTERN_LABELS.star,
+  'bg_pattern_sub:chevron': TEXTURE_PATTERN_LABELS.chevron,
+  'bg_pattern_sub:sunburst': TEXTURE_PATTERN_LABELS.sunburst,
+  archive: TEXTURE_SCOPE_LABELS.archive,
+  site: TEXTURE_SCOPE_LABELS.site,
+  body: TEXTURE_SCOPE_LABELS.body,
+  hero: TEXTURE_SCOPE_LABELS.hero,
 }
 
 const FIELD_ERROR_LABELS: Record<string, string> = {
@@ -435,41 +465,51 @@ export function ThemePage() {
               </div>
             </header>
 
-            {activeGroup.fields.map((field) => {
-              if (
-                hasCursorPreset &&
-                (field.key === 'cursor_image' || field.key === 'cursor_hotspot')
-              ) {
-                return null
-              }
-              if (field.key === 'cursor_preset') {
+            {activeGroup.id === 'texture' ? (
+              <TextureGroupPanel
+                group={activeGroup}
+                values={values}
+                fieldErrors={fieldErrors}
+                onChange={updateValue}
+                onNotice={setNotice}
+              />
+            ) : (
+              activeGroup.fields.map((field) => {
+                if (
+                  hasCursorPreset &&
+                  (field.key === 'cursor_image' || field.key === 'cursor_hotspot')
+                ) {
+                  return null
+                }
+                if (field.key === 'cursor_preset') {
+                  return (
+                    <CursorPresetField
+                      key={field.key}
+                      field={field}
+                      value={values[field.key]}
+                      error={fieldErrors[field.key]}
+                      values={values}
+                      fields={activeGroup.fields}
+                      fieldErrors={fieldErrors}
+                      widgetStatus={widgetStatus}
+                      onValueChange={updateValue}
+                      onPick={setPickerKey}
+                    />
+                  )
+                }
                 return (
-                  <CursorPresetField
+                  <ThemeFieldRow
                     key={field.key}
                     field={field}
                     value={values[field.key]}
                     error={fieldErrors[field.key]}
-                    values={values}
-                    fields={activeGroup.fields}
-                    fieldErrors={fieldErrors}
                     widgetStatus={widgetStatus}
-                    onValueChange={updateValue}
-                    onPick={setPickerKey}
+                    onChange={(next) => updateValue(field.key, next)}
+                    onPick={() => setPickerKey(field.key)}
                   />
                 )
-              }
-              return (
-                <ThemeFieldRow
-                  key={field.key}
-                  field={field}
-                  value={values[field.key]}
-                  error={fieldErrors[field.key]}
-                  widgetStatus={widgetStatus}
-                  onChange={(next) => updateValue(field.key, next)}
-                  onPick={() => setPickerKey(field.key)}
-                />
-              )
-            })}
+              })
+            )}
           </div>
 
           <div className="theme-savebar">
@@ -508,6 +548,429 @@ export function ThemePage() {
         />
       ) : null}
     </section>
+  )
+}
+
+/**
+ * 「背景质感」组（SPEC §6.10，bead blog-lex）：
+ * 9 个图案缩略图卡片网格（每张用共享模块同一份 SVG 渲染 48×48）、生效范围 chip、
+ * 滑杆、亮暗两套色，右侧固定 320×200 实时预览；关闭总开关时其余控件置灰。
+ */
+function TextureGroupPanel({
+  group,
+  values,
+  fieldErrors,
+  onChange,
+  onNotice,
+}: {
+  group: ThemeGroup
+  values: ThemeValues
+  fieldErrors: Record<string, string>
+  onChange: (key: string, value: ThemeValue) => void
+  onNotice: (message: string) => void
+}) {
+  const settings = textureSettingsFromValues(values as Record<string, unknown>)
+  const enabled = settings.enabled
+  const [previewDark, setPreviewDark] = useState(true)
+
+  const fieldByKey = new Map(group.fields.map((field) => [field.key, field]))
+  const previewStyle = textureBackgroundStyle(settings, previewDark ? 'dark' : 'light')
+  const modified = groupModifiedCount(group, values)
+
+  const patternField = fieldByKey.get('bg_pattern')
+  const patternSubField = fieldByKey.get('bg_pattern_sub')
+  const scopeField = fieldByKey.get('bg_texture_scope')
+
+  const ranges: Array<{ key: string; unit: string }> = [
+    { key: 'bg_pattern_opacity', unit: '%' },
+    { key: 'bg_pattern_sub_opacity', unit: '%' },
+    { key: 'bg_grain', unit: '%' },
+    { key: 'bg_vignette', unit: '%' },
+    { key: 'bg_pattern_scale', unit: '' },
+  ]
+
+  const lowContrast =
+    settings.patternOpacity > 70 && settings.patternSubOpacity > 70
+
+  function resetGroupLocal() {
+    for (const field of group.fields) {
+      onChange(field.key, cloneDefault(field.default))
+    }
+    onNotice('「背景质感」已恢复默认（尚未保存）')
+  }
+
+  function toggleScope(value: string) {
+    const current = settings.scope
+    const next = current.includes(value)
+      ? current.filter((item) => item !== value)
+      : [...current, value]
+    onChange('bg_texture_scope', normalizeTextureScope(next))
+  }
+
+  return (
+    <div className={enabled ? 'texture-panel' : 'texture-panel is-disabled'}>
+      <div className="texture-panel-main">
+        {/* 总开关 */}
+        {fieldByKey.get('bg_texture_enabled') ? (
+          <TextureSwitchRow
+            field={fieldByKey.get('bg_texture_enabled')!}
+            checked={enabled}
+            onChange={(next) => onChange('bg_texture_enabled', next)}
+          />
+        ) : null}
+
+        {/* 图案选择：主 / 副 */}
+        <div className="texture-section">
+          {patternField ? (
+            <TexturePatternGrid
+              field={patternField}
+              value={settings.pattern}
+              disabled={!enabled}
+              onChange={(next) => onChange('bg_pattern', next)}
+              error={fieldErrors.bg_pattern}
+            />
+          ) : null}
+          {patternSubField ? (
+            <TexturePatternGrid
+              field={patternSubField}
+              value={settings.patternSub}
+              disabled={!enabled}
+              onChange={(next) => onChange('bg_pattern_sub', next)}
+              error={fieldErrors.bg_pattern_sub}
+            />
+          ) : null}
+        </div>
+
+        {/* 滑杆 */}
+        <div className="texture-section">
+          {ranges.map(({ key, unit }) => {
+            const field = fieldByKey.get(key)
+            if (!field) return null
+            const raw = values[key]
+            const current =
+              typeof raw === 'number'
+                ? raw
+                : typeof raw === 'string' && raw !== ''
+                  ? Number(raw)
+                  : Number(field.default)
+            return (
+              <div key={key} className="texture-slider-row">
+                <span className="texture-slider-label">{field.label}</span>
+                <div className="range-control">
+                  <input
+                    type="range"
+                    min={field.min ?? 0}
+                    max={field.max ?? 100}
+                    step={1}
+                    value={Number.isFinite(current) ? current : Number(field.default)}
+                    aria-label={field.label}
+                    disabled={!enabled}
+                    onChange={(event) => onChange(key, Number(event.target.value))}
+                  />
+                  <output>
+                    {Number.isFinite(current) ? current : Number(field.default)}
+                    {unit}
+                  </output>
+                </div>
+                {fieldErrors[key] ? (
+                  <p className="field-error">{errorText(fieldErrors[key])}</p>
+                ) : null}
+              </div>
+            )
+          })}
+        </div>
+
+        {/* 生效范围 */}
+        {scopeField ? (
+          <div className="texture-section">
+            <div className="texture-section-title">
+              <span className="theme-field-name">{scopeField.label}</span>
+              <span className="theme-field-help">{scopeField.help}</span>
+            </div>
+            <div className="texture-scope-chips" role="group" aria-label={scopeField.label}>
+              {(scopeField.options ?? []).map((option) => {
+                const value = String(option)
+                const checked = settings.scope.includes(value)
+                // 归一化后 scope 不会同时包含 site 与其它值；这里把被忽略的选项置灰，
+                // 让「选全站则忽略其它」「body/hero 互斥」的规则在 UI 上可见。
+                const blocked =
+                  enabled &&
+                  ((value !== 'site' && settings.scope.includes('site')) ||
+                    (value === 'body' && settings.scope.includes('hero')))
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    className={checked ? 'texture-chip is-on' : 'texture-chip'}
+                    aria-pressed={checked}
+                    disabled={!enabled || blocked}
+                    title={
+                      blocked
+                        ? value === 'body'
+                          ? '与「仅首页 hero」互斥，hero 优先'
+                          : '已选「全站」，其它范围自动忽略'
+                        : undefined
+                    }
+                    onClick={() => toggleScope(value)}
+                  >
+                    {TEXTURE_SCOPE_LABELS[value as keyof typeof TEXTURE_SCOPE_LABELS] ?? value}
+                  </button>
+                )
+              })}
+            </div>
+            {fieldErrors.bg_texture_scope ? (
+              <p className="field-error">{errorText(fieldErrors.bg_texture_scope)}</p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* 颜色两套 */}
+        <div className="texture-section">
+          <div className="texture-section-title">
+            <span className="theme-field-name">底色与线色</span>
+            <span className="theme-field-help">亮色 / 暗色各一套；「按主题区分」关闭时只用亮色那套。</span>
+          </div>
+          <div className="texture-color-grid">
+            {['bg_color', 'bg_line_color', 'bg_color_dark', 'bg_line_color_dark'].map((key) => {
+              const field = fieldByKey.get(key)
+              if (!field) return null
+              const darkModeField = key === 'bg_color_dark' || key === 'bg_line_color_dark'
+              const disabled = !enabled || (darkModeField && !settings.themeAware)
+              return (
+                <div key={key} className={disabled ? 'texture-color-item is-muted' : 'texture-color-item'}>
+                  <span className="texture-color-label">{field.label}</span>
+                  {renderColorInput(field, values[key], disabled, (next) => onChange(key, next))}
+                  {fieldErrors[key] ? (
+                    <p className="field-error">{errorText(fieldErrors[key])}</p>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* 两个开关 */}
+        <div className="texture-section">
+          {[
+            { key: 'bg_texture_fixed', disabled: false },
+            { key: 'bg_texture_theme_aware', disabled: false },
+          ].map(({ key }) => {
+            const field = fieldByKey.get(key)
+            if (!field) return null
+            return (
+              <TextureSwitchRow
+                key={key}
+                field={field}
+                checked={values[key] === true}
+                disabled={!enabled}
+                onChange={(next) => onChange(key, next)}
+              />
+            )
+          })}
+        </div>
+
+        {lowContrast ? (
+          <div className="theme-warning" role="status">
+            <div className="theme-warning-body">
+              <strong>对比度提醒：</strong>
+              <ul>
+                <li>
+                  主、副图案透明度都超过 70%，暗色主题下图案可能压低正文对比度；建议主图案 ≤ 70%
+                  或关闭副图案。
+                </li>
+              </ul>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {/* 右侧实时预览 */}
+      <aside className="texture-panel-aside" aria-label="背景质感实时预览">
+        <div className="texture-preview-head">
+          <span className="theme-field-name">实时预览</span>
+          <div className="segmented" role="radiogroup" aria-label="预览主题">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!previewDark}
+              className={!previewDark ? 'segment is-active' : 'segment'}
+              onClick={() => setPreviewDark(false)}
+            >
+              亮色
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={previewDark}
+              className={previewDark ? 'segment is-active' : 'segment'}
+              onClick={() => setPreviewDark(true)}
+            >
+              暗色
+            </button>
+          </div>
+        </div>
+        <div
+          className="texture-preview"
+          style={enabled ? previewStyle : { backgroundColor: previewDark ? '#1c1b1a' : '#f6f3ea' }}
+          aria-label="背景质感预览"
+        >
+          <div className="texture-preview-card">
+            <strong>{String(values.site_title ?? 'Gas City Blog')}</strong>
+            <p>{String(values.site_subtitle ?? '记录、思考与折腾')}</p>
+          </div>
+        </div>
+        <p className="muted texture-preview-hint">
+          {enabled
+            ? '320×200 预览直接套用当前参数；博客端使用同一套图案定义与 CSS 变量名。'
+            : '总开关已关闭：前台不输出任何纹理节点与 CSS 变量，预览仅显示底色。'}
+        </p>
+        <button
+          className="btn btn-ghost btn-small"
+          type="button"
+          onClick={resetGroupLocal}
+        >
+          恢复默认
+        </button>
+        {modified > 0 ? (
+          <span className="muted texture-preview-count">已改 {modified}/{group.fields.length}</span>
+        ) : null}
+      </aside>
+    </div>
+  )
+}
+
+function TextureSwitchRow({
+  field,
+  checked,
+  disabled = false,
+  onChange,
+}: {
+  field: ThemeField
+  checked: boolean
+  disabled?: boolean
+  onChange: (value: boolean) => void
+}) {
+  return (
+    <div className="texture-switch-row">
+      <div className="theme-field-label">
+        <span className="theme-field-name">{field.label}</span>
+        {field.help ? <span className="theme-field-help">{field.help}</span> : null}
+      </div>
+      <label className={disabled ? 'switch is-disabled' : 'switch'}>
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        <span className="switch-track" aria-hidden="true" />
+        <span className="switch-text">{checked ? '开启' : '关闭'}</span>
+      </label>
+    </div>
+  )
+}
+
+function TexturePatternGrid({
+  field,
+  value,
+  disabled,
+  onChange,
+  error,
+}: {
+  field: ThemeField
+  value: string
+  disabled: boolean
+  onChange: (value: string) => void
+  error?: string
+}) {
+  const options = (field.options ?? []).map(String)
+  return (
+    <div className="texture-pattern-block">
+      <div className="texture-section-title">
+        <span className="theme-field-name">{field.label}</span>
+        {field.help ? <span className="theme-field-help">{field.help}</span> : null}
+      </div>
+      <div
+        className={disabled ? 'texture-pattern-grid is-disabled' : 'texture-pattern-grid'}
+        role="radiogroup"
+        aria-label={field.label}
+      >
+        {options.map((option) => {
+          const active = option === value
+          const label =
+            TEXTURE_PATTERN_LABELS[option as keyof typeof TEXTURE_PATTERN_LABELS] ?? option
+          // 缩略图用与博客端同一份图案定义，48×48 单瓦片。
+          const thumb =
+            option === 'none'
+              ? ''
+              : texturePatternUrl(
+                  option,
+                  '#8a8375',
+                  1,
+                )
+          return (
+            <button
+              key={option}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              className={active ? 'texture-pattern-card is-active' : 'texture-pattern-card'}
+              disabled={disabled}
+              onClick={() => onChange(option)}
+            >
+              <span
+                className="texture-pattern-thumb"
+                aria-hidden="true"
+                style={
+                  thumb
+                    ? {
+                        backgroundColor: '#f2ecdc',
+                        backgroundImage: thumb,
+                        backgroundSize: '48px 48px',
+                        backgroundRepeat: 'repeat',
+                      }
+                    : undefined
+                }
+              >
+                {option === 'none' ? <span className="texture-pattern-slash">／</span> : null}
+              </span>
+              <span className="texture-pattern-name">{label}</span>
+            </button>
+          )
+        })}
+      </div>
+      {error ? <p className="field-error">{errorText(error)}</p> : null}
+    </div>
+  )
+}
+
+/** 与主控件同一套颜色输入（取色器 + 文本），texture 组内联使用。 */
+function renderColorInput(
+  field: ThemeField,
+  value: ThemeValue | undefined,
+  disabled: boolean,
+  onChange: (value: ThemeValue) => void,
+) {
+  const text = typeof value === 'string' ? value : ''
+  const swatch = /^#[0-9a-fA-F]{6}$/.test(text) ? text : '#89a876'
+  return (
+    <div className="color-input">
+      <input
+        type="color"
+        value={swatch}
+        disabled={disabled}
+        aria-label={`${field.label}取色`}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <input
+        type="text"
+        value={text}
+        disabled={disabled}
+        placeholder="#89a876"
+        aria-label={field.label}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
   )
 }
 
@@ -861,6 +1324,36 @@ function renderControl(
           onChange={onChange}
         />
       )
+
+    case 'multi': {
+      // 通用 multi 渲染（「背景质感」的 scope 有自己的 chip 面板，走 TextureGroupPanel）。
+      const items = Array.isArray(value) ? value.map(String) : []
+      const options = (field.options ?? []).map(String)
+      return (
+        <div className="texture-scope-chips" role="group" aria-label={field.label}>
+          {options.map((option) => {
+            const checked = items.includes(option)
+            return (
+              <button
+                key={option}
+                type="button"
+                className={checked ? 'texture-chip is-on' : 'texture-chip'}
+                aria-pressed={checked}
+                onClick={() =>
+                  onChange(
+                    checked
+                      ? items.filter((item) => item !== option)
+                      : [...items, option],
+                  )
+                }
+              >
+                {optionLabel(field, option)}
+              </button>
+            )
+          })}
+        </div>
+      )
+    }
 
     default:
       return (

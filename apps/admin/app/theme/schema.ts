@@ -1,14 +1,22 @@
 /**
  * 主题配置 schema（docs/SPEC.md §6.1 + §6.5 + §6.6，binding）。
  *
- * 8 组键：basic_info / basic_style / post / sidebar / page_config / pop_notice /
- * enhance / custom，合计 122 个键（v1.2 的 51 键 + v1.4 的 41 键 + v1.6 的 6 键 +
- * v1.7 的 9 键 + v1.9 的 14 键：nav_items、friends_enabled、image_* 6、wave_* 4、
- * music_dark_fit、music_auto_height；v1.7 的 cursor_style/cursor_custom 由
- * v1.9 的 cursor_preset/cursor_image/cursor_hotspot 取代，净 +1）。
+ * 9 组键：basic_info / basic_style / post / texture / sidebar / page_config /
+ * pop_notice / enhance / custom，合计 138 个键（v1.2 的 51 键 + v1.4 的 41 键 +
+ * v1.6 的 6 键 + v1.7 的 9 键 + v1.9 的 14 键：nav_items、friends_enabled、
+ * image_* 6、wave_* 4、music_dark_fit、music_auto_height；v1.7 的
+ * cursor_style/cursor_custom 由 v1.9 的 cursor_preset/cursor_image/cursor_hotspot
+ * 取代，净 +1；v1.10 的「背景质感」组 15 键，SPEC §6.10）。
  * 缺省值只存在代码里；数据库 `theme_config` 只存被改过的键（SPEC §6）。
  * 参考 halo-theme-dream2.0-plus（MIT）的设置结构，字段与文案按本项目重写。
  */
+
+import {
+  normalizeTextureScope,
+  TEXTURE_PATTERN_OPTIONS,
+  TEXTURE_PATTERN_LABELS,
+  TEXTURE_SCOPE_OPTIONS,
+} from '@gascity/shared'
 
 export type ThemeFieldType =
   | 'text'
@@ -21,6 +29,7 @@ export type ThemeFieldType =
   | 'attachment'
   | 'code'
   | 'list'
+  | 'multi'
   | 'date'
 
 /** 配置值：JSON 标量或字符串数组（SPEC §6：value 统一 JSON.stringify）。 */
@@ -43,6 +52,11 @@ export interface ThemeField {
    * 缺省沿用 `invalid_item`；服务端专用，不随 schema 下发。
    */
   invalidItemError?: string
+  /**
+   * multi 字段专用：保存前的归一化（如「背景质感」的 scope 规则，SPEC §6.10）。
+   * 缺省去重后原样返回；服务端专用，不随 schema 下发。
+   */
+  normalizeMulti?: (items: string[]) => string[]
   help?: string
   min?: number
   max?: number
@@ -606,6 +620,131 @@ export const THEME_GROUPS: ThemeGroup[] = [
     ],
   },
   {
+    id: 'texture',
+    label: '背景质感',
+    fields: [
+      {
+        key: 'bg_texture_enabled',
+        label: '启用背景质感',
+        type: 'switch',
+        default: false,
+        help: '总开关；关闭时前台不输出任何纹理节点与 CSS 变量，其余选项也置灰。',
+      },
+      {
+        key: 'bg_texture_scope',
+        label: '生效范围',
+        type: 'multi',
+        options: [...TEXTURE_SCOPE_OPTIONS],
+        default: ['home', 'post'],
+        normalizeMulti: normalizeTextureScope,
+        help: '可多选：选「全站」则忽略其它选项；「仅 body 背景」与「仅首页 hero」互斥，同时选中时保留 hero。',
+      },
+      {
+        key: 'bg_pattern',
+        label: '主图案',
+        type: 'select',
+        options: [...TEXTURE_PATTERN_OPTIONS],
+        default: 'none',
+        help: `可选值：${TEXTURE_PATTERN_OPTIONS.map((id) => `${id}（${TEXTURE_PATTERN_LABELS[id]}）`).join(' / ')}。`,
+      },
+      {
+        key: 'bg_pattern_sub',
+        label: '副图案',
+        type: 'select',
+        options: [...TEXTURE_PATTERN_OPTIONS],
+        default: 'none',
+        help: '叠加在主图案之上的第二种图案，平铺尺寸为主图案的 1.8 倍。',
+      },
+      {
+        key: 'bg_pattern_opacity',
+        label: '主图案透明度',
+        type: 'range',
+        min: 0,
+        max: 100,
+        default: 100,
+        help: '主图案图层的不透明度（%）。',
+      },
+      {
+        key: 'bg_pattern_sub_opacity',
+        label: '副图案透明度',
+        type: 'range',
+        min: 0,
+        max: 100,
+        default: 45,
+        help: '副图案图层的不透明度（%）。',
+      },
+      {
+        key: 'bg_grain',
+        label: '纸张颗粒',
+        type: 'range',
+        min: 0,
+        max: 100,
+        default: 60,
+        help: '颗粒层的强度（%），0 表示不输出颗粒层。',
+      },
+      {
+        key: 'bg_vignette',
+        label: '暗角',
+        type: 'range',
+        min: 0,
+        max: 100,
+        default: 50,
+        help: '四周暗角强度（%），0 表示不输出暗角层。',
+      },
+      {
+        key: 'bg_pattern_scale',
+        label: '图案大小',
+        type: 'range',
+        min: 50,
+        max: 200,
+        default: 100,
+        help: '图案平铺尺寸倍率（50–200，100 为原始大小）。',
+      },
+      {
+        key: 'bg_color',
+        label: '底色',
+        type: 'color',
+        default: '#1f3b31',
+        help: '亮色主题下的页面底色。',
+      },
+      {
+        key: 'bg_line_color',
+        label: '线色',
+        type: 'color',
+        default: '#e9d8a6',
+        help: '亮色主题下图案线条的颜色。',
+      },
+      {
+        key: 'bg_color_dark',
+        label: '暗色底色',
+        type: 'color',
+        default: '#1c1b1a',
+        help: '暗色主题下的页面底色；「按主题区分」关闭时不生效。',
+      },
+      {
+        key: 'bg_line_color_dark',
+        label: '暗色线色',
+        type: 'color',
+        default: '#f4efe3',
+        help: '暗色主题下图案线条的颜色；「按主题区分」关闭时不生效。',
+      },
+      {
+        key: 'bg_texture_fixed',
+        label: '背景固定',
+        type: 'switch',
+        default: true,
+        help: '开启时 background-attachment: fixed，页面滚动时纹理不移动。',
+      },
+      {
+        key: 'bg_texture_theme_aware',
+        label: '按主题区分',
+        type: 'switch',
+        default: true,
+        help: '开启时亮/暗主题分别使用两套底色与线色；关闭时都用亮色那套。',
+      },
+    ],
+  },
+  {
     id: 'sidebar',
     label: '侧栏',
     fields: [
@@ -1135,6 +1274,21 @@ export function validateThemeValue(field: ThemeField, value: unknown): ThemeVali
         }
       }
       return { ok: true, value: items }
+    }
+
+    case 'multi': {
+      // 多选枚举（SPEC §6.10）：条目必须命中 options，去重后按 field.normalizeMulti 归一化。
+      if (!Array.isArray(value)) return { ok: false, error: 'expected_array' }
+      const items: string[] = []
+      for (const entry of value) {
+        if (typeof entry !== 'string') return { ok: false, error: 'expected_string_item' }
+        if (field.options && !field.options.some((option) => String(option) === entry)) {
+          return { ok: false, error: 'invalid_item' }
+        }
+        if (!items.includes(entry)) items.push(entry)
+      }
+      const normalized = field.normalizeMulti ? field.normalizeMulti(items) : items
+      return { ok: true, value: normalized }
     }
 
     case 'date': {

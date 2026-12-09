@@ -376,17 +376,18 @@ npm run import-halo -w apps/admin -- \
 尺寸与体积。支持多选、拖拽或选择文件批量上传到当前分组、批量移动、批量删除、单张改名/
 分组/caption/alt、复制 URL / Markdown；删除被引用图片时提示占用并可选强制删除。
 
-## 主题配置（v1.2 / v1.4 / v1.6 / v1.7 / v1.8 / v1.9）
+## 主题配置（v1.2 / v1.4 / v1.6 / v1.7 / v1.8 / v1.9 / v1.10）
 
 契约见 SPEC §6；表为 `theme_config(id, key UNIQUE, value TEXT, updated_at TEXT)`。
-schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**8 组、121 个键**
-（SPEC §6.1 的 51 键 + §6.5 的 41 键 + §6.6 的 6 键 + §6.7 的 9 键 + §6.9 的 14 键；SPEC 引言的「约 46」是约数）。
+schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**9 组、138 个键**
+（SPEC §6.1 的 51 键 + §6.5 的 41 键 + §6.6 的 6 键 + §6.7 的 9 键 + §6.9 的 14 键
++ §6.10 的 15 键；SPEC 引言的「约 46」是约数）。
 每个字段带 `key / label / type / default / options? / help? / min? / max?`。
 数据库只存**被改过**的键，`value` 统一 `JSON.stringify`；GET `/api/theme` 时在默认值上合并。
 保存的值与默认值相同会删除该行（回落到 schema 默认值）。
 
 - **公开读**：`GET /api/theme` → `{version, values:{key:value}, updated_at, widget_status}`。
-  `values` 已合并默认值（121 个键齐全）。`version` 是配置 revision：首次为 1，
+  `values` 已合并默认值（138 个键齐全）。`version` 是配置 revision：首次为 1，
   每次成功保存/重置 +1，存于 `settings` 的保留键 `_theme_version`（`/api/settings` 会忽略 `_` 前缀）。
   `updated_at` 为最近一次写入时间，从未改过任何键时为 `null`。
   `widget_status` 是侧栏部件内容自检（blog-z4u）：`{<部件 id>: {hasContent, reason}}`，
@@ -510,9 +511,26 @@ NULL=跟随全局、0=隐藏、1=显示；`Post` 返回布尔或 `null`，`POST/
 拿不到 trackCount 时回退旧的 clamp 220–360），`music_auto_height=false` 时仍按
 `music_height` 透传（渲染属博客端职责）。
 
+blog-lex（SPEC §6.10）新增第 9 个分组 `texture`（「背景质感」，放在「文章」之后、
+「侧栏」之前），共 15 键，schema 键数变为 138：`bg_texture_enabled`（switch false）、
+`bg_texture_scope`（multi，默认 `["home","post"]`；可选 home/post/archive/page/site/body/hero，
+保存时归一化：含 `site` 忽略其它，`body` 与 `hero` 同时选中保留 `hero`，非法条目 400
+`invalid_item`）、`bg_pattern` / `bg_pattern_sub`（select none/floral/daisy/badge/deco/argyle/
+star/chevron/sunburst，中文名：无/复古花卉/小碎花/复古徽章/装饰艺术/菱格/星芒/山形纹/日芒，
+非法值 400 `expected_one_of:…`）、`bg_pattern_opacity`（range 0–100，默认 100）、
+`bg_pattern_sub_opacity`（range 0–100，默认 45）、`bg_grain`（range 0–100，默认 60）、
+`bg_vignette`（range 0–100，默认 50）、`bg_pattern_scale`（range 50–200，默认 100）、
+`bg_color`（#1f3b31）/ `bg_line_color`（#e9d8a6）/ `bg_color_dark`（#1c1b1a）/
+`bg_line_color_dark`（#f4efe3）、`bg_texture_fixed`（switch true）、
+`bg_texture_theme_aware`（switch true）。主、副图案透明度同时 > 70 时 `PUT /api/theme`
+返回对比度 `warnings`（不阻断保存）。管理端 `texture` 组用自定义渲染：主/副图案各 9 张
+48×48 缩略图卡片（内联 data-URI SVG，与博客端同一份图案定义，位于
+`packages/shared/src/texture.ts` 的 `texturePatternUrl()`）、滑杆、scope chip、亮/暗两套
+颜色与 320×200 实时预览；关闭总开关时其余控件置灰。博客端渲染属 astro-dev。
+
 ### 页面 `/theme`
 
-左侧 8 个分组（字段数 + 「已改 n/m」徽标：与默认值不同的字段数 / 字段总数）；右侧按 `type` 渲染控件：
+左侧 9 个分组（字段数 + 「已改 n/m」徽标：与默认值不同的字段数 / 字段总数）；右侧按 `type` 渲染控件：
 text / textarea / switch / select / color（取色器 + 文本）/ number / range / date（HTML 日期选择器）/
 attachment / code（等宽字体）/ list（可拖动排序，也可用 ↑/↓ 按钮）。
 `sidebar_position` 虽然也是 `select`，但用两段式选择器（左 / 右）渲染；侧栏部件列表可把

@@ -125,9 +125,26 @@ function cursorWarnings(values: Record<string, ThemeValue>): string[] {
   return ['「鼠标样式」选择了「自定义上传」，但没有上传光标图；前台会回退系统指针']
 }
 
+/**
+ * 对比度提示（SPEC §6.10）：主、副图案透明度同时 > 70 时图案层叠得较密，
+ * 暗色主题下可能压低正文对比度；只提醒不阻断。
+ */
+function textureWarnings(values: Record<string, ThemeValue>): string[] {
+  const main = Number(values.bg_pattern_opacity)
+  const sub = Number(values.bg_pattern_sub_opacity)
+  if (!(main > 70 && sub > 70)) return []
+  return [
+    '「背景质感」的主、副图案透明度都超过 70%，暗色主题下图案可能压低正文对比度（建议主图案 ≤ 70% 或关闭副图案）',
+  ]
+}
+
 /** 保存结果：有部件会被前台跳过 / 有配置会被前台回退时附带 `warnings`。 */
 function saveResult(updated: number, values: Record<string, ThemeValue>): SaveThemeResult {
-  const warnings = [...sidebarWidgetWarnings(values), ...cursorWarnings(values)]
+  const warnings = [
+    ...sidebarWidgetWarnings(values),
+    ...cursorWarnings(values),
+    ...textureWarnings(values),
+  ]
   return warnings.length > 0 ? { updated, warnings } : { updated }
 }
 

@@ -5,6 +5,8 @@
  * 数据形状以 docs/SPEC.md §2 / §3 为准。
  */
 
+export * from './texture.ts'
+
 export type PostStatus = 'draft' | 'published'
 export type CommentStatus = 'pending' | 'approved' | 'spam'
 export type ReactionKind = 'like'

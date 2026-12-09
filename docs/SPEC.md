@@ -512,3 +512,44 @@ v1.7 的 `cursor_style` / `cursor_custom`（§6.7.3）由 `enhance` 组的三个
   `prefers-reduced-motion` 下自动关闭。
 - 兼容：旧 `cursor_style` / `cursor_custom` 键为 v1.7 遗留，管理端不再下发；博客端仍按
   `custom` + 非空图片自动映射到新预设。
+
+#### 6.10 v1.10：「背景质感」组（blog-lex，+15 键）
+
+新增分组 `texture`（「背景质感」，放在「文章」之后、「侧栏」之前），共 15 键。
+参考页：`docs/reference/texture-background.html`，移植说明：`docs/texture-background-port.md`。
+
+| 键 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `bg_texture_enabled` | switch | false | 总开关；关闭时前台不输出纹理节点与 CSS 变量 |
+| `bg_texture_scope` | multi(home / post / archive / page / site / body / hero) | `["home","post"]` | 生效范围（多选） |
+| `bg_pattern` | select(none / floral / daisy / badge / deco / argyle / star / chevron / sunburst) | none | 主图案；中文名：无 / 复古花卉 / 小碎花 / 复古徽章 / 装饰艺术 / 菱格 / 星芒 / 山形纹 / 日芒 |
+| `bg_pattern_sub` | 同上 | none | 副图案；平铺尺寸为主图案的 1.8 倍 |
+| `bg_pattern_opacity` | range(0–100) | 100 | 主图案图层透明度（%） |
+| `bg_pattern_sub_opacity` | range(0–100) | 45 | 副图案图层透明度（%） |
+| `bg_grain` | range(0–100) | 60 | 纸张颗粒强度（%），0 不输出颗粒层 |
+| `bg_vignette` | range(0–100) | 50 | 暗角强度（%），0 不输出暗角层 |
+| `bg_pattern_scale` | range(50–200) | 100 | 图案平铺尺寸倍率 |
+| `bg_color` | color | #1f3b31 | 亮色主题底色 |
+| `bg_line_color` | color | #e9d8a6 | 亮色主题线色 |
+| `bg_color_dark` | color | #1c1b1a | 暗色主题底色（「按主题区分」关闭时不生效） |
+| `bg_line_color_dark` | color | #f4efe3 | 暗色主题线色（同上） |
+| `bg_texture_fixed` | switch | true | `background-attachment: fixed` |
+| `bg_texture_theme_aware` | switch | true | 亮/暗主题分别使用两套底色与线色 |
+
+- **生效范围**：`site` 选中时忽略其它选项（保存序列化为 `["site"]`）；`body` 与 `hero`
+  互斥，同时选中时保留 `hero`（`normalizeTextureScope`，`packages/shared/src/texture.ts`）。
+  归一化在服务端保存时执行，`GET /api/theme` 返回归一化后的值。
+- **校验**：图案值不在上表 → 400 `{"details":{"bg_pattern":"expected_one_of:…"}}`；
+  scope 条目非法 → 400 `invalid_item`；所有 range 越界 → 400 `too_small` / `too_large`
+  （沿用既有 number/range 规则）；颜色必须是 `#rgb` / `#rrggbb`（沿用 color 规则）。
+- **对比度提示**：主、副图案透明度同时 > 70 时，`PUT /api/theme` 照常成功，但在
+  `warnings` 里提示暗色主题下可能压低正文对比度（与侧栏部件警告同一字段，不阻断保存）。
+- **管理端** `/theme` 的 `texture` 组用自定义渲染：主/副图案各 9 张 48×48 缩略图卡片
+  （内联 data-URI SVG，与博客端同一份图案定义，抽在 `packages/shared/src/texture.ts`）、
+  5 个滑杆（range + 数值输出）、scope 多选 chip（site 与 body/hero 的互斥关系在 UI 上
+  置灰可见）、亮/暗两套颜色、两个开关；右侧固定 320×200 实时预览（亮/暗切换），
+  关闭总开关时其余控件置灰；「恢复默认」把整组键重置为默认值（本地修改，需保存）。
+- **博客端**（渲染属 astro-dev）：图案为内联 SVG data-URI，透明度走独立的 `::before` /
+  `::after` 图层 + CSS 变量（`--tex-pattern` / `--tex-opacity` / `--tex-grain` 等，
+  见共享模块 `textureCssVariables()`）；构建期按 scope 输出 `data-texture-scope`；
+  `bg_texture_enabled=false` 时不输出任何纹理节点。
