@@ -16,6 +16,7 @@
 
 import { readingTime, slugify, UNCATEGORIZED_CATEGORY } from '@gascity/shared'
 
+import { findUnsafeContent } from './content-safety.ts'
 import { getDb, nowIso } from '../db.ts'
 import { ApiError, validationError } from '../http.ts'
 import { mediaNameFromUrl } from '../media-files.ts'
@@ -31,6 +32,7 @@ export const IMPORT_MAX_ROWS = 10_000
 export const IMPORT_MAX_TEXT = 500_000
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+/** 只用于 URL 字段（cover_url / media.url）的快速拒绝。 */
 const SCRIPT_PATTERN = /<\s*script\b/i
 
 export type ImportMode = 'merge' | 'replace'
@@ -132,7 +134,14 @@ export function sanitizeImportUrl(value: unknown, field: string): string | null 
 function assertSafeContent(value: unknown, field: string): string {
   if (typeof value !== 'string') throw validationError({ [field]: 'expected_string' })
   if (value.length > IMPORT_MAX_TEXT) throw validationError({ [field]: 'too_long' })
-  if (SCRIPT_PATTERN.test(value)) throw validationError({ [field]: 'script_not_allowed' })
+  // 代码块 / 行内代码里的 `<script>` 是示例代码，不是注入——先剥离再判定。
+  // 命中时给出行号与片段，便于定位（SPEC §6.11）。
+  const hit = findUnsafeContent(value)
+  if (hit) {
+    throw validationError({
+      [field]: `script_not_allowed@line ${hit.line} (${hit.rule}): ${hit.snippet}`,
+    })
+  }
   return value
 }
 
@@ -436,9 +445,18 @@ interface ImportInput {
  * `mode=replace` 需要调用方已通过 resetAllowed 守卫；本函数再做一次防御。
  */
 export async function importAll(
-  body: Record<string, unknown>,
+  rawBody: Record<string, unknown>,
   input: ImportInput,
 ): Promise<ImportResult> {
+  assertNoForbiddenKeys(rawBody)
+  // 兼容两种形状（bead blog-ft1j）：
+  //   1) 顶层平铺：{confirm, mode, posts:[…], theme:{…}, …}
+  //   2) 嵌套 data：{confirm, mode, data:{posts:[…], …}}
+  // 第二种是「把 GET /api/export 的响应包一层发送」的直觉写法，必须能收。
+  const body: Record<string, unknown> =
+    isRecord(rawBody.data) && !Array.isArray(rawBody.posts)
+      ? { ...(rawBody.data as Record<string, unknown>), site: rawBody.site ?? (rawBody.data as Record<string, unknown>).site }
+      : rawBody
   assertNoForbiddenKeys(body)
 
   const mode: ImportMode = input.mode
