@@ -4,6 +4,8 @@
 
 本文件是**契约**：路由、JSON 形状、表名、端口都以这里为准。三方（admin / blog / qa）各自独立实现，不靠互相读代码对齐。
 
+> **章节编号说明**：1–5 为核心契约；6–8 是随版本追加的主题配置 / 标签分类 / 留言板（内部 `6.x` 子编号承载历次版本演进，引用最多，保持稳定）；9–12 是环境变量、种子数据、验收与协作纪律。三者互不重复。
+
 ## 1. 技术栈与仓库结构
 
 - Node ≥ 22，npm workspaces（不要 pnpm/yarn）
@@ -76,7 +78,7 @@ media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEG
 | DELETE | `/api/media/groups/:slug` | → 204；组内媒体回落到 `uncategorized`（不删文件） |
 | GET | `/api/settings` / PUT `/api/settings` | `{site_title,site_description,social_links{},…}` |
 | GET | `/api/export` | 全量 dump `{posts,tags,post_tags,comments,theme,categories,media,guestbook,settings,site}`；`?include=media` 内联上传文件（base64） |
-| POST | `/api/import` | 导入导出同构 JSON（`?confirm=1` 或 body `{confirm:true}`，否则 400；`mode:merge|replace`，replace 需 `ADMIN_ALLOW_RESET=1`，见 §11） |
+| POST | `/api/import` | 导入导出同构 JSON（`?confirm=1` 或 body `{confirm:true}`，否则 400；`mode:merge|replace`，replace 需 `ADMIN_ALLOW_RESET=1`，见 §6.11） |
 
 错误统一 `{error:"<code>", details?:any}`；未知资源 404，非法输入 400，未登录 401，限流 429。
 所有写操作校验 `Origin` 头与本站一致（CSRF 基本防护）。
@@ -92,7 +94,7 @@ media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEG
 **信息架构（固定）**：顶部只有 5 个 tab —— **文章 / 评论 / 媒体 / 主题 / 设置**。新增能力一律挂到既有 tab 下的二级导航或分区，**不要新增顶部 tab**。
 
 - 「文章」下的二级导航：**文章列表 / 标签 / 分类**（`/`、`/tags`、`/categories` 都高亮「文章」）
-- 「设置」下的分区：**站点设置 / 备份与恢复**（`/export` 归这里，直达时重定向到设置页备份分区；备份分区内含「导出 / 导入」两个 tab，见 §11）
+- 「设置」下的分区：**站点设置 / 备份与恢复**（`/export` 归这里，直达时重定向到设置页备份分区；备份分区内含「导出 / 导入」两个 tab，见 §6.11）
 - 其余：评论（`/comments`）、媒体（`/media`）、主题（`/theme`）各自单页
 
 `/login` → `/`（列表：草稿/已发布/搜索/分页）→ `/posts/new`、`/posts/:id/edit`（markdown 编辑器 + 实时预览 + 标签输入 + 封面上传 + 发布开关 + 删除）→ `/comments`（审核：通过/垃圾）→ `/media` → `/settings` → `/export`。
@@ -116,7 +118,7 @@ media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEG
 - 性能：文章页客户端 JS < 30KB gzip；无客户端框架
 - 无障碍：语义标签、可见焦点、alt、aria-label
 
-## 6. 环境变量
+## 9. 环境变量
 
 | 变量 | 默认 | 用途 |
 |---|---|---|
@@ -129,11 +131,11 @@ media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEG
 
 仓库根要有 `.env.example`，README 的快速开始必须与原样命令一致可跑。
 
-## 7. 种子数据
+## 10. 种子数据
 
 `npm run seed -w apps/admin`：3 篇已发布文章（含代码块、图片、长文一篇带 TOC）+ 1 篇草稿 + 2 个标签 + 2 条已审核评论。博客端必须能只靠种子数据完成构建。
 
-## 8. 验收（QA gate）
+## 11. 验收（QA gate）
 
 1. 全新 `git clone` → `npm install` → `npm run build -w apps/admin` 和 `-w apps/blog` 均 exit 0
 2. 第 3 节每个端点：状态码、JSON 形状、错误分支都符合
@@ -143,7 +145,7 @@ media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEG
 6. 仓库不含 `node_modules/`、`*.db`、`.env`、`dist/`、密钥
 7. README 命令逐字可用
 
-## 9. 协作纪律
+## 12. 协作纪律
 
 - 只改自己目录；只 `git add` 自己的路径；提交小步、信息有意义
 - 推送前 `git pull --rebase --autostash origin main`；禁止 `--force`、禁止重写历史
