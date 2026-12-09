@@ -601,3 +601,32 @@ v1.7 的 `cursor_style` / `cursor_custom`（§6.7.3）由 `enhance` 组的三个
 - 管理端 `/settings#export` 为「备份与恢复」：导出 tab 展示各表条数与「包含主题 N 键」，
   提供「下载完整 JSON」「仅下载文章」；导入 tab 支持选择文件、预览计数、合并/替换
   单选、替换需输入 `REPLACE` 二次确认，完成后展示 affected counts。
+
+### 6.12 v1.12：导出三档 + 友链数据源（blog-1tnx）
+
+**导出三档**（`GET /api/export?mode=…`，缺省 `manifest`；旧参数 `?include=media` 等价 `inline`）：
+
+| mode | Content-Type | 内容 |
+|---|---|---|
+| `manifest` | `application/json` | 只有元数据；`media.files=[]`，全部文件进 `media.omitted`（`reason:"not_included"`） |
+| `inline` | `application/json` | `media.files[]` 内联 ≤2 MiB 的文件（`limit_bytes=2097152`），更大的进 `omitted`（`reason:"too_large"`） |
+| `archive` | `application/gzip` | tar.gz：`manifest.json` + `files/<原文件名>`，`Content-Disposition: attachment` |
+
+- tar 用**自写 ustar 写入器**（`app/repo/tar.ts`），不引 `tar` 依赖；gzip 用 `node:zlib`。
+- `POST /api/import` 接受 `application/gzip` 与裸 tar（按 `1f 8b` / `ustar` 判定），
+  解出 `manifest.json` 与 `files/` 后走同一套导入逻辑；响应多一个
+  `archive:{files_written:n}`。
+- 导入的 `comments` / `guestbook` 按**自然键去重**（`post_id+author+body+created_at` /
+  `author+body+created_at`），重复导入同一份备份不会翻倍。
+
+**友链**（替代 Halo link 插件的数据源）：
+
+- 表：`friend_links(id, name, url, avatar, description, sort, visible, created_at)`，
+  索引 `(visible, sort, id)`。迁移 `0009_friend_links.sql`。
+- 接口：`GET /api/friend-links`（公开，仅 `visible=1`，按 `sort,id` 升序）、
+  `GET /api/friend-links?all=1`（需登录）、`POST` / `PATCH /:id` / `DELETE /:id`（需登录，未登录 401）。
+- 校验：`name` 1–60；`url` / `avatar` 必须 `http(s)://` 或站内 `/` 开头（`javascript:` 400）；`description` ≤200；`sort` −9999..9999。
+- 管理端 `/friends`（左侧导航「友链」，在「分类」之后）：
+  列表 + 上移/下移 + 显示开关 + 编辑 + 删除。
+- 博客端 `/friends` 读同一接口，头像三级回退：
+  `friend_link.avatar` → `page_config.friends_avatar_default` → 首字母圆形占位。
