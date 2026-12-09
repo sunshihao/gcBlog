@@ -6,6 +6,7 @@
  */
 
 export * from './texture.ts'
+export * from './texture-cn.ts'
 
 export type PostStatus = 'draft' | 'published'
 export type CommentStatus = 'pending' | 'approved' | 'spam'

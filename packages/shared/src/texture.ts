@@ -8,6 +8,14 @@
  * 纯函数、零运行时依赖：浏览器（管理端 bundle）与 Node（构建脚本）都能直接用。
  */
 
+import {
+  TEXTURE_CN_PATTERNS,
+  TEXTURE_CN_PATTERN_OPTIONS,
+  textureCnPatternSvg,
+  textureCnTileSize,
+  type TextureCnPatternId,
+} from './texture-cn.ts'
+
 export type TexturePatternId =
   | 'none'
   | 'floral'
@@ -369,6 +377,8 @@ export function textureTileSize(
   scale = 100,
 ): { width: number; height: number } | null {
   if (pattern === 'none') return null
+  // 中国传统纹样（SPEC §6.10 扩展）走独立定义表。
+  if (pattern in TEXTURE_CN_PATTERNS) return textureCnTileSize(pattern, scale)
   const definition = PATTERNS[pattern as Exclude<TexturePatternId, 'none'>]
   if (!definition) return null
   const factor = Math.min(400, Math.max(25, scale)) / 100
@@ -394,9 +404,11 @@ export function texturePatternUrl(
   opacity = 1,
 ): string {
   if (pattern === 'none') return ''
-  const definition = PATTERNS[pattern as Exclude<TexturePatternId, 'none'>]
-  if (!definition) return ''
-  let source = definition.svg(lineColor || '#e9d8a6')
+  // 中国传统纹样优先（与经典图案 id 不重叠，顺序无副作用）。
+  let source = pattern in TEXTURE_CN_PATTERNS
+    ? textureCnPatternSvg(pattern, lineColor || '#e9d8a6')
+    : PATTERNS[pattern as Exclude<TexturePatternId, 'none'>]?.svg(lineColor || '#e9d8a6') ?? ''
+  if (!source) return ''
   if (opacity < 1) {
     const clamped = Math.max(0, opacity)
     source = source.replace('<svg ', `<svg opacity='${clamped.toFixed(2)}' `)
@@ -432,8 +444,9 @@ export function textureVignetteLayer(vignette: number): string | null {
 export interface TextureSettings {
   enabled: boolean
   scope: string[]
-  pattern: TexturePatternId
-  patternSub: TexturePatternId
+  /** 经典图案 id 或中国传统纹样 id（SPEC §6.10 扩展），`none` 表示关闭。 */
+  pattern: string
+  patternSub: string
   patternOpacity: number
   patternSubOpacity: number
   grain: number
@@ -452,10 +465,12 @@ function asNumber(value: unknown, fallback: number): number {
   return Number.isFinite(numeric) ? numeric : fallback
 }
 
-function asPattern(value: unknown, fallback: TexturePatternId): TexturePatternId {
-  return typeof value === 'string' && (TEXTURE_PATTERN_OPTIONS as string[]).includes(value)
-    ? (value as TexturePatternId)
-    : fallback
+function asPattern(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback
+  // 经典 8 种 + 中国传统纹样 18 种（SPEC §6.10 扩展）都合法。
+  if ((TEXTURE_PATTERN_OPTIONS as string[]).includes(value)) return value
+  if ((TEXTURE_CN_PATTERN_OPTIONS as string[]).includes(value)) return value
+  return fallback
 }
 
 /** 把 `GET /api/theme` 的 `values` 解析成带默认值的质感设置。 */

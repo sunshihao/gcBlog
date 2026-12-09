@@ -15,6 +15,7 @@ import {
   normalizeTextureScope,
   TEXTURE_PATTERN_OPTIONS,
   TEXTURE_PATTERN_LABELS,
+  TEXTURE_CN_PATTERN_OPTIONS,
   TEXTURE_SCOPE_OPTIONS,
 } from '@gascity/shared'
 
@@ -42,6 +43,11 @@ export interface ThemeField {
   default: ThemeValue
   /** select / list 的合法取值。 */
   options?: Array<string | number>
+  /**
+   * select 字段专用：把 options 分成若干可分组展示的区间（SPEC §6.10）。
+   * 管理端据此渲染成「经典图案」「中国传统纹样」两个并列分区。
+   */
+  optionGroups?: Array<{ label: string; options: Array<string | number> }>
   /**
    * list 字段专用：条目允许的可选方向后缀（SPEC §6.8）。
    * 设置后条目可为 `id` 或 `id@left` / `id@right`；未设置的 list 只接受纯 id。
@@ -643,15 +649,24 @@ export const THEME_GROUPS: ThemeGroup[] = [
         key: 'bg_pattern',
         label: '主图案',
         type: 'select',
-        options: [...TEXTURE_PATTERN_OPTIONS],
+        // 经典图案与中国传统纹样两段并列；管理端按 group 渲染成分区网格。
+        options: [...TEXTURE_PATTERN_OPTIONS, ...TEXTURE_CN_PATTERN_OPTIONS],
+        optionGroups: [
+          { label: '经典图案', options: [...TEXTURE_PATTERN_OPTIONS] },
+          { label: '中国传统纹样', options: [...TEXTURE_CN_PATTERN_OPTIONS] },
+        ],
         default: 'none',
-        help: `可选值：${TEXTURE_PATTERN_OPTIONS.map((id) => `${id}（${TEXTURE_PATTERN_LABELS[id]}）`).join(' / ')}。`,
+        help: `经典 8 种 + 中国传统纹样 18 种，共 ${TEXTURE_PATTERN_OPTIONS.length + TEXTURE_CN_PATTERN_OPTIONS.length - 1} 种可选（含「无」）。`,
       },
       {
         key: 'bg_pattern_sub',
         label: '副图案',
         type: 'select',
-        options: [...TEXTURE_PATTERN_OPTIONS],
+        options: [...TEXTURE_PATTERN_OPTIONS, ...TEXTURE_CN_PATTERN_OPTIONS],
+        optionGroups: [
+          { label: '经典图案', options: [...TEXTURE_PATTERN_OPTIONS] },
+          { label: '中国传统纹样', options: [...TEXTURE_CN_PATTERN_OPTIONS] },
+        ],
         default: 'none',
         help: '叠加在主图案之上的第二种图案，平铺尺寸为主图案的 1.8 倍。',
       },
@@ -1155,6 +1170,7 @@ export function themeSchemaGroups(): Array<{
     type: ThemeFieldType
     default: ThemeValue
     options?: Array<string | number>
+    optionGroups?: Array<{ label: string; options: Array<string | number> }>
     itemSides?: string[]
     help?: string
     min?: number
@@ -1170,6 +1186,14 @@ export function themeSchemaGroups(): Array<{
       type: field.type,
       default: copyDefault(field.default),
       ...(field.options ? { options: [...field.options] } : {}),
+      ...(field.optionGroups
+        ? {
+            optionGroups: field.optionGroups.map((group) => ({
+              label: group.label,
+              options: [...group.options],
+            })),
+          }
+        : {}),
       ...(field.itemSides ? { itemSides: [...field.itemSides] } : {}),
       ...(field.help ? { help: field.help } : {}),
       ...(field.min !== undefined ? { min: field.min } : {}),

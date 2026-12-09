@@ -6,6 +6,8 @@ import {
   texturePatternUrl,
   textureSettingsFromValues,
   TEXTURE_PATTERN_LABELS,
+  TEXTURE_CN_PATTERN_LABELS,
+  TEXTURE_CN_PATTERN_NOTES,
   TEXTURE_SCOPE_LABELS,
 } from '@gascity/shared'
 import type { ThemeField, ThemeGroup, ThemeValue } from '../../app/theme/schema.ts'
@@ -884,61 +886,84 @@ function TexturePatternGrid({
   error?: string
 }) {
   const options = (field.options ?? []).map(String)
+  // 主/副图案按 optionGroups 分成「经典图案」「中国传统纹样」两个并列分区
+  // （SPEC §6.10）。没有分组的字段退回单个网格。
+  const sections =
+    field.optionGroups && field.optionGroups.length > 0
+      ? field.optionGroups.map((group) => ({
+          label: group.label,
+          options: group.options.map(String),
+        }))
+      : [{ label: '', options }]
+
+  const renderCard = (option: string) => {
+    const active = option === value
+    const label =
+      TEXTURE_PATTERN_LABELS[option as keyof typeof TEXTURE_PATTERN_LABELS] ??
+      TEXTURE_CN_PATTERN_LABELS[option as keyof typeof TEXTURE_CN_PATTERN_LABELS] ??
+      option
+    const note = TEXTURE_CN_PATTERN_NOTES[option as keyof typeof TEXTURE_CN_PATTERN_NOTES]
+    // 缩略图用与博客端同一份图案定义，48×48 单瓦片。
+    const thumb = option === 'none' ? '' : texturePatternUrl(option, '#8a8375', 1)
+    const isCn = Boolean(note)
+    return (
+      <button
+        key={option}
+        type="button"
+        role="radio"
+        aria-checked={active}
+        className={
+          (active ? 'texture-pattern-card is-active' : 'texture-pattern-card') +
+          (isCn ? ' is-cn' : '')
+        }
+        disabled={disabled}
+        title={note ? `${label}：${note}` : label}
+        onClick={() => onChange(option)}
+      >
+        <span
+          className="texture-pattern-thumb"
+          aria-hidden="true"
+          style={
+            thumb
+              ? {
+                  backgroundColor: '#f2ecdc',
+                  backgroundImage: thumb,
+                  backgroundSize: '48px 48px',
+                  backgroundRepeat: 'repeat',
+                }
+              : undefined
+          }
+        >
+          {option === 'none' ? <span className="texture-pattern-slash">／</span> : null}
+        </span>
+        <span className="texture-pattern-name">{label}</span>
+      </button>
+    )
+  }
+
   return (
     <div className="texture-pattern-block">
       <div className="texture-section-title">
         <span className="theme-field-name">{field.label}</span>
         {field.help ? <span className="theme-field-help">{field.help}</span> : null}
       </div>
-      <div
-        className={disabled ? 'texture-pattern-grid is-disabled' : 'texture-pattern-grid'}
-        role="radiogroup"
-        aria-label={field.label}
-      >
-        {options.map((option) => {
-          const active = option === value
-          const label =
-            TEXTURE_PATTERN_LABELS[option as keyof typeof TEXTURE_PATTERN_LABELS] ?? option
-          // 缩略图用与博客端同一份图案定义，48×48 单瓦片。
-          const thumb =
-            option === 'none'
-              ? ''
-              : texturePatternUrl(
-                  option,
-                  '#8a8375',
-                  1,
-                )
-          return (
-            <button
-              key={option}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              className={active ? 'texture-pattern-card is-active' : 'texture-pattern-card'}
-              disabled={disabled}
-              onClick={() => onChange(option)}
-            >
-              <span
-                className="texture-pattern-thumb"
-                aria-hidden="true"
-                style={
-                  thumb
-                    ? {
-                        backgroundColor: '#f2ecdc',
-                        backgroundImage: thumb,
-                        backgroundSize: '48px 48px',
-                        backgroundRepeat: 'repeat',
-                      }
-                    : undefined
-                }
-              >
-                {option === 'none' ? <span className="texture-pattern-slash">／</span> : null}
-              </span>
-              <span className="texture-pattern-name">{label}</span>
-            </button>
-          )
-        })}
-      </div>
+      {sections.map((section) => (
+        <div key={section.label || 'all'} className="texture-pattern-section">
+          {section.label ? (
+            <h4 className="texture-pattern-section-title">
+              {section.label}
+              <span className="texture-pattern-section-count">{section.options.length}</span>
+            </h4>
+          ) : null}
+          <div
+            className={disabled ? 'texture-pattern-grid is-disabled' : 'texture-pattern-grid'}
+            role="radiogroup"
+            aria-label={section.label ? `${field.label} · ${section.label}` : field.label}
+          >
+            {section.options.map(renderCard)}
+          </div>
+        </div>
+      ))}
       {error ? <p className="field-error">{errorText(error)}</p> : null}
     </div>
   )

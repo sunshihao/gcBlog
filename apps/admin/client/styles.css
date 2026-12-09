@@ -3324,3 +3324,41 @@ textarea {
     justify-content: flex-start;
   }
 }
+
+/* 背景质感 · 图案分区（SPEC §6.10）：
+   「经典图案」与「中国传统纹样」并列，各自一个小标题 + 网格。
+   加了 .is-cn 的卡片用极淡的底色与左侧竖线区分来源，不抢视觉。 */
+.texture-pattern-section + .texture-pattern-section {
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--border);
+}
+
+.texture-pattern-section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+.texture-pattern-section-count {
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.texture-pattern-card.is-cn {
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+}
+
+.texture-pattern-card.is-cn .texture-pattern-name {
+  letter-spacing: 0.01em;
+}
