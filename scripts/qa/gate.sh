@@ -216,6 +216,16 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# 3. 媒体完整性（只读，不阻断 build；docs/media-backup.md §五）
+# ---------------------------------------------------------------------------
+if node scripts/qa/check-media.mjs >"$ARTIFACTS/media-check.log" 2>&1; then
+  step_pass "2f. media integrity (scripts/qa/check-media.mjs)"
+else
+  step_fail "2f. media integrity (scripts/qa/check-media.mjs)"
+  tail -20 "$ARTIFACTS/media-check.log"
+fi
+
+# ---------------------------------------------------------------------------
 # 4. Blog build + static output (the admin must stay up: the build fetches it)
 # ---------------------------------------------------------------------------
 if BLOG_API_URL="http://127.0.0.1:${ADMIN_PORT}" npm run build -w apps/blog >"$ARTIFACTS/blog-build.log" 2>&1; then

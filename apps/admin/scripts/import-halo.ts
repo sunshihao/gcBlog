@@ -778,7 +778,12 @@ function preprocessHtml(html: string, stats: NormalizeStats): string {
   )
   // 兜底：Halo 原文里的 /upload/x 若没有对应附件（没走映射表），这里统一改写成本站的
   // /uploads/，否则前台会整片 404（2026-12-07 事故：14 篇 17 处）。
-  return rewritten.replace(/(\b(?:src|href)=["'])\/upload\//gi, '$1/uploads/')
+  // 只改**站内相对路径**：`https://other.site/api/upload/…` 这类外站热链必须原样保留，
+  // 否则会拼出 `api/uploads/` 这种不存在的地址（2026-12-09 实测 2 处）。
+  return rewritten.replace(
+    /(\b(?:src|href)=["'])(?!\s*(?:https?:)?\/\/)\/upload\//gi,
+    '$1/uploads/',
+  )
 }
 
 // ---------------------------------------------------------------------------

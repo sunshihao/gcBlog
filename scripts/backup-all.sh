@@ -74,15 +74,45 @@ PY
     echo "| $(basename "$f") | $(du -h "$f" | cut -f1) | $n |"
   done
   echo
+
+  # 已知问题：把媒体核对的结果如实记进来，恢复时不会被遗漏。
+  if [ -f artifacts/media-report.md ]; then
+    echo "## 媒体核对（备份时快照）"
+    echo
+    grep -E '^\| (media 记录|磁盘文件|缺失文件|大小不符|sha256 不符|引用但无文件|孤儿文件|有记录但从未被引用|正文内联)' \
+      artifacts/media-report.md 2>/dev/null || echo "（未能解析 artifacts/media-report.md）"
+    echo
+  else
+    echo "## 媒体核对"
+    echo
+    echo "未找到 artifacts/media-report.md；建议先运行："
+    echo '```bash'
+    echo "node scripts/qa/check-media.mjs"
+    echo '```'
+    echo
+  fi
+
+  # 归档目录（不参与前台，仅留证据）
+  if [ -d "$DATA/uploads/_unused" ]; then
+    echo "## 已归档（_unused/，不对外）"
+    echo
+    ls -lh "$DATA/uploads/_unused" | awk 'NR>1 {print "- " $9 "（" $5 "）"}'
+    echo
+  fi
+
   echo "## 恢复方法"
   echo
   echo '```bash'
   echo "# 停服务后："
   echo "cp '$DEST/blog.db' apps/admin/data/blog.db && rm -f apps/admin/data/blog.db-wal apps/admin/data/blog.db-shm"
   echo "rsync -a '$DEST/uploads/' apps/admin/data/uploads/"
+  echo "# 只读文件补写权限（历史遗留 444 会让导入 EACCES）"
+  echo "find apps/admin/data/uploads -type f ! -perm -u+w -exec chmod u+w {} +"
   echo "# 主题单独恢复："
   echo "python3 -c \"import json;d=json.load(open('$DEST/theme.json'));json.dump({'values':d['values']},open('/tmp/t.json','w'),ensure_ascii=False)\""
   echo "curl -b cookies -X PUT $API/api/theme -H 'Content-Type: application/json' -d @/tmp/t.json"
+  echo "# 恢复后核对："
+  echo "node scripts/qa/check-media.mjs"
   echo '```'
 } > "$DEST/MANIFEST.md"
 
