@@ -25,7 +25,12 @@ interface ExportDump {
   comments: unknown[]
   theme: { version: number; values: Record<string, unknown> }
   categories: unknown[]
-  media: { items: unknown[]; groups: unknown[] }
+  media: {
+    items: Array<{ base64?: string; url?: string }>
+    groups: unknown[]
+    /** `?include=media` 时，每个上传文件的原件（base64）。 */
+    files?: Array<{ name: string; base64: string; bytes?: number }>
+  }
   guestbook: unknown[]
   settings: Record<string, unknown>
   site: ExportSite
@@ -140,6 +145,8 @@ function ExportTab() {
   const [dump, setDump] = useState<ExportDump | null>(null)
   const [loading, setLoading] = useState(false)
   const [downloading, setDownloading] = useState(false)
+  /** 是否把图片本体（base64）一起打进 JSON。默认开，与「包含全部信息」一致。 */
+  const [withMedia, setWithMedia] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -147,7 +154,7 @@ function ExportTab() {
     setLoading(true)
     setError('')
     try {
-      setDump(await api<ExportDump>('/api/export'))
+      setDump(await api<ExportDump>(withMedia ? '/api/export?include=media' : '/api/export'))
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -155,10 +162,27 @@ function ExportTab() {
     }
   }
 
-  function downloadFull() {
+  async function downloadFull() {
     if (!dump) return
     const stamp = new Date().toISOString().slice(0, 10)
-    downloadJson(dump, `blog-backup-${stamp}.json`, () => setNotice('已开始下载完整备份'))
+    setDownloading(true)
+    setError('')
+    try {
+      // 带图片时要重新取一次（体积大，避免预读时白白占内存）。
+      const payload = withMedia ? await api<ExportDump>('/api/export?include=media') : dump
+      const files = payload.media?.files?.length ?? 0
+      downloadJson(payload, `blog-backup-${stamp}.json`, () =>
+        setNotice(
+          withMedia
+            ? `已开始下载完整备份（含 ${files} 个图片文件）`
+            : '已开始下载完整备份（不含图片，需另行同步 uploads 目录）',
+        ),
+      )
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setDownloading(false)
+    }
   }
 
   async function downloadPostsOnly() {
@@ -191,8 +215,8 @@ function ExportTab() {
         <div>
           <h2>导出</h2>
           <p className="muted">
-            完整备份包含文章、标签、分类、评论、留言板、媒体元数据、站点设置与主题配置；
-            上传文件本体不在 JSON 内（用 <code>rsync</code> 同步 uploads 目录，见文档）。
+            完整备份包含文章、标签、分类、评论、留言板、媒体、站点设置与主题配置。
+            勾选「包含图片本体」后，图片会以 base64 内联进 JSON（体积约 20–40MB，可单文件还原整站）。
           </p>
         </div>
         <div className="editor-actions">
@@ -207,8 +231,21 @@ function ExportTab() {
           >
             {downloading ? '导出中…' : '仅下载文章'}
           </button>
-          <button className="btn btn-primary" type="button" onClick={downloadFull} disabled={!dump}>
-            下载完整 JSON
+          <label className="backup-checkbox">
+            <input
+              type="checkbox"
+              checked={withMedia}
+              onChange={(event) => setWithMedia(event.target.checked)}
+            />
+            包含图片本体（base64）
+          </label>
+          <button
+            className="btn btn-primary"
+            type="button"
+            onClick={() => void downloadFull()}
+            disabled={!dump || downloading}
+          >
+            {downloading ? '导出中…' : '下载完整 JSON'}
           </button>
         </div>
       </header>
@@ -242,7 +279,12 @@ function ExportTab() {
             </div>
             <div>
               <dt>媒体</dt>
-              <dd>{dump.media?.items.length ?? 0}</dd>
+              <dd>
+                {dump.media?.items.length ?? 0}
+                {dump.media?.files?.length
+                  ? `（含 ${dump.media.files.length} 个文件）`
+                  : ''}
+              </dd>
             </div>
             <div>
               <dt>主题键</dt>
