@@ -807,10 +807,15 @@ export async function importAll(
       result.media += 1
     }
 
-    // ---------- comments（追加，pending） ----------
+    // ---------- comments（追加，pending；按 文章+作者+正文+时间 去重） ----------
+    // 重复导入同一份备份不能产生重复评论——2026-12-09 实测 guestbook 会被翻倍，
+    // 这里和下面的 guestbook 都用同样的「自然键存在则跳过」策略。
     const insertComment = db.prepare(
       `INSERT INTO comments (post_id, author, email, body, body_html, status, created_at, ip_hash)
        VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`,
+    )
+    const commentExists = db.prepare(
+      `SELECT 1 FROM comments WHERE post_id = ? AND author = ? AND body = ? AND created_at = ? LIMIT 1`,
     )
     const exportedPostSlugById = new Map<number, string>()
     if (Array.isArray(body.posts)) {
@@ -823,6 +828,9 @@ export async function importAll(
     }
     const comments = parseComments(body.comments, slugToId, exportedPostSlugById)
     for (const comment of comments) {
+      if (commentExists.get(comment.post_id, comment.author, comment.body, comment.created_at)) {
+        continue
+      }
       const { html } = renderRichText(comment.body)
       insertComment.run(
         comment.post_id,
@@ -836,13 +844,19 @@ export async function importAll(
       result.comments += 1
     }
 
-    // ---------- guestbook（追加，pending） ----------
+    // ---------- guestbook（追加，pending；同样按自然键去重） ----------
     const insertGuestbook = db.prepare(
       `INSERT INTO guestbook
          (author, email, body, body_html, status, created_at, ip_hash, reply_body, reply_at)
        VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
     )
+    const guestbookExists = db.prepare(
+      `SELECT 1 FROM guestbook WHERE author = ? AND body = ? AND created_at = ? LIMIT 1`,
+    )
     for (const entry of rawGuestbook) {
+      if (guestbookExists.get(entry.author, entry.body, entry.created_at)) {
+        continue
+      }
       const { html } = renderRichText(entry.body)
       insertGuestbook.run(
         entry.author,

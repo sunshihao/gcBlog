@@ -28,8 +28,14 @@ interface ExportDump {
   media: {
     items: Array<{ base64?: string; url?: string }>
     groups: unknown[]
-    /** `?include=media` 时，每个上传文件的原件（base64）。 */
+    /** `inline` 档时，≤2MB 的文件本体（base64）；`archive` 档为空。 */
     files?: Array<{ name: string; base64: string; bytes?: number }>
+    /** 没进 `files` 的文件及原因（三档都会给，用来核对）。 */
+    omitted?: Array<{ name: string; reason: string; bytes: number }>
+    /** 本次导出的档位。 */
+    mode?: 'manifest' | 'inline' | 'archive'
+    /** inline 档的单文件上限。 */
+    limit_bytes?: number
   }
   guestbook: unknown[]
   settings: Record<string, unknown>
@@ -145,16 +151,24 @@ function ExportTab() {
   const [dump, setDump] = useState<ExportDump | null>(null)
   const [loading, setLoading] = useState(false)
   const [downloading, setDownloading] = useState(false)
-  /** 是否把图片本体（base64）一起打进 JSON。默认开，与「包含全部信息」一致。 */
-  const [withMedia, setWithMedia] = useState(true)
+  /**
+   * 三档导出（bead blog-1tnx）：
+   * - manifest：只有元数据，文件靠 rsync 同步（最小，默认）
+   * - inline：≤2 MiB 的文件 base64 内联（纯图片站够用）
+   * - archive：tar.gz，自带全部文件（能装视频，换机最省事）
+   */
+  const [mode, setMode] = useState<'manifest' | 'inline' | 'archive'>('manifest')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+
+  const exportUrl = (next = mode) => `/api/export?mode=${next}`
 
   async function load() {
     setLoading(true)
     setError('')
     try {
-      setDump(await api<ExportDump>(withMedia ? '/api/export?include=media' : '/api/export'))
+      // 统计用 manifest 档读：体积小、字段全（omitted 会列出全部文件）。
+      setDump(await api<ExportDump>('/api/export?mode=manifest'))
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -162,20 +176,37 @@ function ExportTab() {
     }
   }
 
+  /** 归档是二进制，交给浏览器直接下载，避免把 20MB 读进 JS 内存。 */
+  function downloadArchive() {
+    const link = document.createElement('a')
+    link.href = exportUrl('archive')
+    link.rel = 'noopener'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setNotice('已开始下载 tar.gz 归档（含全部文件）')
+  }
+
   async function downloadFull() {
     if (!dump) return
+    if (mode === 'archive') {
+      downloadArchive()
+      return
+    }
     const stamp = new Date().toISOString().slice(0, 10)
     setDownloading(true)
     setError('')
     try {
-      // 带图片时要重新取一次（体积大，避免预读时白白占内存）。
-      const payload = withMedia ? await api<ExportDump>('/api/export?include=media') : dump
+      // inline 档体积大，重新取一次避免预读占内存；manifest 档直接用已读到的。
+      const payload =
+        mode === 'inline' ? await api<ExportDump>(exportUrl('inline')) : dump
       const files = payload.media?.files?.length ?? 0
+      const omitted = payload.media?.omitted?.length ?? 0
       downloadJson(payload, `blog-backup-${stamp}.json`, () =>
         setNotice(
-          withMedia
-            ? `已开始下载完整备份（含 ${files} 个图片文件）`
-            : '已开始下载完整备份（不含图片，需另行同步 uploads 目录）',
+          mode === 'inline'
+            ? `已开始下载（内联 ${files} 个文件，${omitted} 个超出 2MB 未内联）`
+            : '已开始下载纯清单（文件需另行 rsync 同步 uploads 目录）',
         ),
       )
     } catch (err) {
@@ -215,8 +246,8 @@ function ExportTab() {
         <div>
           <h2>导出</h2>
           <p className="muted">
-            完整备份包含文章、标签、分类、评论、留言板、媒体、站点设置与主题配置。
-            勾选「包含图片本体」后，图片会以 base64 内联进 JSON（体积约 20–40MB，可单文件还原整站）。
+            完整备份包含文章、标签、分类、评论、留言板、友链、媒体、站点设置与主题配置。
+            三档区别在于「文件本体怎么带走」：纯清单最小、内联适合纯图片站、归档自带全部文件。
           </p>
         </div>
         <div className="editor-actions">
@@ -231,24 +262,53 @@ function ExportTab() {
           >
             {downloading ? '导出中…' : '仅下载文章'}
           </button>
-          <label className="backup-checkbox">
-            <input
-              type="checkbox"
-              checked={withMedia}
-              onChange={(event) => setWithMedia(event.target.checked)}
-            />
-            包含图片本体（base64）
-          </label>
           <button
             className="btn btn-primary"
             type="button"
             onClick={() => void downloadFull()}
             disabled={!dump || downloading}
           >
-            {downloading ? '导出中…' : '下载完整 JSON'}
+            {downloading ? '导出中…' : mode === 'archive' ? '下载 tar.gz 归档' : '下载 JSON'}
           </button>
         </div>
       </header>
+
+      <fieldset className="backup-modes">
+        <legend className="muted">导出方式</legend>
+        {(
+          [
+            {
+              value: 'manifest' as const,
+              title: '纯清单',
+              hint: '只带元数据（约 1MB）。文件用 rsync 同步 uploads 目录。最快、最省空间。',
+            },
+            {
+              value: 'inline' as const,
+              title: '清单 + 小文件内联',
+              hint: '≤2MB 的文件以 base64 写进 JSON。纯图片站可单文件还原；更大的文件会列进 omitted。',
+            },
+            {
+              value: 'archive' as const,
+              title: '完整归档（tar.gz）',
+              hint: 'manifest.json + files/ 打成压缩包，自带全部文件，视频也能带走。换机首选。',
+            },
+          ] as const
+        ).map((option) => (
+          <label key={option.value} className="backup-mode">
+            <input
+              type="radio"
+              name="export-mode"
+              value={option.value}
+              checked={mode === option.value}
+              onChange={() => setMode(option.value)}
+            />
+            <span>
+              <strong>{option.title}</strong>
+              <span className="muted">{option.hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
 
       {notice ? <Toast message={notice} /> : null}
       {error ? <ErrorBox message={error} /> : null}

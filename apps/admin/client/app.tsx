@@ -4,6 +4,7 @@ import { api, onUnauthorized } from './api.ts'
 import { Spinner } from './components.tsx'
 import { Link, navigate, usePath } from './router.tsx'
 import { CategoriesPage } from './pages/categories.tsx'
+import { FriendsPage } from './pages/friends.tsx'
 import { CommentsPage } from './pages/comments.tsx'
 import { EditorPage } from './pages/editor.tsx'
 import { LoginPage } from './pages/login.tsx'
@@ -21,12 +22,13 @@ const NAV_ITEMS = [
   { href: '/settings', label: '设置' },
 ]
 
-const POSTS_SECTION_PATHS = ['/', '/tags', '/categories']
+const POSTS_SECTION_PATHS = ['/', '/tags', '/categories', '/friends']
 
 const POSTS_SUBNAV = [
   { href: '/', label: '文章列表' },
   { href: '/tags', label: '标签' },
   { href: '/categories', label: '分类' },
+  { href: '/friends', label: '友链' },
 ]
 
 function isPostsSection(path: string): boolean {
@@ -126,6 +128,7 @@ function renderRoute(path: string) {
   if (path === '/posts/new') return <EditorPage id={null} />
   if (path === '/tags') return <TagsPage />
   if (path === '/categories') return <CategoriesPage />
+  if (path === '/friends') return <FriendsPage />
   if (path === '/comments') return <CommentsPage />
   if (path === '/media') return <MediaPage />
   if (path === '/theme') return <ThemePage />

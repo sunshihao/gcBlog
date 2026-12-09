@@ -1,6 +1,12 @@
 import { createRouter } from 'remix/router'
 
 import { getMe, postLogin, postLogout } from './actions/auth.ts'
+import {
+  deleteFriendLinkAction,
+  getFriendLinks,
+  patchFriendLink,
+  postFriendLink,
+} from './actions/friends.ts'
 import { getAdminComments, getPostComments, patchComment, postComment } from './actions/comments.ts'
 import {
   deleteGuestbook,
@@ -76,6 +82,7 @@ router.get('/api/guestbook', getGuestbook)
 router.post('/api/guestbook', postGuestbook)
 router.get('/api/theme', getTheme)
 router.get('/api/music/meta', getMusicMeta)
+router.get('/api/friend-links', getFriendLinks)
 
 // --- 认证 ------------------------------------------------------------------
 
@@ -95,6 +102,9 @@ router.delete('/api/tags/:id', deleteTagAction)
 router.post('/api/categories', postCategory)
 router.patch('/api/categories/:id', patchCategory)
 router.delete('/api/categories/:id', deleteCategoryAction)
+router.post('/api/friend-links', postFriendLink)
+router.patch('/api/friend-links/:id', patchFriendLink)
+router.delete('/api/friend-links/:id', deleteFriendLinkAction)
 router.get('/api/comments', getAdminComments)
 router.patch('/api/comments/:id', patchComment)
 router.patch('/api/guestbook/:id', patchGuestbook)
