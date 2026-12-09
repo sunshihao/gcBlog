@@ -100,10 +100,14 @@ const tocStyle = theme.style.toc_style;
 const showTocAside = showToc && (tocStyle === 'aside' || tocStyle === 'both');
 const showTocDrawer = showToc && (tocStyle === 'drawer' || tocStyle === 'both');
 const sidebarPosition = theme.sidebar.sidebar_position;
-const hasSidebar = theme.sidebar.sidebar_widgets.length > 0;
-const hasRightSidebar = theme.sidebar.sidebar_widget_placements.some(
-  (entry) => entry.side === 'right',
+// blog-dix: `notice-nav` only turns the left PageRail on — it is not a widget
+// column entry, so the widget-sidebar checks ignore it (a theme with only
+// `notice-nav` must not reserve an empty aside column).
+const widgetPlacements = theme.sidebar.sidebar_widget_placements.filter(
+  (entry) => entry.id !== 'notice-nav',
 );
+const hasSidebar = widgetPlacements.length > 0;
+const hasRightSidebar = widgetPlacements.some((entry) => entry.side === 'right');
 // `has-aside` also drops the reading-width cap; a left rail needs that even
 // when there is no TOC. The .post-aside element itself only renders below.
 const hasAside = showTocAside || hasSidebar;

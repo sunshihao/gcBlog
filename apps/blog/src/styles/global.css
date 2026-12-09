@@ -2386,6 +2386,22 @@ body.sidebar-open {
     position: sticky;
     top: calc(var(--header-height) + 1.25rem);
   }
+
+  /* blog-dix: without the `notice-nav` widget PageRail renders nothing, so
+     the shell collapses to the classic two-column layout instead of
+     reserving an empty 280px gutter. */
+  .page-shell:not(:has(> .page-rail)) {
+    grid-template-columns: minmax(0, 1fr) var(--rail-right);
+    justify-content: center;
+  }
+
+  .page-shell:not(:has(> .page-rail)) > .page-shell__main {
+    grid-column: 1;
+  }
+
+  .page-shell:not(:has(> .page-rail)) > .site-sidebar {
+    grid-column: 2;
+  }
 }
 
 /* `sidebar_position=left` (SPEC §6.6): the widget column docks left of the
@@ -3912,6 +3928,20 @@ body.sidebar-open {
     align-content: start;
     position: sticky;
     top: calc(var(--header-height) + 1.25rem);
+  }
+
+  /* blog-dix: no PageRail (no `notice-nav` widget) → classic two columns
+     (article + TOC/widgets) with the reading measure, rail column dropped. */
+  .post-layout.has-aside:not(:has(> .page-rail)) {
+    grid-template-columns: minmax(0, var(--reading-max)) var(--rail-right);
+  }
+
+  .post-layout.has-aside:not(:has(> .page-rail)) .post-layout__main {
+    grid-column: 1;
+  }
+
+  .post-layout.has-aside:not(:has(> .page-rail)) .post-aside {
+    grid-column: 2;
   }
 }
 

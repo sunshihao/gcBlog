@@ -219,11 +219,15 @@ if (theme.basic.site_birthday) {
 // Height of the desktop floating tool dock (see .float-tools below), so the
 // donate FAB can stack above it without overlapping. Buttons are 2.35rem
 // tall with 0.45rem gaps; the dock only exists when 目录 or 侧栏 is present.
-const floatDockShown =
-  dockToc || theme.sidebar.sidebar_widgets.length > 0;
+// blog-dix: `notice-nav` is the left rail's marker, not a widget column, so
+// it must not open the 侧栏 drawer (which would be empty).
+const hasWidgetSidebar = theme.sidebar.sidebar_widgets.some(
+  (widget) => widget !== 'notice-nav',
+);
+const floatDockShown = dockToc || hasWidgetSidebar;
 const floatDockButtons =
   (dockToc ? 1 : 0) +
-  (theme.sidebar.sidebar_widgets.length > 0 ? 1 : 0) +
+  (hasWidgetSidebar ? 1 : 0) +
   (theme.enhance.back_to_top ? 1 : 0);
 const floatDockHeight = floatDockShown
   ? floatDockButtons * 2.35 + Math.max(0, floatDockButtons - 1) * 0.45
@@ -573,7 +577,7 @@ const htmlStyle = [
       bottom pills there; phones keep the existing drawer pills and hide
       this dock entirely.
     */}
-    {(dockToc || theme.sidebar.sidebar_widgets.length > 0) && (
+    {(dockToc || hasWidgetSidebar) && (
       <div class="float-tools" data-float-tools role="group" aria-label="页面工具">
         {dockToc && (
           <button
@@ -588,7 +592,7 @@ const htmlStyle = [
             </svg>
           </button>
         )}
-        {theme.sidebar.sidebar_widgets.length > 0 && (
+        {hasWidgetSidebar && (
           <button
             class="float-tools__button"
             type="button"

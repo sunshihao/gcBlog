@@ -16,7 +16,12 @@ import { fetchCategories } from '../lib/api';
 import { getTheme } from '../lib/theme';
 
 const theme = await getTheme();
-const categories = await fetchCategories();
+// blog-dix (SPEC §6.8 / style-restore-dream2.md §5.1): the left rail exists
+// only while `sidebar_widgets` includes the `notice-nav` widget — the admin
+// settings expose it as 「公告+导航」. Without the token every page renders
+// the classic two-column layout instead of a fixed 280px gutter.
+const showRail = theme.sidebar.sidebar_widgets.includes('notice-nav');
+const categories = showRail ? await fetchCategories() : [];
 
 // Same route-existence guard as the header: never link a page that is gone.
 const pageFiles = Object.keys(import.meta.glob('../pages/**/*.astro'));
@@ -64,6 +69,7 @@ const isActive = (href: string) => {
 const notice = theme.basic.index_notice.trim();
 ---
 
+{showRail && (
 <aside class="page-rail" aria-label="左栏">
   {notice && (
     <section class="rail-card rail-notice" aria-labelledby="rail-notice-title">
@@ -148,3 +154,4 @@ const notice = theme.basic.index_notice.trim();
     </ul>
   </nav>
 </aside>
+)}

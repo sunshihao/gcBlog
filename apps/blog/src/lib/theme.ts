@@ -18,6 +18,9 @@ export type SidebarWidget =
   | 'recent'
   | 'random'
   | 'notice'
+  // blog-dix (SPEC §6.8): the 「公告+导航」 widget — a marker that turns the
+  // left PageRail (notice card + site nav) on; the rail renders it itself.
+  | 'notice-nav'
   | 'music';
 
 export type SidebarSide = 'left' | 'right';
@@ -264,6 +267,22 @@ const WIDGETS: SidebarWidget[] = [
   'recent',
   'random',
   'notice',
+  'notice-nav',
+  'music',
+];
+
+/**
+ * Built-in default subset: `notice-nav` is opt-in. A missing `sidebar_widgets`
+ * key keeps the classic two-column layout — the rail only appears once a theme
+ * explicitly lists the token (matches the SPEC §6.1 default list).
+ */
+const DEFAULT_WIDGETS: SidebarWidget[] = [
+  'profile',
+  'categories',
+  'tags',
+  'recent',
+  'random',
+  'notice',
   'music',
 ];
 
@@ -373,8 +392,11 @@ function defaults(): ThemeConfig {
     },
     sidebar: {
       sidebar_position: 'right',
-      sidebar_widgets: [...WIDGETS],
-      sidebar_widget_placements: WIDGETS.map((id) => ({ id, side: 'right' as const })),
+      sidebar_widgets: [...DEFAULT_WIDGETS],
+      sidebar_widget_placements: DEFAULT_WIDGETS.map((id) => ({
+        id,
+        side: 'right' as const,
+      })),
       // SPEC §6.9.6 (blog-43z): rails scroll with the page by default; the
       // switch only sticks when an admin config explicitly stores true.
       sidebar_sticky: false,
