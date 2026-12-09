@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { texturePatternUrl, textureTileSize } from '@gascity/shared';
 import { fetchCategories } from '../lib/api';
 import { mediaUrl, siteUrl } from '../lib/site';
 import { getTheme } from '../lib/theme';
@@ -10,6 +11,7 @@ import '../styles/global.css';
 import '../styles/nav-order.css';
 import '../styles/sidebar-flat.css';
 import '../styles/cursor.css';
+import '../styles/texture.css';
 
 interface Props {
   title?: string;
@@ -27,6 +29,8 @@ interface Props {
   overHero?: boolean;
   /** Post pages with a TOC: the floating tool dock offers a 目录 button. */
   dockToc?: boolean;
+  /** Texture scope kind (blog-5ov); derived from the route when omitted. */
+  pageKind?: 'home' | 'post' | 'archive' | 'page';
 }
 
 const {
@@ -43,6 +47,7 @@ const {
   jsonLd,
   overHero = false,
   dockToc = false,
+  pageKind,
 } = Astro.props;
 
 const theme = await getTheme();
@@ -206,6 +211,98 @@ const bgImage = mediaUrl(theme.style.bg_image);
 // The hero owns the home page background; bg_image is for every other view.
 const showBgImage = Boolean(bgImage) && !overHero;
 
+/*
+ * Background texture (blog-5ov). `theme.texture` mirrors the admin's
+ * 「背景质感」group; missing keys default the whole feature off, so an older
+ * admin build ships no texture DOM and no CSS variables. The page kind picks
+ * the scope intersection ([data-page] × theme.texture.scopes), and `hero`
+ * refines home to the banner only while `body`/`hero` are mutually exclusive
+ * (hero wins, per docs/texture-background-port.md §2).
+ */
+const routePath = Astro.url.pathname;
+const derivedKind: 'home' | 'post' | 'archive' | 'page' =
+  pageKind ??
+  (routePath === '/' || routePath === ''
+    ? 'home'
+    : /^\/posts\/[^/]+\/?$/.test(routePath)
+      ? 'post'
+      : /^\/(archives|page|categories|tags)(\/|$)/.test(routePath)
+        ? 'archive'
+        : 'page');
+
+const textureTheme = theme.texture;
+const textureScopes = new Set(textureTheme.scope);
+// `site` normalises to "everything" in the shared module; `body` widens every
+// page kind; `hero` is treated as home-only until the hero-area refinement
+// gains a separate paint layer.
+const pageInScope =
+  textureScopes.has(derivedKind) ||
+  textureScopes.has('site') ||
+  textureScopes.has('body') ||
+  (derivedKind === 'home' && textureScopes.has('hero'));
+const hasTextureLayer =
+  textureTheme.pattern !== 'none' ||
+  textureTheme.patternSub !== 'none' ||
+  textureTheme.grain > 0 ||
+  textureTheme.vignette > 0;
+const textureActive = textureTheme.enabled && pageInScope && hasTextureLayer;
+const textureGrain = textureActive && textureTheme.grain > 0;
+const textureVignette = textureActive && textureTheme.vignette > 0;
+
+const textureStyle = (() => {
+  if (!textureActive) return '';
+  // Theme colours come from the admin as hex; anything else would break out
+  // of the custom-property value, so only `#rgb/#rrggbb/#rrggbbaa` passes.
+  const hex = (value: string, fallback: string) =>
+    /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(value.trim())
+      ? value.trim()
+      : fallback;
+  const mainTile = textureTileSize(textureTheme.pattern, textureTheme.scale);
+  const subTile = textureTileSize(textureTheme.patternSub, textureTheme.scale);
+  const subSize = subTile
+    ? { width: Math.round(subTile.width * 1.8), height: Math.round(subTile.height * 1.8) }
+    : null;
+
+  // Dark is the blog's default identity: the base block carries the dark
+  // palette when `themeAware`, and the light theme swaps back to the day one.
+  // Variables live on <html> so both the canvas colour and the body layers
+  // can read them; the light rule adds the theme attribute for specificity.
+  const vars = (lineColor: string, paperColor: string) => {
+    const mainUri = texturePatternUrl(textureTheme.pattern, lineColor);
+    // The ::before layer carries one opacity (`--tex-opacity`) for the main
+    // pattern, so the sub pattern's own % must be baked into its SVG — the
+    // reference page's single-pass strategy (port doc §三.2).
+    const subUri =
+      textureTheme.patternSub === 'none'
+        ? ''
+        : texturePatternUrl(
+            textureTheme.patternSub,
+            lineColor,
+            textureTheme.patternSubOpacity / 100,
+          );
+    return [
+      `--tex-color:${hex(paperColor, '#1f3b31')}`,
+      mainUri ? `--tex-pattern:${mainUri}` : '--tex-pattern:none',
+      subUri ? `--tex-sub:${subUri}` : '--tex-sub:none',
+      mainTile ? `--tex-size:${mainTile.width}px ${mainTile.height}px` : '--tex-size:auto',
+      subSize ? `--tex-sub-size:${subSize.width}px ${subSize.height}px` : '--tex-sub-size:auto',
+      `--tex-opacity:${(textureTheme.patternOpacity / 100).toFixed(2)}`,
+      `--tex-grain:${(textureTheme.grain / 100).toFixed(2)}`,
+      `--tex-vignette:${textureTheme.vignette}`,
+    ].join(';');
+  };
+  const base = vars(
+    textureTheme.themeAware ? textureTheme.lineColorDark : textureTheme.lineColor,
+    textureTheme.themeAware ? textureTheme.colorDark : textureTheme.color,
+  );
+  const css = [`html[data-texture='on']{${base}}`];
+  if (textureTheme.themeAware) {
+    const light = vars(textureTheme.lineColor, textureTheme.color);
+    css.push(`:root[data-theme='light'][data-texture='on']{${light}}`);
+  }
+  return css.join('\n');
+})();
+
 // "已运行 N 天" — computed at build time from the configured birthday.
 let daysOnline: number | null = null;
 if (theme.basic.site_birthday) {
@@ -274,6 +371,8 @@ const htmlStyle = [
   data-lightbox={theme.enhance.lightbox ? 'true' : 'false'}
   data-external-new-tab={theme.enhance.external_new_tab ? 'true' : 'false'}
   data-copy-notice={theme.basic.copy_notice}
+  data-page={derivedKind}
+  data-texture={textureActive ? 'on' : undefined}
   class:list={[{ 'smooth-scroll': theme.enhance.smooth_scroll }]}
   style={htmlStyle}
 >
@@ -357,10 +456,20 @@ const htmlStyle = [
     {theme.custom.head_extra_html && (
       <Fragment set:html={theme.custom.head_extra_html} />
     )}
+    {textureStyle && (
+      <style is:inline set:html={textureStyle}></style>
+    )}
   </head>
   <body
     id="top"
-    class:list={{ 'has-hero': overHero, 'noise-overlay': theme.style.noise_overlay }}
+    class:list={{
+      'has-hero': overHero,
+      'noise-overlay': theme.style.noise_overlay && !textureGrain,
+    }}
+    data-texture={textureActive ? 'on' : undefined}
+    data-texture-fixed={textureActive ? (textureTheme.fixed ? 'true' : 'false') : undefined}
+    data-texture-grain={textureGrain ? 'true' : undefined}
+    data-texture-vignette={textureVignette ? 'true' : undefined}
   >
     {showBgImage && (
       <div

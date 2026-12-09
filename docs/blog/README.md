@@ -221,6 +221,29 @@ apps/blog/
 | `enhance.cursor_click_effect` / `cursor_effect_color` / `cursor_trail` | 点击特效 none / ripple / spark / dot（400ms，节点最多 8 个、结束即回收）与短尾（最多保留 6 个点）；`prefers-reduced-motion` 与打印下禁用，样式见 `src/styles/cursor.css` |
 | `custom.*` | 自定义 CSS/JS 注入，v1.4 增加 head 内的外链/内联 JS 与 `head_extra_html`（见下方安全提示） |
 
+### 背景质感（SPEC §6.10 / blog-5ov）
+
+`bg_texture_*` / `bg_pattern*` / `bg_color*` / `bg_grain` / `bg_vignette` 共 15 键，图案定义与
+data-URI 生成统一来自 `@gascity/shared` 的 `texture.ts`（与管理端实时预览同一份几何，零依赖）。
+博客端是**纯 CSS 分层、零 JS、零请求**：
+
+- `<html data-page="home|post|archive|page" data-texture="on">`——`data-page` 构建期由路由推导
+  （首页 / 详情 / 归档·分类·标签 / 独立页）；`bg_texture_scope` 含 `site`、对应页型、`body`
+  或首页 `hero` 时才输出 `data-texture`。关闭总开关或该页不在范围内：**不输出任何 texture
+  属性、样式块和 `--tex-*` 变量**（DOM 干净）。
+- `body::before` 图案层（`position:fixed; inset:0; z-index:-1; pointer-events:none`，
+  `opacity: var(--tex-opacity)`），`body::after` 颗粒层（常量 feTurbulence tile，仅
+  `bg_grain>0` 时输出）；暗角并入 `body` 自身 `background-image` 的 radial-gradient
+  （仅 `bg_vignette>0`）。底色 `--tex-color` 落在 `<html>` 背景上。
+- 变量：`--tex-pattern` / `--tex-size` / `--tex-opacity` / `--tex-sub` / `--tex-sub-size` /
+  `--tex-grain` / `--tex-vignette` / `--tex-color`，由 BaseLayout 在 head 内联 `<style>`
+  按构建期主题值输出（单页增量约 1.7KB gzip；图案 SVG 只输出被选中的 1–2 种）。
+- `bg_texture_theme_aware`（默认开）：暗色主题（默认身份）用 `bg_color_dark` /
+  `bg_line_color_dark`，`data-theme="light"` 时换回亮色两色。
+- `bg_texture_fixed=false`：图案层改 `position:absolute`（随页面滚动），颗粒层仍固定。
+- 卡片、侧栏、代码块继续用不透明的 `--surface`，纹理只在页面底色层；关闭总开关时行为与
+  升级前一致（回落 `noise-overlay`）。
+
 置顶（SPEC §6.9.5）：列表顺序完全以 API 返回为准（后端按 `pinned DESC, published_at DESC`
 排序，前端不重排）。置顶卡片右上角显示「置顶」徽标；首页第一篇置顶卡片使用「精选」样式
 （更大标题 + 16:9 封面）；文章页标题上方同样显示徽标。纯服务端渲染，零新增 JS，

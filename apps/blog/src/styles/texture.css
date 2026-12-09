@@ -1,0 +1,93 @@
+/* ------------------------------------------------------------------
+   Background texture (blog-5ov) — layered CSS, zero JS, zero requests.
+
+   Ported from docs/reference/texture-background.html and driven by the
+   admin's「背景质感」group (docs/texture-background-port.md). The pattern
+   SVGs live in src/lib/texture-patterns.ts; BaseLayout emits the
+   per-theme data URIs as CSS variables in an inline <style> when the
+   page is in scope, and sets data-texture on <html> and <body>. A
+   disabled site ships no style block, no variables and no attributes.
+
+   Layers (bottom → top):
+     html background-color   --tex-color   paper ground (canvas)
+     body::before (z:-1)     --tex-pattern main + sub pattern (element opacity)
+     body::after  (z:-1)     fixed grain tile (--tex-grain)
+     body background-image   vignette radial (first layer, per the port doc)
+
+   `body::before` replaces the atmospheric wash from global.css on
+   textured pages; the vignette provides the depth instead. Cards and
+   rails keep `--surface` untouched. The paper colour must live on
+   <html>: a negative-z `body::before` paints behind the body's own
+   background, but above the canvas.
+   ------------------------------------------------------------------ */
+
+html[data-texture='on'] {
+  background-color: var(--tex-color);
+}
+
+/* Vignette: folded into the body's own background-image (port doc §三.3).
+   Only pages with `bg_vignette > 0` carry the [data-texture-vignette]
+   flag, so a zero vignette paints no gradient at all. */
+body[data-texture='on'][data-texture-vignette='true'] {
+  background-image: radial-gradient(
+    ellipse at 50% 35%,
+    rgba(255, 240, 200, calc(var(--tex-vignette) * 0.0014)),
+    rgba(0, 0, 0, calc(var(--tex-vignette) * 0.007)) 100%
+  );
+}
+
+/* Pattern layer. `--tex-sub` is `none` when no sub pattern is configured,
+   which keeps the first background layer present but painting nothing. */
+body[data-texture='on']::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    var(--tex-sub) 23px 17px / var(--tex-sub-size) repeat,
+    var(--tex-pattern) 0 0 / var(--tex-size) repeat;
+  opacity: var(--tex-opacity);
+}
+
+/* Light theme guard: global.css's `:root[data-theme="light"] body::before`
+   wash rule is (0,2,2) and would otherwise outrank the base pattern rule
+   (0,1,2). Same declarations, higher specificity. */
+:root[data-theme='light'] body[data-texture='on']::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    var(--tex-sub) 23px 17px / var(--tex-sub-size) repeat,
+    var(--tex-pattern) 0 0 / var(--tex-size) repeat;
+  opacity: var(--tex-opacity);
+}
+
+/* Grain layer: constant feTurbulence tile, opacity from --tex-grain.
+   Rendered only when `bg_grain > 0` ([data-texture-grain] flag);
+   BaseLayout drops the `noise-overlay` class while this layer is active,
+   so the existing film-grain rule never paints twice. */
+body[data-texture='on'][data-texture-grain='true']::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .08 0 0 0 0 .05 0 0 0 .45 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")
+    0 0 / 220px repeat;
+  opacity: var(--tex-grain);
+}
+
+/* `bg_texture_fixed=false` (port doc §三.4 / bead §4): the pattern scrolls
+   with the page instead of sticking to the viewport. The grain layer stays
+   fixed — it is a film over the viewport, not part of the paper. */
+body[data-texture='on'][data-texture-fixed='false']::before {
+  position: absolute;
+  min-height: 100%;
+}
+
+body[data-texture='on'][data-texture-fixed='false'] {
+  position: relative;
+}

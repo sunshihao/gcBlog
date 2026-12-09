@@ -11,6 +11,9 @@
  * pages (hero, lists, meta rows) and components/Sidebar (widgets).
  */
 
+import { textureSettingsFromValues } from '@gascity/shared';
+import type { TextureSettings } from '@gascity/shared';
+
 export type SidebarWidget =
   | 'profile'
   | 'categories'
@@ -258,7 +261,18 @@ export interface ThemeConfig {
     inline_js_head: string;
     head_extra_html: string;
   };
+  /**
+   * Background texture (blog-5ov, SPEC §6.10). The admin adds these keys in
+   * parallel; a missing key must default cleanly (switch off) so an older
+   * admin build renders no texture at all.
+   */
+  texture: TextureConfig;
 }
+
+/** Shared texture settings, aliased so blog code keeps one vocabulary. */
+export type TextureConfig = TextureSettings;
+/** One page kind a texture scope can target. */
+export type TexturePageKind = 'home' | 'post' | 'archive' | 'page';
 
 const WIDGETS: SidebarWidget[] = [
   'profile',
@@ -457,6 +471,23 @@ function defaults(): ThemeConfig {
       external_js_head: '',
       inline_js_head: '',
       head_extra_html: '',
+    },
+    texture: {
+      enabled: false,
+      scope: ['home', 'post'],
+      pattern: 'none',
+      patternSub: 'none',
+      patternOpacity: 100,
+      patternSubOpacity: 45,
+      grain: 60,
+      vignette: 50,
+      scale: 100,
+      color: '#1f3b31',
+      lineColor: '#e9d8a6',
+      colorDark: '#1c1b1a',
+      lineColorDark: '#f4efe3',
+      fixed: true,
+      themeAware: true,
     },
   };
 }
@@ -958,6 +989,7 @@ export function buildTheme(values: Raw): ThemeConfig {
         base.custom.head_extra_html,
       ),
     },
+    texture: textureSettingsFromValues(values),
   };
 }
 
