@@ -1047,6 +1047,16 @@ textarea {
   font-size: 0.85rem;
 }
 
+/* 粘贴图片转存提示（截图入库 / 外链保留原因，bead blog-ffh8）。 */
+.editor-notice {
+  margin: 0.6rem 0.8rem 0;
+  padding: 0.5rem 0.7rem;
+  border-radius: var(--radius-small);
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 0.85rem;
+}
+
 .rich-footer {
   display: flex;
   align-items: center;
@@ -1617,6 +1627,16 @@ textarea {
   font-size: 0.72rem;
   color: var(--accent-strong);
   background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 0 0.45rem;
+}
+
+/* 「引用 N 篇」徽标（bead blog-ffh8 3.5）：被文章引用的图不允许静默删除。 */
+.media-ref-tag {
+  align-self: flex-start;
+  font-size: 0.72rem;
+  color: var(--green);
+  background: var(--green-soft);
   border-radius: 999px;
   padding: 0 0.45rem;
 }

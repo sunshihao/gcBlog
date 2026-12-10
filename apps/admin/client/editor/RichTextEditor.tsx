@@ -24,6 +24,14 @@ import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
 import { htmlToMarkdown, markdownToHtml } from './markdown.ts'
 import { sanitizePastedHtml } from './paste.ts'
+import {
+  convertPastedImages,
+  convertRemoteImage,
+  isPasteableImageFile,
+  MAX_PASTE_IMAGES,
+  measureImageFile,
+  normalizePastedFile,
+} from './paste-images.ts'
 
 export interface EditorStats {
   chars: number
@@ -163,6 +171,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
     const [empty, setEmpty] = useState(true)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
+    const [notice, setNotice] = useState('')
     const [active, setActive] = useState<ActiveState>({})
 
     const editableRef = useRef<HTMLDivElement | null>(null)
@@ -176,6 +185,8 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
     const imageRangeRef = useRef<Range | null>(null)
     const composingRef = useRef(false)
     const selectionRafRef = useRef(0)
+    /** 图片入库（粘贴 / 转存）进行中的同步锁：state 的 busy 在一次事件循环内不可靠。 */
+    const pasteLockRef = useRef(false)
 
     modeRef.current = mode
     onChangeRef.current = onChange
@@ -591,22 +602,116 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
       }
     }
 
-    function onPaste(event: React.ClipboardEvent<HTMLDivElement>) {
+    function insertPastedHtml(html: string, range: Range | null) {
+      const clean = sanitizePastedHtml(html)
+      if (!clean) return false
+      restoreRange(range)
+      document.execCommand('insertHTML', false, clean)
+      return true
+    }
+
+    /** 粘贴进来的真实图片文件：并发上传（顺序稳定插入），失败不阻断其余。 */
+    async function insertFilesAsMedia(files: File[], range: Range | null) {
+      const results = await Promise.all(
+        files.map(async (file) => {
+          try {
+            const url = await uploadRef.current(file)
+            const size = await measureImageFile(file)
+            return { ok: true as const, url, size, name: file.name || '粘贴的图片' }
+          } catch (uploadError) {
+            return {
+              ok: false as const,
+              message: uploadError instanceof Error ? uploadError.message : String(uploadError),
+            }
+          }
+        }),
+      )
+
+      const failed = results.filter((result) => !result.ok)
+      const succeeded = results.filter((result) => result.ok)
+      if (succeeded.length > 0) {
+        const html = succeeded
+          .map((result) => {
+            const attrs = [`src="${escapeHtml(result.url)}"`, `alt="${escapeHtml(result.name)}"`]
+            if (result.size) {
+              attrs.push(`width="${result.size.width}"`, `height="${result.size.height}"`)
+            }
+            return `<img ${attrs.join(' ')}>`
+          })
+          .join('')
+        mutate(() => {
+          restoreRange(range)
+          exec('insertHTML', html)
+        })
+      }
+      return {
+        failed: failed.length,
+        messages: failed.map((result) => result.message),
+      }
+    }
+
+    function beginPaste(): boolean {
+      if (pasteLockRef.current) return false
+      pasteLockRef.current = true
+      setBusy(true)
+      setError('')
+      setNotice('')
+      return true
+    }
+
+    function endPaste() {
+      pasteLockRef.current = false
+      setBusy(false)
+    }
+
+    async function onPaste(event: React.ClipboardEvent<HTMLDivElement>) {
       const data = event.clipboardData
       if (!data) return
+      // clipboardData 在事件回调返回后失效：preventDefault 与读取数据都必须在第一个 await 之前。
       event.preventDefault()
 
+      // 上传要等网络，期间选区可能被点击/滚动破坏：先记下粘贴点。
+      const pasteRange = captureRange()
+      const clipboardFiles = Array.from(data.files ?? []).filter((file) =>
+        isPasteableImageFile(file),
+      )
       const html = data.getData('text/html')
       const text = data.getData('text/plain')
 
-      window.clearTimeout(historyTimerRef.current)
-      pushHistory(snapshot())
+      // ① 剪贴板真实文件（截图 / 复制的本地图片）——优先级最高。
+      if (clipboardFiles.length > 0) {
+        if (clipboardFiles.length > MAX_PASTE_IMAGES) {
+          setError(
+            `一次粘贴 ${clipboardFiles.length} 张图片，超过 ${MAX_PASTE_IMAGES} 张上限；请分批粘贴。`,
+          )
+          return
+        }
+        if (!beginPaste()) {
+          setNotice('上一批图片还在上传，请稍候再粘贴。')
+          return
+        }
+        try {
+          const { failed, messages } = await insertFilesAsMedia(
+            clipboardFiles.map(normalizePastedFile),
+            pasteRange,
+          )
+          if (failed > 0) {
+            const detail = messages[0] ? `（${messages[0]}）` : ''
+            setError(`${failed} 张图片上传失败${detail}`)
+          }
+        } finally {
+          endPaste()
+        }
+        return
+      }
 
-      // 代码块内粘贴纯文本：保留换行（insertHTML 的 <br> 不会被 textContent 捕获）。
       const root = editableRef.current
       const base = selectionElement()
       const inPre = base && root ? closestIn(base, 'pre', root) : null
+      // 代码块内粘贴纯文本：保留换行（insertHTML 的 <br> 不会被 textContent 捕获）。
       if (inPre && text) {
+        window.clearTimeout(historyTimerRef.current)
+        pushHistory(snapshot())
         insertTextAtSelection(text.replace(/\r\n?/g, '\n'))
         pushHistory(snapshot())
         emitChange()
@@ -614,15 +719,47 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
         return
       }
 
+      // ② 富文本：内联 base64 / 外站 <img> 先转存媒体库，再清洗插入。
+      const hasImages = Boolean(html) && /<img\b/i.test(html)
+      if (hasImages) {
+        if (!beginPaste()) {
+          setNotice('上一批图片还在上传，请稍候再粘贴。')
+          return
+        }
+        try {
+          const converted = await convertPastedImages(html, async (file) => {
+            return uploadRef.current(file)
+          })
+          window.clearTimeout(historyTimerRef.current)
+          pushHistory(snapshot())
+          let inserted = false
+          if (converted.html) {
+            inserted = insertPastedHtml(converted.html, pasteRange)
+          }
+          if (!inserted && text) {
+            restoreRange(pasteRange)
+            const safe = text.split(/\r?\n/).map(escapeHtml).join('<br>')
+            document.execCommand('insertHTML', false, safe)
+          }
+          pushHistory(snapshot())
+          emitChange()
+          updateActive()
+          if (converted.notes.length > 0) setNotice(converted.notes.join('；'))
+        } finally {
+          endPaste()
+        }
+        return
+      }
+
+      window.clearTimeout(historyTimerRef.current)
+      pushHistory(snapshot())
+
       let inserted = false
       if (html) {
-        const clean = sanitizePastedHtml(html)
-        if (clean) {
-          document.execCommand('insertHTML', false, clean)
-          inserted = true
-        }
+        inserted = insertPastedHtml(html, pasteRange)
       }
       if (!inserted && text) {
+        restoreRange(pasteRange)
         const safe = text.split(/\r?\n/).map(escapeHtml).join('<br>')
         document.execCommand('insertHTML', false, safe)
       }
@@ -630,6 +767,52 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
       pushHistory(snapshot())
       emitChange()
       updateActive()
+    }
+
+    /**
+     * 工具栏「转存外链图片」：扫描正文里的 http(s) <img>，下载 → 上传媒体库 →
+     * 就地替换 src（blog-ffh8 3.4；批量修复已有文章）。
+     */
+    async function convertRemoteImagesInContent() {
+      const root = editableRef.current
+      if (!root || !beginPaste()) return
+      try {
+        const remoteImages = Array.from(root.querySelectorAll('img')).filter((image) =>
+          /^https?:\/\//i.test(image.getAttribute('src') ?? ''),
+        )
+        if (remoteImages.length === 0) {
+          setNotice('正文里没有外链图片，无需转存。')
+          return
+        }
+        const results = await Promise.all(
+          remoteImages.map((image, index) =>
+            convertRemoteImage(image.getAttribute('src') ?? '', async (file) => {
+              return uploadRef.current(file)
+            }, index),
+          ),
+        )
+        let converted = 0
+        let failed = 0
+        mutate(() => {
+          results.forEach((result, index) => {
+            const image = remoteImages[index]
+            if (result.status === 'converted') {
+              image.setAttribute('src', result.url)
+              image.removeAttribute('srcset')
+              converted += 1
+            } else {
+              failed += 1
+            }
+          })
+        })
+        if (failed === 0) {
+          setNotice(`已转存 ${converted} 张外链图片到媒体库。`)
+        } else {
+          setNotice(`已转存 ${converted} 张，${failed} 张失败（过大 / 超时 / CORS），原链接保留。`)
+        }
+      } finally {
+        endPaste()
+      }
     }
 
     function onInput() {
@@ -743,6 +926,12 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
           <div className="tb-group">
             <ToolButton icon="link" label="链接 (⌘K)" active={active.link} onClick={editLink} />
             <ToolButton icon="image" label="插入图片" disabled={busy} onClick={openImagePicker} />
+            <ToolButton
+              icon="download"
+              label="转存外链图片到媒体库"
+              disabled={busy}
+              onClick={convertRemoteImagesInContent}
+            />
             <ToolButton icon="table" label="插入表格" active={active.table} onClick={insertTable} />
             <ToolButton icon="hr" label="分隔线" onClick={insertRule} />
           </div>
@@ -788,6 +977,12 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
           </div>
         ) : null}
 
+        {notice ? (
+          <div className="editor-notice" role="status">
+            {notice}
+          </div>
+        ) : null}
+
         {mode === 'wysiwyg' ? (
           <div className="rich-editor-wrap">
             <div
@@ -827,7 +1022,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
         )}
 
         <div className="rich-footer">
-          <span>保存时序列化为 Markdown，契约不变。</span>
+          <span>粘贴或插入的图片自动入库；保存时序列化为 Markdown，契约不变。</span>
           <span className="kbd-hint">
             <kbd>⌘/Ctrl+S</kbd> 保存 · <kbd>⌘/Ctrl+B</kbd> 粗体 · <kbd>⌘/Ctrl+I</kbd> 斜体 ·{' '}
             <kbd>⌘/Ctrl+K</kbd> 链接

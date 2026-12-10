@@ -25,10 +25,12 @@ import {
   deleteMediaRow,
   getGroup,
   getMediaById,
+  getMediaBySha256,
   groupExists,
   listGroups,
   listMedia,
   postsUsingMedia,
+  postsUsingMediaBatch,
   toMedia,
   updateGroup,
   updateMedia,
@@ -108,6 +110,14 @@ export async function postMedia(context: RouteContext): Promise<Response> {
 
   const buffer = Buffer.from(await file.arrayBuffer())
   const mime = mimeForImageExt(ext) ?? file.type ?? 'application/octet-stream'
+  const sha256 = sha256Hex(buffer)
+
+  // 去重（bead blog-ffh8）：同一字节内容的图片已在库里时直接复用，不再落盘。
+  // 重复粘贴同一张截图、或页面里同一张图出现两次，媒体库只多一条记录。
+  const existing = getMediaBySha256(sha256)
+  if (existing) {
+    return json({ url: existing.url })
+  }
 
   // ico/svg 按 SPEC 存原样、不改名；其余类型用内容随机的安全文件名。
   let fileName: string
@@ -134,7 +144,7 @@ export async function postMedia(context: RouteContext): Promise<Response> {
       bytes: buffer.length,
       width: size?.width ?? null,
       height: size?.height ?? null,
-      sha256: sha256Hex(buffer),
+      sha256,
       group_slug: group,
     })
   } catch (error) {
@@ -228,6 +238,19 @@ export async function deleteMediaAction(context: RouteContext): Promise<Response
 export function getMediaGroups(context: RouteContext): Response {
   requireAuth(context.request)
   return json(listGroups())
+}
+
+/**
+ * GET /api/media/references?urls=<url>&urls=<url>…
+ * → `{ [url]: [{id,slug,title}] }`（bead blog-ffh8 3.5：媒体库「引用它的文章」）。
+ * 单次最多 200 个 URL，避免整页 48 张图 × 全表 LIKE 的放大查询。
+ */
+export function getMediaReferences(context: RouteContext): Response {
+  requireAuth(context.request)
+  const urls = context.url.searchParams.getAll('urls').flatMap((value) => value.split(','))
+  const unique = [...new Set(urls.map((value) => value.trim()).filter(Boolean))]
+  if (unique.length > 200) throw validationError({ urls: 'too_many' })
+  return json(postsUsingMediaBatch(unique))
 }
 
 /** POST /api/media/groups — {slug,name?,sort?} → 201。 */

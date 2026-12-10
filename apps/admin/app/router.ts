@@ -19,6 +19,7 @@ import {
   deleteMediaGroup,
   getMedia,
   getMediaGroups,
+  getMediaReferences,
   patchMedia,
   patchMediaGroup,
   postMedia,
@@ -113,6 +114,7 @@ router.get('/api/media/groups', getMediaGroups)
 router.post('/api/media/groups', postMediaGroup)
 router.patch('/api/media/groups/:slug', patchMediaGroup)
 router.delete('/api/media/groups/:slug', deleteMediaGroup)
+router.get('/api/media/references', getMediaReferences)
 router.get('/api/media', getMedia)
 router.post('/api/media', postMedia)
 router.patch('/api/media/:id', patchMedia)

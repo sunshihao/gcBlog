@@ -236,6 +236,21 @@ ADMIN_PORT=3101 npm run start -w apps/admin
   代码块语言、表格、链接、图片、列表、引用、分隔线都会保留。
 - **粘贴**：清洗剪贴板 HTML（保留标题/列表/表格/链接/图片，去掉样式与脚本），再转成 Markdown；
   从 Word/网页粘贴不会被拍成一坨纯文本。
+- **粘贴图片自动入库（blog-ffh8）**：`onPaste` 先处理图片再处理 HTML，三类图片全部收敛到媒体库：
+
+  | 剪贴板来源 | 处理 |
+  |---|---|
+  | 真实文件（截图 / 复制的本地图） | 直接 `POST /api/media`，插入 `/uploads/…` 的 `<img>`（带原始宽高） |
+  | 富文本里的 `data:image/…;base64` | 解码 → 上传 → `src` 换成 `/uploads/…`；转存失败则丢弃该图（正文不允许残留 base64） |
+  | 富文本里的 `https?://` 外站图 | `fetch` 抓取（5s 超时 / 10MB 上限）→ 上传 → 替换；CORS/超时/过大/非图片时**保留原外链**并在提示条说明 |
+
+  约束：一次粘贴最多 10 张图（防误粘整个文件夹）；并发上传但按原顺序插入；单张失败不阻断其余；
+  上传期间编辑器 busy 并拒绝重复粘贴；外站 SVG 不自动转存（同源 /uploads 下有脚本执行风险）。
+  暴露的 SVG/ICO 外链与超过 5MB 的内联图按失败处理。
+  `sanitizePastedHtml` 的 `img src` 白名单已不再放行 `data:`（见 `client/editor/paste.ts`）。
+  服务端 `POST /api/media` 按 `sha256` 去重：同一字节内容的图片重复粘贴只入库一次，直接复用已有 URL。
+  工具条「⤓ 转存外链图片」按钮（`client/editor/paste-images.ts` 的 `convertRemoteImage`）
+  可对正文里已有外链图批量转存，完成后提示「已转存 N 张，M 张失败」。
 - **模式**：`富文本`（默认 WYSIWYG）、`Markdown`（源码编辑，即原来的 textarea）、`预览`（与博客端同样的 HTML）。
 - **依赖**：`turndown@7`、`turndown-plugin-gfm@1`（仅这两个运行时新增包）。
 
@@ -247,7 +262,7 @@ ADMIN_PORT=3101 npm run start -w apps/admin
 | B / I / S | 粗体、斜体、删除线 |
 | `` ` `` / `</>` | 行内代码 / 代码块 |
 | • / 1. / ❝ | 无序列表、有序列表、引用 |
-| 🔗 / 🖼 / ▦ / — | 链接、上传图片（`POST /api/media`）、插入表格、分隔线 |
+| 🔗 / 🖼 / ⤓ / ▦ / — | 链接、上传图片（`POST /api/media`）、转存外链图片到媒体库、插入表格、分隔线 |
 | ↶ / ↷ | 撤销 / 重做（自定义历史栈，工具条操作也可撤销） |
 
 | 快捷键 | 行为 |
@@ -300,8 +315,15 @@ gzip -9 -c apps/admin/dist/client/app.js | wc -c
 - **允许类型**：png / jpg / jpeg / webp / gif / ico / svg，单个 ≤5MB。
   ico / svg 按原文件名保存（重名自动加 `-2`）；其他类型使用内容随机文件名。
 - **尺寸**：上传/导入时用内置解析器读取 PNG/JPEG/GIF/WebP/ICO/SVG 宽高（无第三方依赖）。
+- **sha256 去重（blog-ffh8）**：`POST /api/media` 按内容哈希判重，同一字节的图片重复上传
+  直接返回已有 `{url}`，不落新文件、不新增记录（重复粘贴截图 / 页面里同一张图出现两次）。
+  想保留另一份分组归属时，请用 PATCH 移动已有条目。
 - **引用检测**：删除媒体时检查所有文章的 `cover_url` / `content_md`，被引用返回
   `409 {"error":"in_use","details":{"posts":[…]}}`；`?force=1` 强制执行。
+- **引用计数**：`GET /api/media/references?urls=/uploads/a.png&urls=/uploads/b.png`
+  → `{ "<url>": [{id,slug,title}] }`（单次 ≤200 个 URL，管理端鉴权）；
+  `/media` 页每张被引用的图显示「引用 N 篇」徽标，悬停列出文章标题，
+  强制删除的确认弹窗会逐张列出「文件名（《文章标题》…）」。
 - **列表**：`GET /api/media?group=&q=&page=&limit=`，默认每页 48；`group=uncategorized`
   同时覆盖指向已删除分组的历史行，保证分组计数之和 == 媒体总数。
 - **启动回填**：每次启动扫描 `uploads/`，未登记的图片自动入库为 `uncategorized`（幂等）。
@@ -796,13 +818,19 @@ curl -s -b /tmp/blog-cookie -X DELETE "$BASE/api/guestbook/1" -o /dev/null -w '%
 
 # 上传图片（multipart 字段 file，可选 group；png/jpg/jpeg/webp/gif/ico/svg ≤5MB）
 curl -s -b /tmp/blog-cookie -F 'file=@cover.webp;type=image/webp' "$BASE/api/media"
-# -> {"url":"/uploads/xxxx.webp"}（保留旧返回形状）
+# -> {"url":"/uploads/xxxx.webp"}（保留旧返回形状；相同 sha256 的图直接复用已有 url）
 
 curl -s -b /tmp/blog-cookie -F 'file=@cover.webp;type=image/webp' -F 'group=travel' "$BASE/api/media"
 
 # 媒体列表（分页；group 过滤、q 搜索 original_name/caption/alt/url）
 curl -s -b /tmp/blog-cookie "$BASE/api/media?group=travel&q=cover&page=1&limit=48"
 # -> {"items":[Media…],"total":N,"page":1,"limit":48}
+
+# 引用计数（管理端「引用它的文章」，单次 ≤200 个 urls）
+curl -s -b /tmp/blog-cookie --get \
+  --data-urlencode 'urls=/uploads/a.png' --data-urlencode 'urls=/uploads/b.png' \
+  "$BASE/api/media/references"
+# -> {"/uploads/a.png":[{id,slug,title}], "/uploads/b.png":[]}
 
 # 修改媒体：分组 / 文件名 / caption / alt
 curl -s -b /tmp/blog-cookie -X PATCH "$BASE/api/media/12" \

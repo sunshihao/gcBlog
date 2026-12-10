@@ -38,13 +38,18 @@ const DROP_WITH_CONTENT = new Set([
 const BLOCK_SELECTOR = 'p,div,h1,h2,h3,h4,h5,h6,ul,ol,li,blockquote,pre,table,hr,section,article'
 
 const SAFE_HREF = /^(?:https?:|mailto:|tel:|\/|#|\.{1,2}\/)/i
-const SAFE_SRC = /^(?:https?:|data:image\/|\/|\.{1,2}\/)/i
+/**
+ * 图片 src 白名单：外链、本站 /uploads/、相对路径。
+ * **不放行 data:image/**（bead blog-ffh8）：粘贴链路会先把内联 base64 转存成
+ * /uploads/ 文件，走到这里的 data: 只可能是转存失败——宁可丢图，也不让 base64 撑爆正文。
+ */
+const SAFE_SRC = /^(?:https?:|\/|\.{1,2}\/)/i
 
 function safeUrl(value: string | null | undefined, pattern: RegExp): string | null {
   if (!value) return null
   const url = value.trim()
   if (!url) return null
-  if (/^(?:javascript|vbscript|data):/i.test(url) && !/^data:image\//i.test(url)) return null
+  if (/^(?:javascript|vbscript|data):/i.test(url)) return null
   return pattern.test(url) ? url : null
 }
 

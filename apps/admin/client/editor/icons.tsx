@@ -14,6 +14,7 @@ export type IconName =
   | 'inlineCode'
   | 'link'
   | 'image'
+  | 'download'
   | 'table'
   | 'hr'
   | 'undo'
@@ -113,6 +114,14 @@ export function Icon({ name }: { name: IconName }) {
           <rect x="3" y="4" width="18" height="16" rx="2" />
           <circle cx="8.5" cy="9.5" r="1.5" />
           <path d="m21 15-4.5-4.5L10 17l-2.5-2.5L3 19" />
+        </Svg>
+      )
+    case 'download':
+      return (
+        <Svg>
+          <path d="M12 4v10" />
+          <path d="m7.5 10.5 4.5 4.5 4.5-4.5" />
+          <path d="M5 19h14" />
         </Svg>
       )
     case 'table':

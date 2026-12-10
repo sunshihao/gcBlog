@@ -26,6 +26,13 @@ function markdownFor(item: Media): string {
   return `![${alt}](${item.url})`
 }
 
+/** `GET /api/media/references` 的引用项（与 409 in_use 的 details.posts 同形）。 */
+interface MediaReference {
+  id: number
+  slug: string
+  title: string
+}
+
 export function MediaPage() {
   const [groups, setGroups] = useState<MediaGroup[] | null>(null)
   const [items, setItems] = useState<Media[] | null>(null)
@@ -51,6 +58,8 @@ export function MediaPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [version, setVersion] = useState(0)
+  /** url → 引用它的文章（bead blog-ffh8 3.5）。未加载完时不显示徽标。 */
+  const [references, setReferences] = useState<Record<string, MediaReference[]>>({})
   const dragDepth = useRef(0)
 
   const refresh = () => setVersion((value) => value + 1)
@@ -108,6 +117,28 @@ export function MediaPage() {
       alive = false
     }
   }, [activeGroup, query, page, version])
+
+  // 引用计数（blog-ffh8 3.5）：当前页每张图的「被哪些文章引用」。
+  useEffect(() => {
+    const urls = (items ?? []).map((item) => item.url)
+    if (urls.length === 0) {
+      setReferences({})
+      return
+    }
+    let alive = true
+    const params = new URLSearchParams()
+    for (const url of urls) params.append('urls', url)
+    api<Record<string, MediaReference[]>>(`/api/media/references?${params.toString()}`)
+      .then((result) => {
+        if (alive) setReferences(result)
+      })
+      .catch(() => {
+        // 计数是辅助信息：接口失败时不打断媒体库主流程。
+      })
+    return () => {
+      alive = false
+    }
+  }, [items, version])
 
   const allCount = groups?.reduce((sum, group) => sum + group.count, 0) ?? 0
   const namedGroups = groups?.filter((group) => group.slug !== UNCATEGORIZED_GROUP) ?? []
@@ -265,6 +296,8 @@ export function MediaPage() {
     if (ids.length === 0) return
     const byId = new Map((items ?? []).map((item) => [item.id, item]))
     const refused: number[] = []
+    /** 409 details.posts 来的「图片 → 文章标题」，确认弹窗里列出。 */
+    const inUsePosts = new Map<number, MediaReference[]>()
     setBusy('delete')
     setError('')
 
@@ -274,6 +307,8 @@ export function MediaPage() {
       } catch (err) {
         if (err instanceof ApiError && err.code === 'in_use') {
           refused.push(id)
+          const details = err.details as { posts?: MediaReference[] } | undefined
+          if (details?.posts) inUsePosts.set(id, details.posts)
         } else {
           setError(errorMessage(err))
           setBusy('')
@@ -283,8 +318,12 @@ export function MediaPage() {
     }
 
     if (refused.length > 0) {
-      const names = refused.map((id) => byId.get(id)?.original_name ?? `#${id}`).join('、')
-      if (window.confirm(`${refused.length} 张图片正被文章引用（${names}）。仍要强制删除？`)) {
+      const lines = refused.map((id) => {
+        const name = byId.get(id)?.original_name ?? `#${id}`
+        const titles = (inUsePosts.get(id) ?? []).map((post) => `《${post.title}》`)
+        return titles.length > 0 ? `${name}（${titles.join('、')}）` : name
+      })
+      if (window.confirm(`${refused.length} 张图片正被文章引用：\n${lines.join('\n')}\n\n仍要强制删除？`)) {
         for (const id of refused) {
           try {
             await api(`/api/media/${id}?force=1`, { method: 'DELETE' })
@@ -616,6 +655,16 @@ export function MediaPage() {
                       {dimensions(item)} · {humanSize(item.bytes)}
                     </span>
                     <span className="media-group-tag">{groupLabel(item.group_slug)}</span>
+                    {references[item.url] && references[item.url].length > 0 ? (
+                      <span
+                        className="media-ref-tag"
+                        title={`被引用：${references[item.url]
+                          .map((reference) => reference.title)
+                          .join('、')}`}
+                      >
+                        引用 {references[item.url].length} 篇
+                      </span>
+                    ) : null}
                   </div>
                   <div className="media-actions">
                     <button className="btn btn-ghost btn-small" type="button" onClick={() => void copyText(item.url, ' URL')}>

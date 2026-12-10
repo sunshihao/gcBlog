@@ -99,6 +99,16 @@ export function getMediaById(id: number): MediaRow | undefined {
   return getDb().prepare('SELECT * FROM media WHERE id = ?').get(id) as MediaRow | undefined
 }
 
+/**
+ * 按 sha256 查已入库媒体（上传去重，bead blog-ffh8）：同一字节内容的图片
+ * 只入库一次，重复上传/粘贴直接复用已有 URL。
+ */
+export function getMediaBySha256(sha256: string): MediaRow | undefined {
+  return getDb()
+    .prepare('SELECT * FROM media WHERE sha256 = ? ORDER BY id ASC LIMIT 1')
+    .get(sha256) as MediaRow | undefined
+}
+
 export interface MediaInput {
   url: string
   original_name: string
@@ -314,4 +324,16 @@ export function postsUsingMedia(url: string): MediaReference[] {
     for (const row of rows) found.set(row.id, row)
   }
   return [...found.values()]
+}
+
+/**
+ * 批量引用查询（管理端 `/media` 的「引用它的文章」计数）：
+ * 每个请求 URL 都有键，未被引用时为空数组。
+ */
+export function postsUsingMediaBatch(urls: string[]): Record<string, MediaReference[]> {
+  const result: Record<string, MediaReference[]> = {}
+  for (const url of urls) {
+    result[url] = postsUsingMedia(url)
+  }
+  return result
 }
