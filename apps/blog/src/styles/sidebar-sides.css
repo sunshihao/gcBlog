@@ -149,3 +149,81 @@
     overflow: visible;
   }
 }
+
+/* ------------------------------------------------------------------
+   单列区间（<1200px）：左右两栏改成「并排两列」而不是纵向堆叠。
+
+   2026-12-10 用户反馈：/categories 与 /tags 在窄屏下，右侧那 5 个部件
+   紧跟在左侧「公告 + 音乐」之后，两块东西上下相接、又没有分隔，
+   看着像一坨错乱的内容。
+
+   原来的规则只把它们都塞进 grid-column:1 让它们自然换行，
+   结果是「内容 → 左栏 → 右栏」三段纵向排列，中间没有任何视觉边界。
+
+   改成：侧栏区域自己开一条两列子网格，左栏占一列、右栏占一列，
+   高度不等也没关系（align-items:start）。这样窄屏下也能一眼看出
+   「这是两栏」，而不是两段莫名其妙的内容。
+   ------------------------------------------------------------------ */
+
+@media (max-width: 1199.98px) {
+  /* 两栏并排：把两个 aside 放进同一个 grid 区域的两列。 */
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .site-sidebar--left {
+    grid-column: 1;
+    grid-row: 2;
+    /* 与右栏共享同一行，各占一半 */
+    margin-right: 0.75rem;
+  }
+
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .site-sidebar--right {
+    grid-column: 2;
+    grid-row: 2;
+    margin-left: 0.75rem;
+  }
+
+  /* 主内容跨两列，独占第一行。 */
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .page-shell__main {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+
+  /* 窄到手机宽度就别并排了，一栏一栏来更易读。 */
+  @media (max-width: 767.98px) {
+    :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .site-sidebar--left,
+    :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .site-sidebar--right {
+      grid-column: 1;
+      margin-left: 0;
+      margin-right: 0;
+    }
+
+    :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .site-sidebar--left {
+      grid-row: 2;
+    }
+
+    :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .site-sidebar--right {
+      grid-row: 3;
+    }
+  }
+}
+
+/* 两栏之间加一条细竖线，明确「这是两个独立栏目」。 */
+@media (min-width: 768px) and (max-width: 1199.98px) {
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .site-sidebar--right {
+    border-left: 1px solid var(--border-subtle);
+    padding-left: 1.25rem;
+    margin-left: 0;
+  }
+
+  :root .page-shell:has(> .site-sidebar--left):has(> .site-sidebar--right) > .site-sidebar--left {
+    padding-right: 1.25rem;
+    margin-right: 0;
+  }
+}
