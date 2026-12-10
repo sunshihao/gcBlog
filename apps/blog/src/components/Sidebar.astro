@@ -130,10 +130,9 @@ for (const placement of placements) {
 }
 const twoRails = sideWidgetCounts.left > 0 && sideWidgetCounts.right > 0;
 const musicIsPlaylist = theme.sidebar.music_type === 'playlist';
-const musicDarkFit = theme.sidebar.music_dark_fit;
 const musicAutoHeight = theme.sidebar.music_auto_height;
 
-// APlayer + MetingJS（2026-12-10 替换 outchain iframe）。
+// APlayer + MetingJS（2026-12-10，blog-qtlm，替换 outchain iframe）。
 //
 // iframe 时代的那一堆行高常量（MUSIC_TOP_PAD / LIST_TOP / ROW / FOOTER /
 // CARD_MIN / CARD_MAX / MOBILE_MAX / COMPACT_HEIGHTS）全部废弃：APlayer 自带
@@ -149,9 +148,9 @@ const musicListMaxHeight = musicAutoHeight
   ? MUSIC_LIST_MAX_DEFAULT
   : Math.min(600, Math.max(120, theme.sidebar.music_height));
 
-// APlayer 的主题色：跟站点 accent 一致。写死 fallback，深色模式下 APlayer
-// 会用它做进度条与当前曲目高亮，其余配色由 music.css 用 CSS 变量覆盖。
-const MUSIC_APLAYER_THEME = '#5ecfa4';
+// APlayer 的 `theme` 属性只喂进度条/当前曲目高亮（其余配色由 music.css 用
+// 主题 token 覆盖）。跟站点 accent 对齐，读不到时退回品牌绿。
+const MUSIC_APLAYER_THEME = theme.style.accent_color || '#89a876';
 
 const musicExternalUrl =
   `https://music.163.com/#/${musicIsPlaylist ? 'playlist' : 'song'}` +
@@ -415,91 +414,102 @@ const hasAbout = Boolean(
 
         {widget === 'music' && musicVisible && (
           <>
-          {/* APlayer/MetingJS 只在真正渲染音乐部件时加载（体积 14.9KB gzip），
-              不进全局 BaseLayout。CDN 失败时下面的降级脚本会显示外链。 */}
-          <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/aplayer@1.10.1/dist/APlayer.min.css" />
-          <script is:inline src="https://cdn.jsdelivr.net/npm/aplayer@1.10.1/dist/APlayer.min.js"></script>
-          <script is:inline src="https://cdn.jsdelivr.net/npm/meting@2.0.2/dist/Meting.min.js"></script>
-          <script is:inline>
-            (function () {
-              // CDN 被墙 / 超时时不会生成 .aplayer，5 秒后显示外链兜底。
-              var screen = document.querySelector('[data-meting]');
-              if (!screen) return;
-              var fallback = screen.querySelector('[data-meting-fallback]');
-              var tries = 0;
-              var timer = setInterval(function () {
-                tries += 1;
-                if (screen.querySelector('.aplayer')) {
-                  clearInterval(timer);
-                  return;
-                }
-                if (tries >= 25) {
-                  clearInterval(timer);
-                  if (fallback) fallback.hidden = false;
-                }
-              }, 200);
-            })();
-          </script>
-          <section
-            class:list={[
-              'widget',
-              'widget-music',
-              musicDarkFit && 'widget-music--dark-fit',
-            ]}
-            aria-labelledby="widget-music"
-          >
-            <h2 class="widget__title" id="widget-music">
-              <span>网易云音乐</span>
-              <a
-                class="widget-music__external"
-                href={musicExternalUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="在新窗口打开网易云音乐"
-                title="在新窗口打开"
-              >
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M14 4h6v6"></path>
-                  <path d="M20 4 10 14"></path>
-                  <path d="M20 13v5.5A1.5 1.5 0 0 1 18.5 20h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4H11"></path>
-                </svg>
-              </a>
-            </h2>
-            <div class="widget-music__frame">
-              <div
-                class="widget-music__screen"
-                data-meting
-                style={`--music-list-max:${musicListMaxHeight}px;--music-list-max-mobile:${MUSIC_LIST_MAX_MOBILE}px`}
-              >
-                <!-- APlayer + MetingJS：自渲染播放器，样式由 music.css 跟主题走。 -->
-                <meting-js
-                  server="netease"
-                  type={theme.sidebar.music_type}
-                  id={String(theme.sidebar.music_id)}
-                  autoplay={theme.sidebar.music_autoplay ? 'true' : 'false'}
-                  preload={theme.sidebar.music_autoplay ? 'auto' : 'metadata'}
-                  list-folded="true"
-                  list-max-height={`${musicListMaxHeight}px`}
-                  theme={MUSIC_APLAYER_THEME}
-                  mutex="true"
-                  lrc-type="0"
-                ></meting-js>
-                <!-- 降级：CDN 被墙 / 脚本超时时显示外链（music.css 里默认隐藏） -->
-                <p class="widget-music__fallback" data-meting-fallback hidden>
-                  <a href={musicExternalUrl} target="_blank" rel="noopener noreferrer">
-                    在网易云音乐中打开
-                  </a>
-                </p>
-                <noscript>
-                  <p class="widget-music__fallback">
+            {/* APlayer + MetingJS 走 CDN（bead 硬要求：不进 npm / 打包链路），
+                只在音乐部件真正渲染时输出，不进 BaseLayout。defer 保证两个
+                script 按书写顺序执行（MetingJS 要求 window.APlayer 已就绪），
+                且 CDN 慢/被墙时不阻塞页面解析。is:inline 原样直出。 */}
+            <link
+              rel="stylesheet"
+              href="https://cdn.jsdelivr.net/npm/aplayer@1.10.1/dist/APlayer.min.css"
+              crossorigin="anonymous"
+            />
+            <script
+              is:inline
+              defer
+              src="https://cdn.jsdelivr.net/npm/aplayer@1.10.1/dist/APlayer.min.js"
+              crossorigin="anonymous"
+            ></script>
+            <script
+              is:inline
+              defer
+              src="https://cdn.jsdelivr.net/npm/meting@2.0.2/dist/Meting.min.js"
+              crossorigin="anonymous"
+            ></script>
+            <section
+              class:list={['widget', 'widget-music']}
+              aria-labelledby="widget-music"
+            >
+              <h2 class="widget__title" id="widget-music">
+                <span>网易云音乐</span>
+                <a
+                  class="widget-music__external"
+                  href={musicExternalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="在新窗口打开网易云音乐"
+                  title="在新窗口打开"
+                >
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 4h6v6"></path>
+                    <path d="M20 4 10 14"></path>
+                    <path d="M20 13v5.5A1.5 1.5 0 0 1 18.5 20h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4H11"></path>
+                  </svg>
+                </a>
+              </h2>
+              <div class="widget-music__frame">
+                <div
+                  class="widget-music__screen"
+                  style={`--music-list-max:${musicListMaxHeight}px;--music-list-max-mobile:${MUSIC_LIST_MAX_MOBILE}px`}
+                >
+                  {/* APlayer + MetingJS：自渲染播放器，样式由 music.css 跟主题走。
+                      list-max-height 必须带单位：MetingJS 会把它原样写进
+                      inline style，缺单位会被浏览器丢弃。
+                      api=：MetingJS 默认的 api.i-meto.com 音频节点 2026-12
+                      起持续 404（页面能渲染但无法播放），换成同协议
+                      （Meting API）的可用镜像；属性模板里 :server/:type/:id
+                      由 MetingJS 自行替换。 */}
+                  <meting-js
+                    server="netease"
+                    type={theme.sidebar.music_type}
+                    id={String(theme.sidebar.music_id)}
+                    api="https://api.injahow.cn/meting/?server=:server&type=:type&id=:id&r=:r"
+                    autoplay={theme.sidebar.music_autoplay ? 'true' : 'false'}
+                    preload={theme.sidebar.music_autoplay ? 'auto' : 'metadata'}
+                    list-folded="true"
+                    list-max-height={`${musicListMaxHeight}px`}
+                    theme={MUSIC_APLAYER_THEME}
+                    mutex="true"
+                  ></meting-js>
+                  {/* 降级：CDN 被墙 / 脚本超时时显示外链（默认隐藏） */}
+                  <p class="widget-music__fallback" data-meting-fallback hidden>
                     <a href={musicExternalUrl} target="_blank" rel="noopener noreferrer">
                       在网易云音乐中打开
                     </a>
                   </p>
-                </noscript>
+                  <noscript>
+                    <p class="widget-music__fallback">
+                      <a href={musicExternalUrl} target="_blank" rel="noopener noreferrer">
+                        在网易云音乐中打开
+                      </a>
+                    </p>
+                  </noscript>
+                </div>
               </div>
-            </div>
-          </section>
+              {/* 兜底计时器：5 秒后仍没有 .aplayer 就亮出外链。脚本放在
+                  section 内部，document.currentScript 定位本实例，页面多栏
+                  也互不干扰。 */}
+              <script is:inline>
+                (function () {
+                  var section = document.currentScript.closest('.widget-music');
+                  if (!section) return;
+                  setTimeout(function () {
+                    if (section.querySelector('.aplayer')) return;
+                    var fallback = section.querySelector('[data-meting-fallback]');
+                    if (fallback) fallback.hidden = false;
+                  }, 5000);
+                })();
+              </script>
+            </section>
           </>
         )}
       </>

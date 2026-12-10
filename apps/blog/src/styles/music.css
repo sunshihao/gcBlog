@@ -1,18 +1,25 @@
 /* ------------------------------------------------------------------
-   APlayer + MetingJS 主题融合（2026-12-10，替换 outchain iframe）。
+   APlayer + MetingJS 主题融合（2026-12-10，blog-qtlm，替换 outchain iframe）。
 
-   APlayer 的内部 DOM 由第三方库渲染，选择器与内联样式都不受我们控制，
-   所以这里的覆盖一律 `!important`，且**不使用** filter/invert 这类会把
-   封面图颜色搞坏的手段——只用 CSS 变量对应到主题 token。
+   APlayer 的 DOM 由第三方库渲染，内联样式与自带样式表优先级都不可控，
+   所以这里的覆盖一律 `!important`；**不使用** filter/invert 这类会把
+   封面图颜色搞坏的手段——只把颜色映射到主题 token：
+
+     --surface / --border-subtle / --text / --text-strong / --muted /
+     --faint / --accent
 
    高度策略：iframe 时代靠常量猜行高；现在交给 APlayer 自己排版，
    仅用 `--music-list-max` 限制展开后的列表高度（来自 music_auto_height /
-   music_height 两个主题键）。
+   music_height 两个主题键；移动端用 `--music-list-max-mobile`）。
+
+   本文件只在音乐部件真正渲染的页面由 Sidebar 引入（import 前缀即按需，
+   加上 <meting-js> 所在的 section 才会输出）。
    ------------------------------------------------------------------ */
+
+/* ---- 卡片容器 ---- */
 
 .widget-music__screen {
   position: relative;
-  border-radius: 10px;
   overflow: hidden;
 }
 
@@ -21,44 +28,52 @@
   display: block;
 }
 
-/* ---- APlayer 容器 ---- */
+/* ---- APlayer 容器：跟主题卡片同底色、同圆角 ---- */
 
 .widget-music__screen .aplayer {
   margin: 0 !important;
   background: var(--surface) !important;
   border: 1px solid var(--border-subtle) !important;
-  border-radius: 10px !important;
+  border-radius: var(--radius-card) !important;
   box-shadow: none !important;
-  color: var(--text-primary) !important;
-  font-family: inherit !important;
-  font-size: 13px !important;
+  color: var(--text) !important;
+  font-family: var(--font-body) !important;
+  line-height: normal !important;
+}
+
+.widget-music__screen .aplayer * {
+  font-family: var(--font-body) !important;
 }
 
 /* 播放器头部（封面 + 歌名 + 控制条） */
 .widget-music__screen .aplayer .aplayer-info {
   background: transparent !important;
-  border-bottom: 1px solid var(--border-subtle) !important;
+  border-bottom-color: var(--border-subtle) !important;
   padding: 10px !important;
 }
 
 .widget-music__screen .aplayer .aplayer-info .aplayer-music .aplayer-title {
-  color: var(--text-primary) !important;
+  color: var(--text-strong) !important;
   font-size: 13px !important;
   font-weight: 600 !important;
 }
 
 .widget-music__screen .aplayer .aplayer-info .aplayer-music .aplayer-author {
-  color: var(--text-muted) !important;
+  color: var(--muted) !important;
   font-size: 11px !important;
 }
 
 /* 时间 / 进度 */
-.widget-music__screen .aplayer .aplayer-info .aplayer-time {
-  color: var(--text-muted) !important;
+.widget-music__screen .aplayer .aplayer-info .aplayer-controller .aplayer-time {
+  color: var(--muted) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-info .aplayer-controller .aplayer-time .aplayer-time-inner {
+  color: var(--muted) !important;
 }
 
 .widget-music__screen .aplayer .aplayer-bar-wrap .aplayer-bar {
-  background: color-mix(in srgb, var(--text-muted) 26%, transparent) !important;
+  background: color-mix(in srgb, var(--muted) 26%, transparent) !important;
 }
 
 .widget-music__screen .aplayer .aplayer-bar-wrap .aplayer-bar .aplayer-loaded {
@@ -73,43 +88,43 @@
   background: var(--accent) !important;
 }
 
-/* 控制按钮（播放/上一首/下一首/列表/循环/音量） */
-.widget-music__screen .aplayer .aplayer-info .aplayer-controller .aplayer-icon svg {
-  fill: var(--text-muted) !important;
+/* 控制按钮 / 音量图标：跟着主题文字色走（自带 CSS 是固定 #666 / #fff） */
+.widget-music__screen .aplayer .aplayer-info .aplayer-controller .aplayer-icon svg path {
+  fill: var(--muted) !important;
 }
 
-.widget-music__screen .aplayer .aplayer-info .aplayer-controller .aplayer-icon:hover svg {
+.widget-music__screen .aplayer .aplayer-info .aplayer-controller .aplayer-icon:hover svg path {
   fill: var(--accent) !important;
 }
 
-.widget-music__screen .aplayer .aplayer-info .aplayer-controller .aplayer-icon path {
-  fill: inherit !important;
+.widget-music__screen .aplayer .aplayer-info .aplayer-controller .aplayer-time .aplayer-icon svg path {
+  fill: var(--muted) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-info .aplayer-controller .aplayer-time .aplayer-icon:hover svg path {
+  fill: var(--accent) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-volume-wrap .aplayer-volume-bar {
+  background: color-mix(in srgb, var(--muted) 30%, transparent) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-volume-wrap .aplayer-volume {
+  background: var(--accent) !important;
+}
+
+/* 封面上的播放/暂停按钮保持白描边（封面图上的对比度不跟主题） */
+.widget-music__screen .aplayer .aplayer-pic .aplayer-button path {
+  fill: #fff !important;
 }
 
 /* ---- 播放列表 ---- */
 
-.widget-music__screen .aplayer .aplayer-list {
-  max-height: var(--music-list-max) !important;
-  overflow-y: auto !important;
-  color: var(--text-primary) !important;
-}
-
-.widget-music__screen .aplayer .aplayer-list ol {
-  background: transparent !important;
-}
-
 .widget-music__screen .aplayer .aplayer-list ol li {
+  border-top-color: var(--border-subtle) !important;
   background: transparent !important;
-  border-top: 1px solid var(--border-subtle) !important;
-  color: var(--text-primary) !important;
+  color: var(--text) !important;
   font-size: 12px !important;
-  line-height: 1.6 !important;
-  height: auto !important;
-  padding: 7px 12px !important;
-}
-
-.widget-music__screen .aplayer .aplayer-list ol li:first-child {
-  border-top: 0 !important;
 }
 
 .widget-music__screen .aplayer .aplayer-list ol li:hover {
@@ -121,41 +136,61 @@
   background: color-mix(in srgb, var(--accent) 16%, transparent) !important;
 }
 
-.widget-music__screen .aplayer .aplayer-list ol li.aplayer-list-light .aplayer-list-title,
-.widget-music__screen .aplayer .aplayer-list ol li .aplayer-list-title {
-  color: var(--text-primary) !important;
-}
-
 .widget-music__screen .aplayer .aplayer-list ol li .aplayer-list-cur {
   background: var(--accent) !important;
 }
 
+.widget-music__screen .aplayer .aplayer-list ol li .aplayer-list-index,
 .widget-music__screen .aplayer .aplayer-list ol li .aplayer-list-author {
-  color: var(--text-muted) !important;
+  color: var(--muted) !important;
 }
 
-.widget-music__screen .aplayer .aplayer-list ol li .aplayer-list-index {
-  color: var(--text-muted) !important;
+.widget-music__screen .aplayer .aplayer-list ol::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 35%, transparent) !important;
 }
 
-/* ---- 歌词（lrc-type=0 时不显示，但库仍会建 DOM） ---- */
+/* 展开后的列表高度上限：属性值缺单位时 APlayer 会写出非法 inline style，
+   这里统一用 CSS 变量兜住（sidebar 上的自定义属性按主题键计算）。 */
+.widget-music__screen .aplayer .aplayer-list:not(.aplayer-list-hide) {
+  max-height: var(--music-list-max, 320px) !important;
+  overflow-y: auto !important;
+  transition: max-height 0.25s ease;
+}
 
-.widget-music__screen .aplayer .aplayer-lrc {
+/* 折叠态沿用 APlayer 自己的 0 高度 + 过渡，不额外覆盖 class。 */
+
+/* ---- 歌词与主题同色系 ---- */
+
+.widget-music__screen .aplayer .aplayer-lrc:before,
+.widget-music__screen .aplayer .aplayer-lrc:after {
   display: none !important;
 }
 
-/* ---- 迷你/吸底模式禁用（我们只要侧栏内嵌） ---- */
-
-.widget-music__screen .aplayer.aplayer-fixed {
-  display: none !important;
+.widget-music__screen .aplayer .aplayer-lrc p {
+  color: var(--muted) !important;
 }
 
-/* ---- 降级外链 ---- */
+.widget-music__screen .aplayer .aplayer-lrc p.aplayer-lrc-current {
+  color: var(--accent) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-lrc .aplayer-lrc-contents {
+  text-align: center;
+}
+
+/* 错误提示条（歌单解析失败时 APlayer 会弹 notice） */
+.widget-music__screen .aplayer .aplayer-notice {
+  background: var(--surface-solid) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border-subtle) !important;
+}
+
+/* ---- 降级外链（CDN 被墙 / 脚本超时，5s 兜底由 Sidebar 内联脚本显示） ---- */
 
 .widget-music__fallback {
   margin: 8px 0 0;
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--muted);
   text-align: center;
 }
 
@@ -168,50 +203,14 @@
   display: none;
 }
 
-/* ---- 移动端 ---- */
+/* ---- 移动端：列表展开高度收窄到 200px ---- */
 
-@media (max-width: 768px) {
-  .widget-music__screen .aplayer .aplayer-list {
-    max-height: var(--music-list-max-mobile) !important;
+@media (max-width: 767.98px) {
+  .widget-music__screen .aplayer .aplayer-list:not(.aplayer-list-hide) {
+    max-height: var(--music-list-max-mobile, 200px) !important;
   }
+
   .widget-music__screen .aplayer .aplayer-info {
     padding: 8px !important;
-  }
-}
-
-/* ------------------------------------------------------------------
-   APlayer 折叠态修正（2026-12-10 实测）。
-
-   APlayer 给列表加 `.aplayer-list-hide { max-height: 0 }`，而它从
-   `list-max-height` 属性读到的值会直接写进元素的 inline style。
-   两个副作用合一，导致展开后高度被压成 0：
-     1) 它把 "320" 原样写入 `max-height: 320`（缺单位 → 非法 → 0）
-        —— 已在 Sidebar.astro 里改成 `320px`；
-     2) 展开时它把 class 从 hide 切走，但 inline max-height 仍然在。
-   这里把列表的 max-height 强制回我们的 CSS 变量，并让折叠态有可见高度上限。
-   ------------------------------------------------------------------ */
-
-.widget-music__screen .aplayer .aplayer-list,
-.widget-music__screen .aplayer .aplayer-list.aplayer-list-hide {
-  max-height: var(--music-list-max) !important;
-}
-
-/* 折叠时只显示前 3 行的高度，避免整块塌陷成 0。 */
-.widget-music__screen .aplayer .aplayer-list.aplayer-list-hide {
-  max-height: 0 !important;
-  overflow: hidden !important;
-  transition: max-height 0.25s ease;
-}
-
-/* 展开态（APlayer 移除 aplayer-list-hide 时）恢复成配置高度。 */
-.widget-music__screen .aplayer .aplayer-list:not(.aplayer-list-hide) {
-  max-height: var(--music-list-max) !important;
-  overflow-y: auto !important;
-  transition: max-height 0.25s ease;
-}
-
-@media (max-width: 768px) {
-  .widget-music__screen .aplayer .aplayer-list:not(.aplayer-list-hide) {
-    max-height: var(--music-list-max-mobile) !important;
   }
 }

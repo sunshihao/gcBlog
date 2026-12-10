@@ -2071,12 +2071,13 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   overflow-wrap: anywhere;
 }
 
-/* Music widget (SPEC §6.6, §6.9.5; blog-fng / blog-ct9 / blog-634): the
-   NetEase outchain player sits in a dark matte frame, its white card is
-   inverted to match the theme (`music_dark_fit`) and the bottom logo band is
-   clipped by `.widget-music__screen` (`music_auto_height` snaps the card to
-   whole rows). A surface+accent gradient, a colour-blend tint, a top sheen and
-   a CSS-only grain grid make the player read as one more card of the rail. */
+/* Music widget (SPEC §6.6, §6.9.5; blog-fng / blog-ct9 / blog-634 / blog-qtlm):
+   the rail card hosts an APlayer rendered by <meting-js> (no more outchain
+   iframe). APlayer's own DOM is themed in styles/music.css, which the Sidebar
+   only loads when this widget actually renders; this block keeps the card
+   chrome around it — the title dot, the external-link icon and the padded
+   frame. Height is content-driven: the old row-height snap / logo clip / tint
+   / grain machinery died with the iframe. */
 .widget-music .widget__title::before {
   width: 6px;
   height: 6px;
@@ -2102,134 +2103,15 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
 
 .widget-music__frame {
   position: relative;
-  /* The bezel used to be a hard-coded #161616, so it ignored the theme
-     (blog-mb6). Derive it from the card surface instead: a touch deeper, in
-     both daylight and night. */
-  color-scheme: dark;
+  padding: 0.75rem 0.8rem 0.85rem;
   overflow: hidden;
 }
 
-/* Daylight keeps the same bezel but halves the outer shadow (blog-634). */
-:root[data-theme="light"] .widget-music__frame {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    0 5px 12px rgba(0, 0, 0, 0.14);
-}
-
-/* The screen owns the visible card height so the player's cross-origin
-   footer (the "网易云音乐" logo band) can be clipped away without JS
-   (SPEC §6.9.5 / blog-ct9). The height is snapped server-side to whole
-   playlist rows; the surface underneath prevents a white flash while the
-   iframe paints. */
+/* `.widget-music__screen` only scopes the custom properties and the meting-js
+   block behaviour now; music.css owns everything inside it. */
 .widget-music__screen {
   position: relative;
-  /* Same surface as every other rail card (blog-mb6): no gradient, no accent
-     wash — the player tint is the only thing that touches the hue. */
-  background: var(--surface);
-  overflow: hidden;
-}
-
-/* Pure-CSS fallback: painted behind the iframe, so it only shows when the
-   player fails to paint anything of its own. Never blocks the player. */
-.widget-music__screen::after {
-  content: "播放器加载失败，点右上角在新窗口打开";
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 12px;
-  color: var(--faint);
-  font-size: 0.75rem;
-  line-height: 1.6;
-  text-align: center;
-  pointer-events: none;
-}
-
-/* Top accent sheen (blog-634): a themed glow over the player header, above
-   the iframe but below the grain and never in the way of clicks. */
-.widget-music__screen::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  /* Quiet top sheen instead of the old accent radial: keeps the card reading
-     as a card without tinting it away from its neighbours (blog-mb6). */
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--text-strong) 6%, transparent),
-    transparent 45%
-  );
-  pointer-events: none;
-}
-
-.widget-music__player {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: 100%;
-  max-width: 330px; /* NetEase's own 330px grid; fills narrower rails */
-  height: var(--music-iframe-height, 261px);
-  margin: var(--music-player-offset, 0px) auto 0;
-  border: 0;
-  background: transparent;
-}
-
-/* Dark fit (default true): turn 163's white card into the theme's dark
-   surface. The hue rotation restores cover art roughly to its real colours;
-   a plain invert would turn covers into negatives. The light theme keeps the
-   player white and only trims contrast — no negative/blank look (blog-634). */
-.widget-music--dark-fit .widget-music__player {
-  filter: invert(0.93) hue-rotate(180deg) saturate(0.88) contrast(0.92)
-    brightness(0.98);
-}
-
-:root[data-theme="light"] .widget-music--dark-fit .widget-music__player {
-  filter: contrast(0.98);
-}
-
-/* Colour-blend tint (blog-634): `mix-blend-mode: color` keeps the player's
-   luminance (so text contrast survives) and only pulls its neutral grey
-   toward the card's surface hue. Only active with `music_dark_fit`; with the
-   fit off the original white player must come back untouched. */
-.widget-music__tint {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: none;
-  background: var(--surface);
-  mix-blend-mode: color;
-  opacity: 0.07;
-  pointer-events: none;
-}
-
-.widget-music--dark-fit .widget-music__tint {
-  display: block;
-}
-
-/* CSS-only 2px grain grid (blog-634): no image asset, inert to pointers. */
-.widget-music__grain {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  background-image:
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.6) 0 1px, transparent 1px 2px),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.6) 0 1px, transparent 1px 2px);
-  mix-blend-mode: overlay;
-  opacity: 0.03;
-  pointer-events: none;
-}
-
-/* Phones and the drawer overlay cap the playlist card at 240px while keeping
-   the row snap computed at build time. */
-@media (max-width: 767.98px) {
-  .widget-music__screen {
-    height: var(--music-mobile-card-height, var(--music-card-height, 221px));
-  }
-}
-
-.site-sidebar.is-open .widget-music__screen {
-  height: var(--music-mobile-card-height, var(--music-card-height, 221px));
+  min-width: 0;
 }
 
 /* Mobile drawer trigger (hidden on wide screens, see media query below). */
