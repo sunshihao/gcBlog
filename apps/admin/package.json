@@ -21,6 +21,7 @@
   "dependencies": {
     "@gascity/shared": "0.1.0",
     "better-sqlite3": "^13.2.0",
+    "fflate": "^0.8.4",
     "marked": "^18.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

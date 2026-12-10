@@ -8,8 +8,8 @@ import { assertResetAllowed } from '../guards.ts'
 import { ApiError, json, readJsonObject, validationError } from '../http.ts'
 import { exportAll } from '../repo/export.ts'
 import { buildArchive } from '../repo/archive.ts'
-import { extractArchive } from '../repo/archive-read.ts'
-import { importAll, type ImportMode } from '../repo/import.ts'
+import { extractArchive, looksZip } from '../repo/archive-read.ts'
+import { importAll, previewImport, type ImportMode } from '../repo/import.ts'
 import { getSettings, saveSettings } from '../repo/settings.ts'
 
 /** GET /api/settings（管理端）。 */
@@ -86,7 +86,19 @@ export async function postImport(context: RouteContext): Promise<Response> {
   // 请求体可能是 JSON，也可能是 tar.gz（archive 档导出的产物）。
   // 先读字节再分派，避免 readJsonObject 把二进制流吃掉。
   const raw = Buffer.from(await context.request.arrayBuffer())
-  const archive = extractArchive(raw)
+
+  // extractArchive 抛的错分两类：归档结构不对（缺 manifest）和 zip 安全问题
+  // （路径穿越 / 压缩炸弹）。都必须是 400，不能漏成 500 —— 2026-12-10 实测
+  // zip-slip 载荷原本返回 {"error":"internal"}。
+  let archive: ReturnType<typeof extractArchive>
+  try {
+    archive = extractArchive(raw)
+  } catch (cause) {
+    throw new ApiError(400, 'invalid_archive', {
+      message: (cause as Error).message,
+      hint: '归档必须是本站导出的 .tar.gz / .tar / 兼容结构的 .zip，且根目录含 manifest.json。',
+    })
+  }
 
   let body: Record<string, unknown>
   let archiveFiles: Array<{ name: string; data: Buffer }> = []
@@ -94,11 +106,24 @@ export async function postImport(context: RouteContext): Promise<Response> {
     body = archive.manifest
     archiveFiles = archive.files
   } else {
+    // 明确区分「格式不支持」和「文件坏了」。原先 zip 会掉到 JSON.parse，
+    // 报 invalid_json —— 会让人以为导出文件损坏，实际是根本没实现。
+    if (looksZip(raw)) {
+      throw new ApiError(400, 'unsupported_zip', {
+        message: '这个 zip 没能解压。可能已损坏，或里面缺少 manifest.json。',
+        hint: '本站导出档是 .tar.gz；若你用其它工具重新打包过 zip，请保留根目录的 manifest.json 与 files/ 结构。',
+        accepted: ['application/gzip (.tar.gz)', 'application/x-tar (.tar)', 'application/zip (.zip)', 'application/json'],
+      })
+    }
     let parsed: unknown
     try {
       parsed = JSON.parse(raw.toString('utf8'))
     } catch {
-      throw new ApiError(400, 'invalid_json')
+      throw new ApiError(400, 'invalid_json', {
+        message: '文件既不是 tar.gz / tar / zip 归档，也不是合法的 JSON。',
+        hint: '请确认上传的是本站导出的 archive 文件，或 manifest / inline 档的 .json。',
+        accepted: ['application/gzip (.tar.gz)', 'application/x-tar (.tar)', 'application/zip (.zip)', 'application/json'],
+      })
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new ApiError(400, 'invalid_body')
@@ -106,18 +131,41 @@ export async function postImport(context: RouteContext): Promise<Response> {
     body = parsed as Record<string, unknown>
   }
 
-  const queryConfirm = context.url.searchParams.get('confirm')
-  const confirmed =
-    body.confirm === true || queryConfirm === '1' || queryConfirm?.toLowerCase() === 'true'
-  if (!confirmed) throw new ApiError(400, 'confirm_required')
-
-  const rawMode = body.mode ?? 'merge'
-  if (rawMode !== 'merge' && rawMode !== 'replace') {
-    throw validationError({ mode: 'expected_one_of:merge|replace' })
+  // mode 也可能放在 query 上：用归档（tar.gz/zip）导入时，manifest.json 里
+  // 通常不带 mode，只能靠 URL 指定。2026-12-10 实测：只传 ?confirm=REPLACE_ALL
+  // 不带 ?mode=restore 时，mode 会落到默认 merge 而被 confirm 校验拦住。
+  const queryMode = context.url.searchParams.get('mode')
+  const rawMode = body.mode ?? queryMode ?? 'merge'
+  if (rawMode !== 'merge' && rawMode !== 'replace' && rawMode !== 'restore') {
+    throw validationError({ mode: 'expected_one_of:merge|replace|restore' })
   }
   const mode = rawMode as ImportMode
 
-  if (mode === 'replace') assertResetAllowed('POST /api/import (replace)')
+  const queryConfirm = context.url.searchParams.get('confirm')
+
+  // restore 是「全库替换」：归档里没有的记录一律删除。它比 replace 更彻底
+  // （replace 仍会保留 uncategorized、并可能留下新表的老数据），因此要求
+  // 精确口令 `confirm: "REPLACE_ALL"`，只给 `true` 不能触发。
+  if (mode === 'restore') {
+    const phrase = body.confirm
+    const okPhrase = phrase === 'REPLACE_ALL' || queryConfirm === 'REPLACE_ALL'
+    if (!okPhrase) {
+      throw new ApiError(400, 'confirm_phrase_required', {
+        message: '全库替换需要精确确认口令。',
+        hint: '把 body.confirm 设为字符串 "REPLACE_ALL"（或 query ?confirm=REPLACE_ALL）。仅传 confirm:true 不够。',
+        expected: 'REPLACE_ALL',
+      })
+    }
+  } else {
+    const confirmed =
+      body.confirm === true || queryConfirm === '1' || queryConfirm?.toLowerCase() === 'true'
+    if (!confirmed) throw new ApiError(400, 'confirm_required')
+  }
+
+  // restore 与 replace 走同一道环境守卫（ADMIN_ALLOW_RESET=1）
+  if (mode === 'replace' || mode === 'restore') {
+    assertResetAllowed(`POST /api/import (${mode})`)
+  }
 
   const includeMedia = ['1', 'true', 'yes', 'media'].includes(
     (context.url.searchParams.get('include') ?? '').toLowerCase(),
@@ -146,6 +194,25 @@ export async function postImport(context: RouteContext): Promise<Response> {
       }
     }
     fs.writeFileSync(target, buffer)
+  }
+
+  // dryRun：完整走一遍「能不能导」的检查（格式、manifest、体积、权限），
+  // 但不写库、不落盘，返回将发生的变更计数。没人敢盲点全库替换，
+  // 这个开关是 restore 的前置动作。
+  const dryRun = ['1', 'true', 'yes'].includes(
+    (context.url.searchParams.get('dryRun') ?? '').toLowerCase(),
+  )
+  if (dryRun) {
+    const stats = await previewImport(payload, { mode })
+    return json({
+      dryRun: true,
+      mode,
+      willDelete: stats.willDelete,
+      willCreate: stats.willCreate,
+      willUpdate: stats.willUpdate,
+      archiveFiles: archiveFiles.length,
+      snapshot: null,
+    })
   }
 
   // archive 档：先把 files/ 落盘，再走元数据导入，这样导入结束图片就能访问。

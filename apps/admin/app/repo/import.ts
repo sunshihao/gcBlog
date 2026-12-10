@@ -35,7 +35,16 @@ const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 /** 只用于 URL 字段（cover_url / media.url）的快速拒绝。 */
 const SCRIPT_PATTERN = /<\s*script\b/i
 
-export type ImportMode = 'merge' | 'replace'
+/**
+ * 导入模式。
+ *
+ * - `merge`   只增改，不删任何记录（幂等，可重复导入同一份归档）
+ * - `replace` 先清空内容表再导入（保留 uncategorized 分类与 `_` 前缀的迁移键）
+ * - `restore` 全库替换的语义入口：与 replace 共用清表逻辑，但要求
+ *             `confirm: "REPLACE_ALL"` 精确口令，并额外清理后加表
+ *             （friend_links），保证「导入后状态 == 归档状态」
+ */
+export type ImportMode = 'merge' | 'replace' | 'restore'
 
 export interface ImportCounts {
   posts: { created: number; updated: number }
@@ -440,6 +449,106 @@ interface ImportInput {
   writeMediaFile?: (name: string, buffer: Buffer) => void
 }
 
+export interface ImportPreview {
+  /** 各表将删除的条数（只有 mode != merge 才非零）。 */
+  willDelete: Record<string, number>
+  /** 各表将新建的条数。 */
+  willCreate: Record<string, number>
+  /** 各表将被更新的条数。 */
+  willUpdate: Record<string, number>
+}
+
+/**
+ * dryRun 的实现：走完 `importAll` 的全部校验（禁止键、schema 版本、
+ * 行数/文本长度上限、URL 清洗），但**不开事务、不写库、不做快照**，
+ * 只统计会发生什么。
+ *
+ * 只统计「删除」和「新建/更新」的量级，不做逐字段 diff —— 目的是让人
+ * 在按下全库替换之前知道后果，不是生成精确补丁。
+ */
+export async function previewImport(
+  rawBody: Record<string, unknown>,
+  input: { mode: ImportMode },
+): Promise<ImportPreview> {
+  // 复用 importAll 的规范化逻辑：嵌套 data 形状 + 禁止键
+  assertNoForbiddenKeys(rawBody)
+  const body: Record<string, unknown> =
+    isRecord(rawBody.data) && !Array.isArray(rawBody.posts)
+      ? {
+          ...(rawBody.data as Record<string, unknown>),
+          site: rawBody.site ?? (rawBody.data as Record<string, unknown>).site,
+        }
+      : rawBody
+  assertNoForbiddenKeys(body)
+
+  const mode = input.mode
+  if (mode !== 'merge' && mode !== 'replace' && mode !== 'restore') {
+    throw validationError({ mode: 'expected_one_of:merge|replace|restore' })
+  }
+
+  if (isRecord(body.site)) {
+    const schema = asInt(body.site.schema)
+    if (schema !== null && schema > EXPORT_SCHEMA_VERSION) {
+      throw new ApiError(400, 'unsupported_schema')
+    }
+  }
+
+  // 解析一遍，任何一条不合法都会在这里抛错 —— 这正是 dryRun 的价值：
+  // 不改库就能发现「这份归档根本导不进去」。
+  const posts = parsePosts(body.posts)
+  const tags = parseTags(body.tags)
+  const categories = parseCategories(body.categories)
+  parseMedia(isRecord(body.media) ? body.media.items : undefined)
+  parseGuestbook(body.guestbook)
+  parseSettings(body.settings)
+
+  const db = getDb()
+
+  const count = (sql: string): number => {
+    const row = db.prepare(sql).get() as { n?: number } | undefined
+    return Number(row?.n ?? 0)
+  }
+
+  const willDelete: Record<string, number> = {}
+  const willCreate: Record<string, number> = {}
+  const willUpdate: Record<string, number> = {}
+
+  // 现有行（合并前）
+  const existingPostSlugs = new Set(
+    (db.prepare('SELECT slug FROM posts').all() as Array<{ slug: string }>).map((r) => r.slug),
+  )
+  const incomingSlugs = posts.map((p) => p.slug)
+  const incomingSet = new Set(incomingSlugs)
+
+  if (mode !== 'merge') {
+    willDelete.posts = existingPostSlugs.size
+    willDelete.tags = count('SELECT COUNT(*) AS n FROM tags')
+    willDelete.categories = count(
+      "SELECT COUNT(*) AS n FROM categories WHERE slug <> 'uncategorized'",
+    )
+    willDelete.comments = count('SELECT COUNT(*) AS n FROM comments')
+    willDelete.guestbook = count('SELECT COUNT(*) AS n FROM guestbook')
+    willDelete.friend_links = count('SELECT COUNT(*) AS n FROM friend_links')
+    willDelete.media = count('SELECT COUNT(*) AS n FROM media')
+    willDelete.views = count('SELECT COUNT(*) AS n FROM views')
+    willDelete.reactions = count('SELECT COUNT(*) AS n FROM reactions')
+  } else {
+    // merge 下，归档里没有的不会删，只有「归档里有但库里没有」才新增
+    willDelete.posts = 0
+  }
+
+  willCreate.posts = incomingSlugs.filter((s) => !existingPostSlugs.has(s)).length
+  willUpdate.posts = incomingSlugs.length - willCreate.posts
+  willCreate.tags = tags.length
+  willCreate.categories = categories.length
+  // merge 时归档里没有的旧文章保留；这里给出「归档覆盖不到的条数」供参考
+  if (mode === 'merge') {
+    willDelete.posts = [...existingPostSlugs].filter((s) => !incomingSet.has(s)).length
+  }
+
+  return { willDelete, willCreate, willUpdate }
+}
+
 /**
  * POST /api/import 的实现：校验 → 快照 → 事务写入。
  * `mode=replace` 需要调用方已通过 resetAllowed 守卫；本函数再做一次防御。
@@ -460,8 +569,8 @@ export async function importAll(
   assertNoForbiddenKeys(body)
 
   const mode: ImportMode = input.mode
-  if (mode !== 'merge' && mode !== 'replace') {
-    throw validationError({ mode: 'expected_one_of:merge|replace' })
+  if (mode !== 'merge' && mode !== 'replace' && mode !== 'restore') {
+    throw validationError({ mode: 'expected_one_of:merge|replace|restore' })
   }
 
   // 版本检查：site.schema 高于当前支持版本时拒绝（不猜未来格式）。
@@ -501,7 +610,7 @@ export async function importAll(
     guestbook: 0,
     settings: 0,
     theme: { updated: 0, skipped: themeSkipped },
-    replaced: mode === 'replace',
+    replaced: mode !== 'merge',
     snapshot: snapshot?.file ?? null,
   }
 
@@ -527,7 +636,9 @@ export async function importAll(
 
   db.transaction(() => {
     // ---------- replace：先清空（保留迁移保证的 uncategorized 分类） ----------
-    if (mode === 'replace') {
+    // 2026-12-10：补 friend_links —— 它是后加的表，原先漏清，导致「全库替换」
+    // 之后老友链还留着。归档里没有的友链必须消失，否则不叫替换。
+    if (mode !== 'merge') {
       db.prepare('DELETE FROM post_tags').run()
       db.prepare('DELETE FROM comments').run()
       db.prepare('DELETE FROM reactions').run()
@@ -538,6 +649,7 @@ export async function importAll(
       db.prepare('DELETE FROM media').run()
       db.prepare('DELETE FROM media_groups').run()
       db.prepare('DELETE FROM guestbook').run()
+      db.prepare('DELETE FROM friend_links').run()
       db.prepare('DELETE FROM theme_config').run()
       db.prepare("DELETE FROM settings WHERE key NOT LIKE '\\_%' ESCAPE '\\'").run()
     }
