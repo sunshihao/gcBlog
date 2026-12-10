@@ -999,6 +999,9 @@ async function loadTheme(): Promise<ThemeConfig> {
     const response = await fetch(url, {
       headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(5_000),
+      // dev 下 admin 改了主题要立刻看到；Node 的 fetch 默认会缓存响应，
+      // 不加 no-store 会出现「改了 left 但页面还是 right」（2026-12-10 实测）。
+      cache: 'no-store',
     });
     if (!response.ok) {
       throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
