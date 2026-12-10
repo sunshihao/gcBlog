@@ -1,0 +1,217 @@
+/* ------------------------------------------------------------------
+   APlayer + MetingJS 主题融合（2026-12-10，替换 outchain iframe）。
+
+   APlayer 的内部 DOM 由第三方库渲染，选择器与内联样式都不受我们控制，
+   所以这里的覆盖一律 `!important`，且**不使用** filter/invert 这类会把
+   封面图颜色搞坏的手段——只用 CSS 变量对应到主题 token。
+
+   高度策略：iframe 时代靠常量猜行高；现在交给 APlayer 自己排版，
+   仅用 `--music-list-max` 限制展开后的列表高度（来自 music_auto_height /
+   music_height 两个主题键）。
+   ------------------------------------------------------------------ */
+
+.widget-music__screen {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+/* meting-js 是自定义元素，加载前默认 inline，需要显式块级化 */
+.widget-music__screen meting-js {
+  display: block;
+}
+
+/* ---- APlayer 容器 ---- */
+
+.widget-music__screen .aplayer {
+  margin: 0 !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  color: var(--text-primary) !important;
+  font-family: inherit !important;
+  font-size: 13px !important;
+}
+
+/* 播放器头部（封面 + 歌名 + 控制条） */
+.widget-music__screen .aplayer .aplayer-info {
+  background: transparent !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  padding: 10px !important;
+}
+
+.widget-music__screen .aplayer .aplayer-info .aplayer-music .aplayer-title {
+  color: var(--text-primary) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+
+.widget-music__screen .aplayer .aplayer-info .aplayer-music .aplayer-author {
+  color: var(--text-muted) !important;
+  font-size: 11px !important;
+}
+
+/* 时间 / 进度 */
+.widget-music__screen .aplayer .aplayer-info .aplayer-time {
+  color: var(--text-muted) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-bar-wrap .aplayer-bar {
+  background: color-mix(in srgb, var(--text-muted) 26%, transparent) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-bar-wrap .aplayer-bar .aplayer-loaded {
+  background: color-mix(in srgb, var(--accent) 30%, transparent) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-bar-wrap .aplayer-bar .aplayer-played {
+  background: var(--accent) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-bar-wrap .aplayer-bar .aplayer-thumb {
+  background: var(--accent) !important;
+}
+
+/* 控制按钮（播放/上一首/下一首/列表/循环/音量） */
+.widget-music__screen .aplayer .aplayer-info .aplayer-controller .aplayer-icon svg {
+  fill: var(--text-muted) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-info .aplayer-controller .aplayer-icon:hover svg {
+  fill: var(--accent) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-info .aplayer-controller .aplayer-icon path {
+  fill: inherit !important;
+}
+
+/* ---- 播放列表 ---- */
+
+.widget-music__screen .aplayer .aplayer-list {
+  max-height: var(--music-list-max) !important;
+  overflow-y: auto !important;
+  color: var(--text-primary) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-list ol {
+  background: transparent !important;
+}
+
+.widget-music__screen .aplayer .aplayer-list ol li {
+  background: transparent !important;
+  border-top: 1px solid var(--border-subtle) !important;
+  color: var(--text-primary) !important;
+  font-size: 12px !important;
+  line-height: 1.6 !important;
+  height: auto !important;
+  padding: 7px 12px !important;
+}
+
+.widget-music__screen .aplayer .aplayer-list ol li:first-child {
+  border-top: 0 !important;
+}
+
+.widget-music__screen .aplayer .aplayer-list ol li:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent) !important;
+}
+
+/* 当前曲目高亮 */
+.widget-music__screen .aplayer .aplayer-list ol li.aplayer-list-light {
+  background: color-mix(in srgb, var(--accent) 16%, transparent) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-list ol li.aplayer-list-light .aplayer-list-title,
+.widget-music__screen .aplayer .aplayer-list ol li .aplayer-list-title {
+  color: var(--text-primary) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-list ol li .aplayer-list-cur {
+  background: var(--accent) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-list ol li .aplayer-list-author {
+  color: var(--text-muted) !important;
+}
+
+.widget-music__screen .aplayer .aplayer-list ol li .aplayer-list-index {
+  color: var(--text-muted) !important;
+}
+
+/* ---- 歌词（lrc-type=0 时不显示，但库仍会建 DOM） ---- */
+
+.widget-music__screen .aplayer .aplayer-lrc {
+  display: none !important;
+}
+
+/* ---- 迷你/吸底模式禁用（我们只要侧栏内嵌） ---- */
+
+.widget-music__screen .aplayer.aplayer-fixed {
+  display: none !important;
+}
+
+/* ---- 降级外链 ---- */
+
+.widget-music__fallback {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.widget-music__fallback a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.widget-music__fallback[hidden] {
+  display: none;
+}
+
+/* ---- 移动端 ---- */
+
+@media (max-width: 768px) {
+  .widget-music__screen .aplayer .aplayer-list {
+    max-height: var(--music-list-max-mobile) !important;
+  }
+  .widget-music__screen .aplayer .aplayer-info {
+    padding: 8px !important;
+  }
+}
+
+/* ------------------------------------------------------------------
+   APlayer 折叠态修正（2026-12-10 实测）。
+
+   APlayer 给列表加 `.aplayer-list-hide { max-height: 0 }`，而它从
+   `list-max-height` 属性读到的值会直接写进元素的 inline style。
+   两个副作用合一，导致展开后高度被压成 0：
+     1) 它把 "320" 原样写入 `max-height: 320`（缺单位 → 非法 → 0）
+        —— 已在 Sidebar.astro 里改成 `320px`；
+     2) 展开时它把 class 从 hide 切走，但 inline max-height 仍然在。
+   这里把列表的 max-height 强制回我们的 CSS 变量，并让折叠态有可见高度上限。
+   ------------------------------------------------------------------ */
+
+.widget-music__screen .aplayer .aplayer-list,
+.widget-music__screen .aplayer .aplayer-list.aplayer-list-hide {
+  max-height: var(--music-list-max) !important;
+}
+
+/* 折叠时只显示前 3 行的高度，避免整块塌陷成 0。 */
+.widget-music__screen .aplayer .aplayer-list.aplayer-list-hide {
+  max-height: 0 !important;
+  overflow: hidden !important;
+  transition: max-height 0.25s ease;
+}
+
+/* 展开态（APlayer 移除 aplayer-list-hide 时）恢复成配置高度。 */
+.widget-music__screen .aplayer .aplayer-list:not(.aplayer-list-hide) {
+  max-height: var(--music-list-max) !important;
+  overflow-y: auto !important;
+  transition: max-height 0.25s ease;
+}
+
+@media (max-width: 768px) {
+  .widget-music__screen .aplayer .aplayer-list:not(.aplayer-list-hide) {
+    max-height: var(--music-list-max-mobile) !important;
+  }
+}

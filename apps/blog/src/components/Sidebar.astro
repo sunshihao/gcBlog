@@ -22,6 +22,7 @@ import { getTheme } from '../lib/theme';
 import type { SidebarSide, SidebarWidget } from '../lib/theme';
 import type { PostSummary, Tag } from '../lib/types';
 import '../styles/sidebar-sides.css';
+import '../styles/music.css';
 
 interface Props {
   /** Every published summary, newest first (drives recent/random/counts). */
@@ -129,124 +130,29 @@ for (const placement of placements) {
 }
 const twoRails = sideWidgetCounts.left > 0 && sideWidgetCounts.right > 0;
 const musicIsPlaylist = theme.sidebar.music_type === 'playlist';
-const musicType = musicIsPlaylist ? 0 : 2;
 const musicDarkFit = theme.sidebar.music_dark_fit;
 const musicAutoHeight = theme.sidebar.music_auto_height;
 
-// NetEase's outchain player, measured from the live 163 page (SPEC §6.9.5 /
-// blog-ct9): the iframe body adds a 10px top margin, the cover/control header
-// of the playlist layout is 90px, playlist rows are 30px tall, and the
-// "网易云音乐" logo band is the bottom 40px. The `height` query parameter
-// picks the layout (32/66/90 are compact song bars, anything else is the
-// playlist card), so URL height and element height are tracked separately.
-// Cross-origin rules make the inside untouchable: the card clips the footer
-// away and snaps its height to whole rows instead of poking at the iframe.
-const MUSIC_TOP_PAD = 10;
-const MUSIC_LIST_TOP = 101; // 10px margin + 90px header + 1px list border
-const MUSIC_ROW = 30;
-const MUSIC_FOOTER = 40;
-const MUSIC_CARD_MIN = 220;
-const MUSIC_CARD_MAX = 360;
-const MUSIC_MOBILE_MAX = 240;
-const MUSIC_TRACK_LIMIT = 10; // 10 rows ≈ the 420px ceiling (blog-mb6)
-const MUSIC_API_BASE = (
-  (import.meta.env.BLOG_API_URL as string | undefined) || 'http://127.0.0.1:3000'
-).replace(/\/+$/, '');
-const MUSIC_COMPACT_HEIGHTS = [32, 66, 90];
-const isCompactMusic = (height: number) =>
-  MUSIC_COMPACT_HEIGHTS.includes(height);
+// APlayer + MetingJS（2026-12-10 替换 outchain iframe）。
+//
+// iframe 时代的那一堆行高常量（MUSIC_TOP_PAD / LIST_TOP / ROW / FOOTER /
+// CARD_MIN / CARD_MAX / MOBILE_MAX / COMPACT_HEIGHTS）全部废弃：APlayer 自带
+// 播放器与列表 DOM，高度由内容决定，不再需要在外面猜行高、裁 footer。
+//
+// `music_auto_height` 的新语义：
+//   true  → 列表展开高度由 APlayer 内容决定，仅用 list-max-height 封顶
+//   false → 用 `music_height` 作为 list-max-height（用户手动控制）
+// 单曲（music_type=song）没有列表，list-max-height 不生效。
+const MUSIC_LIST_MAX_DEFAULT = 320;
+const MUSIC_LIST_MAX_MOBILE = 200;
+const musicListMaxHeight = musicAutoHeight
+  ? MUSIC_LIST_MAX_DEFAULT
+  : Math.min(600, Math.max(120, theme.sidebar.music_height));
 
-// Real track count (blog-mb6). The 163 player is cross-origin, so the row
-// count can only come from the admin's /api/music/meta proxy, resolved at
-// build time. A timeout or a missing API leaves it null and the height falls
-// back to the configured `music_height` — a build must never fail over this.
-let musicTrackCount: number | null = null;
-if (musicAutoHeight && musicIsPlaylist) {
-  try {
-    const metaUrl = `${MUSIC_API_BASE}/api/music/meta?type=playlist&id=${encodeURIComponent(
-      String(theme.sidebar.music_id),
-    )}`;
-    const response = await fetch(metaUrl, { signal: AbortSignal.timeout(4000) });
-    if (response.ok) {
-      const meta = (await response.json()) as { trackCount?: number | null };
-      if (typeof meta.trackCount === 'number' && meta.trackCount > 0) {
-        musicTrackCount = meta.trackCount;
-      }
-    }
-  } catch {
-    // API unreachable: keep the configured height.
-  }
-}
+// APlayer 的主题色：跟站点 accent 一致。写死 fallback，深色模式下 APlayer
+// 会用它做进度条与当前曲目高亮，其余配色由 music.css 用 CSS 变量覆盖。
+const MUSIC_APLAYER_THEME = '#5ecfa4';
 
-let musicUrlHeight: number; // 163 `height` param; also selects the layout
-let musicIframeHeight: number; // iframe viewport height
-let musicCardHeight: number;
-let musicMobileCardHeight: number;
-let musicPlayerOffset = 0; // cancels the page's top margin on compact bars
-
-if (musicAutoHeight && !musicIsPlaylist) {
-  // A single song is a 66px bar. Give the iframe the page's 10px top margin
-  // too, so the bar's bottom (progress/time) is not clipped by its viewport,
-  // then tuck that padding above the screen — the visible card stays 66px.
-  musicUrlHeight = 66;
-  musicCardHeight = 66;
-  musicIframeHeight = 66 + MUSIC_TOP_PAD;
-  musicPlayerOffset = -MUSIC_TOP_PAD;
-} else if (musicAutoHeight) {
-  // Playlist: height follows the real number of tracks (blog-mb6) — a 2-song
-  // playlist is visibly shorter than a 10-song one. Without the API we clamp
-  // the configured height into 220–360 and snap it to whole rows, as before.
-  const target = Math.min(
-    MUSIC_CARD_MAX,
-    Math.max(MUSIC_CARD_MIN, theme.sidebar.music_height),
-  );
-  const maxRows = MUSIC_TRACK_LIMIT;
-  const configuredRows = Math.max(
-    1,
-    Math.ceil((target - MUSIC_LIST_TOP) / MUSIC_ROW),
-  );
-  const rows = Math.min(maxRows, musicTrackCount ?? configuredRows);
-  musicCardHeight = MUSIC_LIST_TOP + rows * MUSIC_ROW;
-  // Ask 163 for one footer band more than we show: the extra 40px is the
-  // logo strip the screen crops away.
-  musicUrlHeight = musicCardHeight + MUSIC_FOOTER;
-  musicIframeHeight = musicUrlHeight;
-} else {
-  // Manual height: pass music_height through untouched (user control), then
-  // snap the visible card down to a row boundary below it.
-  musicUrlHeight = theme.sidebar.music_height;
-  musicIframeHeight = musicUrlHeight;
-  if (isCompactMusic(musicUrlHeight)) {
-    musicCardHeight = musicUrlHeight;
-    musicIframeHeight = musicUrlHeight + MUSIC_TOP_PAD;
-    musicPlayerOffset = -MUSIC_TOP_PAD;
-  } else {
-    const rows = Math.floor(
-      (musicUrlHeight - MUSIC_FOOTER - MUSIC_LIST_TOP) / MUSIC_ROW,
-    );
-    musicCardHeight =
-      rows >= 1 ? MUSIC_LIST_TOP + rows * MUSIC_ROW : musicUrlHeight;
-  }
-}
-// Phones cap the list-layout card at 240px while staying row-aligned (221px).
-if (isCompactMusic(musicUrlHeight)) {
-  musicMobileCardHeight = musicCardHeight;
-} else {
-  const mobileRows = Math.max(
-    1,
-    Math.floor((MUSIC_MOBILE_MAX - MUSIC_LIST_TOP) / MUSIC_ROW),
-  );
-  musicMobileCardHeight = Math.min(
-    musicCardHeight,
-    MUSIC_LIST_TOP + mobileRows * MUSIC_ROW,
-  );
-}
-
-const musicSrc =
-  `https://music.163.com/outchain/player?type=${musicType}` +
-  `&id=${theme.sidebar.music_id}` +
-  `&auto=${theme.sidebar.music_autoplay ? 1 : 0}` +
-  `&height=${musicUrlHeight}`;
 const musicExternalUrl =
   `https://music.163.com/#/${musicIsPlaylist ? 'playlist' : 'song'}` +
   `?id=${theme.sidebar.music_id}`;
@@ -508,6 +414,32 @@ const hasAbout = Boolean(
         )}
 
         {widget === 'music' && musicVisible && (
+          <>
+          {/* APlayer/MetingJS 只在真正渲染音乐部件时加载（体积 14.9KB gzip），
+              不进全局 BaseLayout。CDN 失败时下面的降级脚本会显示外链。 */}
+          <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/aplayer@1.10.1/dist/APlayer.min.css" />
+          <script is:inline src="https://cdn.jsdelivr.net/npm/aplayer@1.10.1/dist/APlayer.min.js"></script>
+          <script is:inline src="https://cdn.jsdelivr.net/npm/meting@2.0.2/dist/Meting.min.js"></script>
+          <script is:inline>
+            (function () {
+              // CDN 被墙 / 超时时不会生成 .aplayer，5 秒后显示外链兜底。
+              var screen = document.querySelector('[data-meting]');
+              if (!screen) return;
+              var fallback = screen.querySelector('[data-meting-fallback]');
+              var tries = 0;
+              var timer = setInterval(function () {
+                tries += 1;
+                if (screen.querySelector('.aplayer')) {
+                  clearInterval(timer);
+                  return;
+                }
+                if (tries >= 25) {
+                  clearInterval(timer);
+                  if (fallback) fallback.hidden = false;
+                }
+              }, 200);
+            })();
+          </script>
           <section
             class:list={[
               'widget',
@@ -536,23 +468,39 @@ const hasAbout = Boolean(
             <div class="widget-music__frame">
               <div
                 class="widget-music__screen"
-                style={`--music-card-height:${musicCardHeight}px;--music-mobile-card-height:${musicMobileCardHeight}px;--music-iframe-height:${musicIframeHeight}px;--music-player-offset:${musicPlayerOffset}px`}
+                data-meting
+                style={`--music-list-max:${musicListMaxHeight}px;--music-list-max-mobile:${MUSIC_LIST_MAX_MOBILE}px`}
               >
-                <iframe
-                  class="widget-music__player"
-                  src={musicSrc}
-                  title="网易云音乐播放器"
-                  width="100%"
-                  height={musicIframeHeight}
-                  loading="lazy"
-                  allow="autoplay"
-                  referrerpolicy="no-referrer"
-                ></iframe>
-                <div class="widget-music__tint" aria-hidden="true"></div>
-                <div class="widget-music__grain" aria-hidden="true"></div>
+                <!-- APlayer + MetingJS：自渲染播放器，样式由 music.css 跟主题走。 -->
+                <meting-js
+                  server="netease"
+                  type={theme.sidebar.music_type}
+                  id={String(theme.sidebar.music_id)}
+                  autoplay={theme.sidebar.music_autoplay ? 'true' : 'false'}
+                  preload={theme.sidebar.music_autoplay ? 'auto' : 'metadata'}
+                  list-folded="true"
+                  list-max-height={`${musicListMaxHeight}px`}
+                  theme={MUSIC_APLAYER_THEME}
+                  mutex="true"
+                  lrc-type="0"
+                ></meting-js>
+                <!-- 降级：CDN 被墙 / 脚本超时时显示外链（music.css 里默认隐藏） -->
+                <p class="widget-music__fallback" data-meting-fallback hidden>
+                  <a href={musicExternalUrl} target="_blank" rel="noopener noreferrer">
+                    在网易云音乐中打开
+                  </a>
+                </p>
+                <noscript>
+                  <p class="widget-music__fallback">
+                    <a href={musicExternalUrl} target="_blank" rel="noopener noreferrer">
+                      在网易云音乐中打开
+                    </a>
+                  </p>
+                </noscript>
               </div>
             </div>
           </section>
+          </>
         )}
       </>
     ))}
