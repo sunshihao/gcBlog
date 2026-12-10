@@ -55,7 +55,24 @@ const { post: staticPost, prev, next, related } = Astro.props;
 // the static post object would pin likes/views (and content) from the first
 // load. DEV refetches the full post per request; the static build uses the
 // props fetched once above.
-const post = import.meta.env.DEV ? await fetchPost(staticPost.slug) : staticPost;
+//
+// 2026-12-10: 若文章在 dev 运行期间被删除/改 slug，重新取会 404。
+// 这时必须返回真正的 404 而不是把 API 错误抛成 500。
+let post = staticPost;
+if (import.meta.env.DEV) {
+  try {
+    post = await fetchPost(staticPost.slug);
+  } catch (cause) {
+    const status = (cause as { status?: number }).status;
+    if (status === 404) {
+      return new Response('Not found', {
+        status: 404,
+        headers: { 'content-type': 'text/plain; charset=utf-8' },
+      });
+    }
+    throw cause;
+  }
+}
 const [theme, tags, allSummaries] = await Promise.all([
   getTheme(),
   fetchTags(),

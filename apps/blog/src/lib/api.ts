@@ -31,6 +31,10 @@ async function request<T>(path: string): Promise<T> {
     response = await fetch(url, {
       headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(15_000),
+      // Node 的 fetch 默认会缓存响应。dev 下 admin 新增/改名文章后，
+      // getStaticPaths 必须立刻看到新列表，否则新文章 404
+      // （"no matching static path was found"，2026-12-10 实测）。
+      cache: 'no-store',
     });
   } catch (cause) {
     throw new Error(
@@ -40,10 +44,15 @@ async function request<T>(path: string): Promise<T> {
     );
   }
   if (!response.ok) {
-    throw new Error(
-      `[blog] Blog API request failed: GET ${url} → HTTP ${response.status} ${response.statusText}.\n` +
-        `The static build needs a healthy API; check the admin server and BLOG_API_URL.`,
+    // 带上 status，调用方（如 [slug].astro）才能区分「文章不存在」和「API 挂了」。
+    const error = Object.assign(
+      new Error(
+        `[blog] Blog API request failed: GET ${url} → HTTP ${response.status} ${response.statusText}.\n` +
+          `The static build needs a healthy API; check the admin server and BLOG_API_URL.`,
+      ),
+      { status: response.status },
     );
+    throw error;
   }
   return (await response.json()) as T;
 }
@@ -89,10 +98,21 @@ let summariesPromise: Promise<PostSummary[]> | null = null;
  * Every published post summary in API order. The backend already sorts
  * pinned DESC, published_at DESC (SPEC §6.9.5), so the blog must not
  * re-sort here: home/archive/category/tag feeds all rely on that order.
- * Cached per build.
+ *
+ * Static build: fetched once and cached (one pass over 100-per-page).
+ * `astro dev`: refetch on every call — a freshly published or renamed post
+ * must appear in `getStaticPaths()` without restarting the dev server.
+ * 2026-12-10: without this a post added after the dev server started 404s
+ * with "no matching static path was found".
  */
 export function fetchAllSummaries(): Promise<PostSummary[]> {
-  summariesPromise ??= (async () => {
+  if (import.meta.env.DEV) return loadSummaries()
+  summariesPromise ??= loadSummaries()
+  return summariesPromise
+}
+
+function loadSummaries(): Promise<PostSummary[]> {
+  return (async () => {
     const first = await fetchPostPage(1, 100);
     const limit = first.limit;
     const items = [...first.items];
@@ -106,7 +126,6 @@ export function fetchAllSummaries(): Promise<PostSummary[]> {
     const unique = new Map(items.map((post) => [post.slug, post]));
     return [...unique.values()];
   })();
-  return summariesPromise;
 }
 
 const postCache = new Map<string, Promise<Post>>();
