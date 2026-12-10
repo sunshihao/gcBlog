@@ -262,6 +262,14 @@ curl -s -b /tmp/ck.txt -X POST "http://127.0.0.1:3000/api/import?confirm=1" \
 - 原因：构建时 `PUBLIC_API_URL` 缺失，回落到 `BLOG_API_URL`
 - 处理：`PUBLIC_API_URL=https://<真实域名>`，重建静态站
 - 自检：`grep -ro "127.0.0.1:3000" apps/blog/dist | wc -l` 必须为 **0**
+- **易复发**：管理端「重建博客」按钮用 **admin 进程自己的环境** 去构建。
+  只改 `.env.admin` 不重启 admin，按钮仍会回落成 `http://127.0.0.1:<ADMIN_PORT>`，
+  旧故障原地复活（2026-12-10 实际发生过一次）。改完环境变量必须：
+  ```bash
+  systemctl restart gcblog-admin   # 先让进程吃到新 env
+  # 再点按钮，或手动 npm run build -w apps/blog
+  ```
+  判断依据：`tr '\0' '\n' < /proc/$(systemctl show -p MainPID --value gcblog-admin)/environ | grep PUBLIC_API_URL`
 
 ### 10-2 写操作全部 403 `forbidden`（GET 正常）
 - 原因：`Origin` 白名单不含真实来源。两种触发：
