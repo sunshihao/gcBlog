@@ -632,3 +632,37 @@ v1.7 的 `cursor_style` / `cursor_custom`（§6.7.3）由 `enhance` 组的三个
   列表 + 上移/下移 + 显示开关 + 编辑 + 删除。
 - 博客端 `/friends` 读同一接口，头像三级回退：
   `friend_link.avatar` → `page_config.friends_avatar_default` → 首字母圆形占位。
+
+### 6.13 v1.13：背景质感 v2（纹样整批替换 + 区域遮罩）
+
+**纹样集合**（`bg_pattern` / `bg_pattern_sub` 共用）：
+
+| 分组 | 数量 | 说明 |
+|---|---|---|
+| 经典图案 | 8 | floral/daisy/badge/deco/argyle/star/chevron/sunburst，未变 |
+| 中国传统纹样 | 18 | **整批替换**：保留 10 种，移除 8 种（万字纹/万字不到头/八卦纹/八宝纹/卷草纹/团花纹/联珠纹/龟背纹），新增 8 种（蝙蝠纹/莲花纹/梅花纹/海棠纹/鱼鳞纹/蝴蝶纹/竹叶纹/葫芦纹） |
+| 图片纹样 | 9 | 云雷纹/唐草纹/凤鸟纹/祥云纹/忍冬纹/环带纹/如意纹(图)/方胜纹(图)/饕餮纹，整幅 path 数据 |
+
+**旧 id 兜底**：`LEGACY_CN_PATTERN_IDS` 登记的 8 个旧 id，`textureCnPatternSvg()` 返回空串，
+管理端解析时归为 `none` —— 历史 `theme_config` 里残留这些值不会报错，前台静默不显示图案。
+
+**新增 7 键**：
+
+| 键 | 类型 | 默认 | 作用 |
+|---|---|---|---|
+| `bg_pattern_density` | range 0–100 | 55 | 仅图片纹样：平铺疏密（越小越密） |
+| `bg_pattern_offset` | range 0–100 | 0 | 叠加副本：1–50 只横向错半格，51–100 再加纵向 |
+| `bg_pattern_layout` | select grid/stagger | stagger | 平铺排列 |
+| `bg_texture_region` | select 11 值 | all | 页面内生效区域（all/edge/border/center/top/bottom/left/right/corners/diagonal/band） |
+| `bg_region_range` | range 10–90 | 50 | 区域范围（%），`all` 时不生效 |
+| `bg_region_fade` | range 0–60 | 25 | 边缘柔化宽度（%） |
+| `bg_region_layers` | range 1–6 | 1 | 仅 `border`：边框圈数，每圈折 6% |
+
+**与 `bg_texture_scope` 的关系**：`scope` 决定「哪些页面」有纹理（home/post/archive/page/site/body/hero），
+`region` 决定「页面内哪些区域」可见，两者叠加生效。
+
+**关键实现约束（踩过的坑）**：
+- `border` 区域的 mask 厚度必须用**百分比**，不能用像素。服务端渲染时不知道视口高，
+  用整数瓦片算出的 px（实测 1138px）常大于视口高度，会让 mask 变成「全黑 = 全显示」。
+- 多层 `mask-image` 默认按 **union** 合成，所以不能用 `linear-gradient(#000,#000)` 打底——
+  那等于「全部显示」，会把其它层全盖掉。四条边各自一条硬渐变才正确。
