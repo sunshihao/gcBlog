@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { texturePatternUrl, textureTileSize } from '@gascity/shared';
+import { texturePatternUrl, textureRegionMask, textureTileSize } from '@gascity/shared';
 import { fetchCategories } from '../lib/api';
 import { mediaUrl, siteUrl } from '../lib/site';
 import { getTheme } from '../lib/theme';
@@ -257,8 +257,16 @@ const textureStyle = (() => {
     /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(value.trim())
       ? value.trim()
       : fallback;
-  const mainTile = textureTileSize(textureTheme.pattern, textureTheme.scale);
-  const subTile = textureTileSize(textureTheme.patternSub, textureTheme.scale);
+  const mainTile = textureTileSize(
+    textureTheme.pattern,
+    textureTheme.scale,
+    { density: textureTheme.density, stagger: textureTheme.layout === 'stagger' },
+  );
+  const subTile = textureTileSize(
+    textureTheme.patternSub,
+    textureTheme.scale,
+    { density: textureTheme.density, stagger: textureTheme.layout === 'stagger' },
+  );
   const subSize = subTile
     ? { width: Math.round(subTile.width * 1.8), height: Math.round(subTile.height * 1.8) }
     : null;
@@ -268,7 +276,11 @@ const textureStyle = (() => {
   // Variables live on <html> so both the canvas colour and the body layers
   // can read them; the light rule adds the theme attribute for specificity.
   const vars = (lineColor: string, paperColor: string) => {
-    const mainUri = texturePatternUrl(textureTheme.pattern, lineColor);
+    const tileOptions = {
+      density: textureTheme.density,
+      stagger: textureTheme.layout === 'stagger',
+    }
+    const mainUri = texturePatternUrl(textureTheme.pattern, lineColor, 1, tileOptions)
     // The ::before layer carries one opacity (`--tex-opacity`) for the main
     // pattern, so the sub pattern's own % must be baked into its SVG — the
     // reference page's single-pass strategy (port doc §三.2).
@@ -279,16 +291,73 @@ const textureStyle = (() => {
             textureTheme.patternSub,
             lineColor,
             textureTheme.patternSubOpacity / 100,
-          );
+            tileOptions,
+          )
+    const mask = textureRegionMask(textureTheme.region, {
+      range: textureTheme.regionRange,
+      fade: textureTheme.regionFade,
+      layers: textureTheme.regionLayers,
+      frameW: mainTile?.width,
+      frameH: mainTile?.height,
+    })
+
+    // 层列表（与 textureCssVariables 的 --tex-layers* 同构）：
+    // 副图案在下、主图案在上，主图案若开了「叠加副本」再补 1–2 层错位。
+    const layers: string[] = []
+    const sizes: string[] = []
+    const positions: string[] = []
+    const repeats: string[] = []
+
+    if (subUri && subSize) {
+      layers.push(subUri)
+      sizes.push(`${subSize.width}px ${subSize.height}px`)
+      positions.push('23px 17px')
+      repeats.push('repeat')
+    }
+    if (mainUri && mainTile) {
+      layers.push(mainUri)
+      sizes.push(`${mainTile.width}px ${mainTile.height}px`)
+      positions.push('0 0')
+      repeats.push('repeat')
+
+      const offset = Math.min(100, Math.max(0, textureTheme.offset))
+      if (offset > 0) {
+        const base = textureTheme.patternOpacity / 100
+        const horizontalAlpha = Math.min(1, offset / 50) * base
+        if (horizontalAlpha > 0) {
+          layers.push(texturePatternUrl(textureTheme.pattern, lineColor, horizontalAlpha, tileOptions))
+          sizes.push(`${mainTile.width}px ${mainTile.height}px`)
+          positions.push(`${(mainTile.width / 2).toFixed(2)}px 0`)
+          repeats.push('repeat')
+        }
+        if (offset > 50) {
+          const verticalAlpha = ((offset - 50) / 50) * base
+          if (verticalAlpha > 0) {
+            layers.push(
+              texturePatternUrl(textureTheme.pattern, lineColor, verticalAlpha, tileOptions),
+            )
+            sizes.push(`${mainTile.width}px ${mainTile.height}px`)
+            positions.push(`0 ${(mainTile.height / 2).toFixed(2)}px`)
+            repeats.push('repeat')
+          }
+        }
+      }
+    }
+
     return [
       `--tex-color:${hex(paperColor, '#1f3b31')}`,
       mainUri ? `--tex-pattern:${mainUri}` : '--tex-pattern:none',
       subUri ? `--tex-sub:${subUri}` : '--tex-sub:none',
       mainTile ? `--tex-size:${mainTile.width}px ${mainTile.height}px` : '--tex-size:auto',
       subSize ? `--tex-sub-size:${subSize.width}px ${subSize.height}px` : '--tex-sub-size:auto',
+      `--tex-layers:${layers.length > 0 ? layers.join(',') : 'none'}`,
+      `--tex-sizes:${sizes.length > 0 ? sizes.join(',') : 'auto'}`,
+      `--tex-positions:${positions.length > 0 ? positions.join(',') : '0 0'}`,
+      `--tex-repeats:${repeats.length > 0 ? repeats.join(',') : 'repeat'}`,
       `--tex-opacity:${(textureTheme.patternOpacity / 100).toFixed(2)}`,
       `--tex-grain:${(textureTheme.grain / 100).toFixed(2)}`,
       `--tex-vignette:${textureTheme.vignette}`,
+      `--tex-mask:${mask || 'none'}`,
     ].join(';');
   };
   const base = vars(

@@ -1,12 +1,17 @@
 /**
- * 「背景质感」·中国传统纹样（SPEC §6.10 扩展）。
+ * 「背景质感」·中国传统纹样（SPEC §6.10）。
  *
  * 18 种可无缝平铺的中式传统纹样，与 `texture.ts` 里的 8 种经典图案并列，
  * 在管理端「主图案 / 副图案」里各占一个独立分区展示。
  *
- * 设计约束（与 texture.ts 保持一致）：
+ * 2026-12-10 按 `无缝质感背景 (2).html` **整批替换**：移除 8 种（万字纹、万字不到头、
+ * 八卦纹、八宝纹、卷草纹、团花纹、联珠纹、龟背纹），新增 8 种（蝙蝠纹、莲花纹、
+ * 梅花纹、海棠纹、鱼鳞纹、蝴蝶纹、竹叶纹、葫芦纹）。旧 id 登记在
+ * `LEGACY_CN_PATTERN_IDS`，渲染时兜底为「无」。
+ *
+ * 设计约束：
  * - 纯线稿，只用 `stroke` 与低透明度 `fill`，颜色由 `bg_line_color` 注入；
- * - 每块瓦片的角点 / 边中点 / 中心同时放元素，保证四边接缝一致（无缝平铺）；
+ * - 每块瓦片的接缝处复制元素，保证四边可平铺；
  * - 零运行时依赖，浏览器与 Node 都能直接调用。
  */
 
@@ -19,687 +24,497 @@ const wrap = (w: number, h: number, body: string): string =>
 const st = (color: string, opacity: number, width: number): string =>
   `fill='none' stroke='${color}' stroke-opacity='${opacity}' stroke-width='${width}'`
 
-/** 填充属性组。 */
-const fl = (color: string, opacity: number): string =>
-  `fill='${color}' fill-opacity='${opacity}'`
-
-const dot = (cx: number, cy: number, r: number): string =>
-  `<circle cx='${cx}' cy='${cy}' r='${r}'/>`
-
-const seg = (x1: number, y1: number, x2: number, y2: number): string =>
-  `<path d='M${x1} ${y1}L${x2} ${y2}'/>`
-
 const n = (value: number): string => Number(value.toFixed(2)).toString()
 
-/** 正多边形顶点序列（用于六边形等）。 */
-function polygon(cx: number, cy: number, radius: number, sides: number, rotation = 0): string {
-  const points: string[] = []
-  for (let i = 0; i < sides; i += 1) {
-    const angle = rotation + (i * 2 * Math.PI) / sides
-    points.push(`${n(cx + radius * Math.cos(angle))} ${n(cy + radius * Math.sin(angle))}`)
-  }
-  return `<path d='M${points.join('L')}Z'/>`
-}
+/** 单条描边路径（圆头圆角，线稿风格统一）。 */
+const cp = (c: string, d: string, opacity = 0.5, width = 1.1): string =>
+  `<path d='${d}' ${st(c, opacity, width)} stroke-linecap='round' stroke-linejoin='round'/>`
 
-/** 四角 + 四边中点 + 中心的排布（保证平铺无缝）。 */
-const CORNERS: ReadonlyArray<readonly [number, number]> = [
-  [0, 0],
-  [1, 0],
-  [0, 1],
-  [1, 1],
-]
-const MIDS: ReadonlyArray<readonly [number, number]> = [
-  [0.5, 0],
-  [0.5, 1],
-  [0, 0.5],
-  [1, 0.5],
-]
+/** 填充圆点。 */
+const dot = (cx: number, cy: number, r: number, opacity = 1): string =>
+  `<circle cx='${n(cx)}' cy='${n(cy)}' r='${n(r)}'${
+    opacity === 1 ? '' : ` fill-opacity='${opacity}'`
+  }/>`
 
-/** 在瓦片各处重复一个元素：`fn(x, y)` 按比例给出坐标。 */
-function tileGrid(
-  w: number,
-  h: number,
-  fn: (x: number, y: number) => string,
-  spots: ReadonlyArray<readonly [number, number]> = [...CORNERS, ...MIDS, [0.5, 0.5]],
-): string {
-  return spots.map(([fx, fy]) => fn(fx * w, fy * h)).join('')
-}
+/** 平移 + 旋转 + 缩放一个片段。 */
+const tf = (x: number, y: number, scale: number, rotate: number, body: string): string =>
+  `<g transform='translate(${n(x)} ${n(y)}) rotate(${n(rotate)}) scale(${n(scale)})'>${body}</g>`
+
+/** `<use>` 引用一个已在 `<defs>` 里定义的 id。 */
+const use = (id: string, x: number, y: number, scale = 1, rotate = 0): string =>
+  `<use href='#${id}' transform='translate(${n(x)} ${n(y)}) rotate(${n(rotate)}) scale(${n(scale)})'/>`
+
+const J = (items: ReadonlyArray<string>): string => items.join('')
+
+/** `[0,1,...,count-1]`。 */
+const R = (count: number): number[] => [...Array(count).keys()]
+
+/** 五瓣花 + 叶片的共享 `defs`（缠枝纹用）。 */
+const fdef = (c: string): string =>
+  `<defs><g id='f' ${st(c, 0.55, 1.1)}>` +
+  J(R(5).map((i) => `<ellipse cx='0' cy='-11' rx='5.5' ry='10' transform='rotate(${i * 72})'/>`)) +
+  `<circle r='3.6' fill='${c}' fill-opacity='.5'/><circle r='7' stroke-dasharray='1 2'/></g>` +
+  `<path id='l' d='M4 0C10-7 20-7 26 0C20 7 10 7 4 0Z' fill='${c}' fill-opacity='.14' ` +
+  `stroke='${c}' stroke-opacity='.4' stroke-width='.9'/></defs>`
 
 export type TextureCnPatternId =
   | 'huiwen'
   | 'yunwen'
-  | 'shuiwen'
-  | 'wanzi'
-  | 'guibei'
-  | 'fangsheng'
-  | 'panchang'
-  | 'chanzhi'
-  | 'juancao'
   | 'ruyi'
+  | 'bianfu'
   | 'tongqian'
+  | 'shuiwen'
   | 'binglie'
-  | 'lianzhu'
-  | 'tuanhua'
+  | 'chanzhi'
+  | 'lianhua'
+  | 'meihua'
   | 'baoxiang'
-  | 'babao'
-  | 'bagua'
-  | 'wanbufang'
+  | 'haitang'
+  | 'yulin'
+  | 'panchang'
+  | 'fangsheng'
+  | 'hudie'
+  | 'zhuye'
+  | 'hulu'
+
+/**
+ * 已下线的旧纹样 id → 中文名。它们可能还留在历史 `theme_config` 里，
+ * `textureCnPatternSvg()` 对它们返回空串（前台按「无」渲染）。
+ */
+export const LEGACY_CN_PATTERN_IDS: Readonly<Record<string, string>> = {
+  wanzi: '万字纹',
+  wanbufang: '万字不到头',
+  bagua: '八卦纹',
+  babao: '八宝纹',
+  juancao: '卷草纹',
+  tuanhua: '团花纹',
+  lianzhu: '联珠纹',
+  guibei: '龟背纹',
+}
 
 /** 主/副图案下拉里的「中国传统纹样」分区取值（不含 `none`）。 */
 export const TEXTURE_CN_PATTERN_OPTIONS: TextureCnPatternId[] = [
   'huiwen',
   'yunwen',
-  'shuiwen',
-  'wanzi',
-  'guibei',
-  'fangsheng',
-  'panchang',
-  'chanzhi',
-  'juancao',
   'ruyi',
+  'bianfu',
   'tongqian',
+  'shuiwen',
   'binglie',
-  'lianzhu',
-  'tuanhua',
+  'chanzhi',
+  'lianhua',
+  'meihua',
   'baoxiang',
-  'babao',
-  'bagua',
-  'wanbufang',
+  'haitang',
+  'yulin',
+  'panchang',
+  'fangsheng',
+  'hudie',
+  'zhuye',
+  'hulu',
 ]
 
 export const TEXTURE_CN_PATTERN_LABELS: Record<TextureCnPatternId, string> = {
   huiwen: '回纹',
   yunwen: '云纹',
-  shuiwen: '水波纹',
-  wanzi: '万字纹',
-  guibei: '龟背纹',
-  fangsheng: '方胜纹',
-  panchang: '盘长纹',
-  chanzhi: '缠枝纹',
-  juancao: '卷草纹',
   ruyi: '如意纹',
+  bianfu: '蝙蝠纹',
   tongqian: '铜钱纹',
+  shuiwen: '水波纹',
   binglie: '冰裂纹',
-  lianzhu: '联珠纹',
-  tuanhua: '团花纹',
+  chanzhi: '缠枝纹',
+  lianhua: '莲花纹',
+  meihua: '梅花纹',
   baoxiang: '宝相花',
-  babao: '八宝纹',
-  bagua: '八卦纹',
-  wanbufang: '万字不到头',
+  haitang: '海棠纹',
+  yulin: '鱼鳞纹',
+  panchang: '盘长纹',
+  fangsheng: '方胜纹',
+  hudie: '蝴蝶纹',
+  zhuye: '竹叶纹',
+  hulu: '葫芦纹',
 }
 
 /** 每个纹样的中文释义，用作管理端卡片的 title 提示。 */
 export const TEXTURE_CN_PATTERN_NOTES: Record<TextureCnPatternId, string> = {
   huiwen: '回字连续不断，寓意富贵不断头',
   yunwen: '云气舒卷，寓意祥瑞如意',
+  ruyi: '如意头形，寓意事事如意',
+  bianfu: '蝠谐音「福」，五蝠捧寿是最常见的吉祥构图',
+  tongqian: '外圆内方，寓意财源广进',
   shuiwen: '层层水波，寓意绵延不绝',
-  wanzi: '「卍」字连缀，寓意万福万寿',
-  guibei: '六边形如龟甲，寓意长寿坚固',
-  fangsheng: '两菱相叠，寓意同心相连、优胜',
-  panchang: '绳结回环无端，寓意长久永恒',
-  chanzhi: '枝蔓缠绕连绵，寓意生生不息',
-  juancao: '卷曲草叶，寓意柔韧生长',
-  ruyi: '如意云头，寓意称心如意',
-  tongqian: '古钱交错，寓意招财进宝',
-  binglie: '冰面裂纹，寓意清雅孤高',
-  lianzhu: '珠连成串，寓意团圆圆满',
-  tuanhua: '团簇花形，寓意圆满团聚',
-  baoxiang: '层瓣宝花，寓意富贵吉祥',
-  babao: '八件法宝，寓意吉祥护佑',
-  bagua: '八卦爻象，寓意趋吉避凶',
-  wanbufang: '万字相连不断头，寓意福寿绵长',
+  binglie: '冰面开片，寓意清雅脱俗',
+  chanzhi: '枝蔓缠绕，寓意生生不息',
+  lianhua: '出水芙蓉，寓意清净高洁',
+  meihua: '五瓣寒梅，寓意坚韧与五福',
+  baoxiang: '复合花形，寓意端庄圆满',
+  haitang: '四瓣海棠，寓意富贵满堂',
+  yulin: '鱼鳞叠压，寓意年年有余',
+  panchang: '回环无端，寓意长久不断',
+  fangsheng: '两菱相叠，寓意同心相胜',
+  hudie: '蝶恋花间，寓意美满姻缘',
+  zhuye: '修竹清影，寓意虚心有节',
+  hulu: '葫芦谐音「福禄」，寓意多子多福',
 }
 
-interface CnPattern {
+export interface CnPattern {
   width: number
   height: number
   svg: (lineColor: string) => string
 }
 
 export const TEXTURE_CN_PATTERNS: Record<TextureCnPatternId, CnPattern> = {
-  // 回纹 —— 嵌套方环（回字），角与中心重复，接缝即方环外沿。
+  // 回纹 —— 回字嵌套折线，一个瓦片一个完整回字。
   huiwen: {
-    width: 60,
-    height: 60,
-    svg: (c) =>
-      wrap(
-        60,
-        60,
-        `<g ${st(c, 0.5, 1.2)}>` +
-          tileGrid(
-            60,
-            60,
-            (x, y) =>
-              `<rect x='${n(x - 13)}' y='${n(y - 13)}' width='26' height='26'/>` +
-              `<rect x='${n(x - 7)}' y='${n(y - 7)}' width='14' height='14' stroke-opacity='.7'/>`,
-          ) +
-          `</g><g ${fl(c, 0.35)}>` +
-          tileGrid(60, 60, (x, y) => dot(x, y, 1.4)) +
-          `</g>`,
-      ),
+    width: 40,
+    height: 40,
+    svg: (c) => wrap(40, 40, cp(c, 'M3 37V3H37V37H11V11H29V29H19V19', 0.55, 1.3)),
   },
 
-  // 云纹 —— 连续云头（三连弧），两行错位叠出流动感。
+  // 云纹 —— 两个云头错落，小云头补右下空位。
   yunwen: {
     width: 80,
-    height: 40,
-    svg: (c) =>
-      wrap(
-        80,
-        40,
-        `<g ${st(c, 0.5, 1.2)}>` +
-          `<path d='M0 20c6-9 14-9 20 0s14 9 20 0 14-9 20 0 14 9 20 0'/>` +
-          `<path d='M0 30c6-9 14-9 20 0s14 9 20 0 14-9 20 0 14 9 20 0' stroke-opacity='.35'/>` +
-          `<path d='M0 10c6-9 14-9 20 0s14 9 20 0 14-9 20 0 14 9 20 0' stroke-opacity='.35'/>` +
-          `</g><g ${fl(c, 0.4)}>` +
-          tileGrid(
-            80,
-            40,
-            (x, y) => dot(x, y, 1.6),
-            [
-              [0.25, 0],
-              [0.75, 0],
-              [0.25, 1],
-              [0.75, 1],
-            ],
-          ) +
-          `</g>`,
-      ),
-  },
-
-  // 水波纹 —— 密排短波，上下层反向，形成粼粼水面。
-  shuiwen: {
-    width: 40,
-    height: 20,
-    svg: (c) =>
-      wrap(
-        40,
-        20,
-        `<g ${st(c, 0.45, 1.1)}>` +
-          `<path d='M0 6q5-5 10 0t10 0 10 0 10 0'/>` +
-          `<path d='M0 14q5 5 10 0t10 0 10 0 10 0' stroke-opacity='.55'/>` +
-          `</g>`,
-      ),
-  },
-
-  // 万字纹 —— 「卍」在网格点重复，四臂向外延展成连续锦底。
-  wanzi: {
-    width: 60,
     height: 60,
     svg: (c) => {
-      const swastika = (x: number, y: number, s: number): string =>
-        `<g transform='translate(${n(x)} ${n(y)}) scale(${n(s)})'>` +
-        seg(-8, 0, 8, 0) +
-        seg(0, -8, 0, 8) +
-        seg(0, -8, 8, -8) +
-        seg(8, 0, 8, 8) +
-        seg(0, 8, -8, 8) +
-        seg(-8, 0, -8, -8) +
-        `</g>`
+      const head =
+        cp(c, 'M26 30C26 22 36 20 40 26C43 31 37 35 33 32C31 30 33 27 35 28') +
+        cp(c, 'M26 30C16 30 12 38 20 41C26 43 32 40 40 41C52 43 60 38 56 33C53 30 47 31 44 32')
+      return wrap(80, 60, tf(4, -2, 1, 0, head) + tf(54, -1, 0.4, 0, head))
+    },
+  },
+
+  // 如意纹 —— 如意头（双卷 + 中轴）在上中与底部两点重复。
+  ruyi: {
+    width: 40,
+    height: 40,
+    svg: (c) => {
+      const head =
+        cp(c, 'M-14 8C-21 8-21-3-12-3C-12-13 12-13 12-3C21-3 21 8 14 8') +
+        cp(c, 'M-6 8C-6 1 6 1 6 8', 0.35) +
+        dot(0, -4, 1.4)
       return wrap(
-        60,
-        60,
-        `<g ${st(c, 0.5, 1.1)}>` +
-          tileGrid(
-            60,
-            60,
-            (x, y) => swastika(x, y, 1),
-            [
-              [0.25, 0.25],
-              [0.75, 0.75],
-              [0.75, 0.25],
-              [0.25, 0.75],
-            ],
-          ) +
-          `</g><g ${fl(c, 0.3)}>` +
-          tileGrid(
-            60,
-            60,
-            (x, y) => dot(x, y, 1.5),
-            [
-              [0, 0],
-              [1, 0],
-              [0, 1],
-              [1, 1],
-            ],
-          ) +
-          `</g>`,
+        40,
+        40,
+        J(['20 12', '0 32', '40 32'].map((point) => {
+          const [x, y] = point.split(' ').map(Number) as [number, number]
+          return tf(x, y, 0.95, 0, head)
+        })),
       )
     },
   },
 
-  // 龟背纹 —— 六边形蜂窝（龟甲），角点各一个，形成无缝蜂巢。
-  guibei: {
+  // 蝙蝠纹 —— 双蝠对角，翼展向两侧张开。
+  bianfu: {
     width: 60,
     height: 60,
+    svg: (c) => {
+      const bat =
+        cp(c, 'M0 0C-6-8-18-8-24-2C-20-2-18 2-16 4C-14 1-10 1-8 4C-6 1-3 1 0 4') +
+        cp(c, 'M0 0C6-8 18-8 24-2C20-2 18 2 16 4C14 1 10 1 8 4C6 1 3 1 0 4') +
+        `<ellipse cx='0' cy='2' rx='2.4' ry='6' fill='${c}' fill-opacity='.45'/>` +
+        cp(c, 'M-2-3L-3-7M2-3L3-7', 0.5, 0.9)
+      return wrap(60, 60, tf(15, 17, 0.55, -20, bat) + tf(45, 47, 0.55, 20, bat))
+    },
+  },
+
+  // 铜钱纹 —— 外圆内方，四角与中心各一枚。
+  tongqian: {
+    width: 40,
+    height: 40,
+    svg: (c) => {
+      const coin =
+        `<g ${st(c, 0.5, 1)}><circle r='14'/><circle r='11.5' stroke-opacity='.25'/>` +
+        `<rect x='-4' y='-4' width='8' height='8'/></g>`
+      return wrap(
+        40,
+        40,
+        J(['20 20', '0 0', '40 0', '0 40', '40 40'].map((point) => {
+          const [x, y] = point.split(' ').map(Number) as [number, number]
+          return tf(x, y, 1, 0, coin)
+        })),
+      )
+    },
+  },
+
+  // 水波纹 —— 两道错相正弦波。
+  shuiwen: {
+    width: 40,
+    height: 24,
+    svg: (c) =>
+      wrap(40, 24, cp(c, 'M0 6Q10-2 20 6T40 6', 0.5, 1.2) + cp(c, 'M0 18Q10 10 20 18T40 18', 0.32, 1)),
+  },
+
+  // 冰裂纹 —— 不规则折线网格，角点连通到瓦片边缘。
+  binglie: {
+    width: 80,
+    height: 80,
     svg: (c) =>
       wrap(
-        60,
-        60,
-        `<g ${st(c, 0.45, 1.1)}>` +
-          tileGrid(
-            60,
-            60,
-            (x, y) => polygon(x, y, 20, 6, Math.PI / 2),
-            [...CORNERS, [0.5, 0.5]] as ReadonlyArray<readonly [number, number]>,
-          ) +
-          `</g><g ${st(c, 0.28, 0.8)}>` +
-          tileGrid(
-            60,
-            60,
-            (x, y) => polygon(x, y, 10, 6, Math.PI / 2),
-            [...CORNERS, [0.5, 0.5]] as ReadonlyArray<readonly [number, number]>,
-          ) +
-          `</g>`,
+        80,
+        80,
+        cp(
+          c,
+          'M30 0L34 20L62 16L60 0M0 25L34 20M62 16L80 25M34 20L24 48M62 16L52 44M24 48L52 44' +
+            'M0 55L24 48M52 44L70 58M70 58L80 55M24 48L30 80M70 58L60 80',
+          0.5,
+          1.2,
+        ),
       ),
   },
 
-  // 方胜纹 —— 两个菱形错角相叠（古「方胜」首饰形），四角重复。
-  fangsheng: {
-    width: 60,
-    height: 60,
-    svg: (c) =>
-      wrap(
-        60,
-        60,
-        `<g ${st(c, 0.5, 1.2)}>` +
-          tileGrid(60, 60, (x, y) => {
-            const a = polygon(x - 8, y, 11, 4, Math.PI / 4)
-            const b = polygon(x + 8, y, 11, 4, Math.PI / 4)
-            return a + b
-          }) +
-          `</g><g ${fl(c, 0.32)}>` +
-          tileGrid(60, 60, (x, y) => dot(x, y, 1.6)) +
-          `</g>`,
-      ),
-  },
-
-  // 盘长纹 —— 方形回环绳结（盘长结化简），交叉处留白表现「穿插」。
-  panchang: {
-    width: 60,
-    height: 60,
-    svg: (c) =>
-      wrap(
-        60,
-        60,
-        `<g ${st(c, 0.5, 1.2)}>` +
-          `<rect x='10' y='10' width='40' height='40' rx='4'/>` +
-          seg(10, 30, 50, 30) +
-          seg(30, 10, 30, 50) +
-          `<rect x='20' y='20' width='20' height='20' stroke-opacity='.6'/>` +
-          `</g><g ${st(c, 0.3, 0.9)}>` +
-          seg(0, 0, 10, 10) +
-          seg(60, 0, 50, 10) +
-          seg(0, 60, 10, 50) +
-          seg(60, 60, 50, 50) +
-          `</g><g ${fl(c, 0.4)}>` +
-          tileGrid(
-            60,
-            60,
-            (x, y) => dot(x, y, 1.8),
-            [
-              [0.5, 0.5],
-              [0, 0],
-              [1, 0],
-              [0, 1],
-              [1, 1],
-            ],
-          ) +
-          `</g>`,
-      ),
-  },
-
-  // 缠枝纹 —— S 形枝蔓 + 叶片，纵向连续缠绕。
+  // 缠枝纹 —— 主轴连续 S 曲线，叶与花苞沿枝分布。
   chanzhi: {
     width: 60,
-    height: 60,
-    svg: (c) =>
-      wrap(
-        60,
-        60,
-        `<g ${st(c, 0.48, 1.1)}>` +
-          `<path d='M0 30c15-22 45-22 60 0'/>` +
-          `<path d='M0 30c15 22 45 22 60 0' stroke-opacity='.5'/>` +
-          `<path d='M30 0c-22 15-22 45 0 60' stroke-opacity='.5'/>` +
-          `</g><g ${fl(c, 0.3)}>` +
-          `<path d='M22 20c6-2 10 2 10 8-6 2-10-2-10-8Z'/>` +
-          `<path d='M38 40c-6 2-10-2-10-8 6-2 10 2 10 8Z'/>` +
-          `</g><g ${fl(c, 0.42)}>` +
-          tileGrid(
-            60,
-            60,
-            (x, y) => dot(x, y, 1.6),
-            [
-              [0, 0],
-              [1, 0],
-              [0, 1],
-              [1, 1],
-              [0.5, 0.5],
-            ],
-          ) +
-          `</g>`,
-      ),
-  },
-
-  // 卷草纹 —— 双螺卷 + 连接叶，传统的「忍冬卷草」化简。
-  juancao: {
-    width: 60,
-    height: 60,
-    svg: (c) =>
-      wrap(
-        60,
-        60,
-        `<g ${st(c, 0.48, 1.1)}>` +
-          `<path d='M30 30a8 8 0 1 1 8-8 5 5 0 1 0 5 5'/>` +
-          `<path d='M30 30a8 8 0 1 0-8 8 5 5 0 1 1-5-5' stroke-opacity='.6'/>` +
-          `<path d='M0 30a8 8 0 1 1 8-8'/>` +
-          `<path d='M60 30a8 8 0 1 0-8 8'/>` +
-          `</g><g ${fl(c, 0.28)}>` +
-          tileGrid(
-            60,
-            60,
-            (x, y) => dot(x, y, 1.4),
-            [
-              [0.5, 0],
-              [0.5, 1],
-              [0, 0.5],
-              [1, 0.5],
-            ],
-          ) +
-          `</g>`,
-      ),
-  },
-
-  // 如意纹 —— 三瓣云头（如意头），四角与中心重复。
-  ruyi: {
-    width: 60,
-    height: 60,
-    svg: (c) =>
-      wrap(
-        60,
-        60,
-        `<g ${st(c, 0.5, 1.2)}>` +
-          tileGrid(60, 60, (x, y) => {
-            const head =
-              `<path d='M${n(x - 12)} ${n(y + 6)}a7 7 0 0 1 7-11 7 7 0 0 1 5 3 7 7 0 0 1 5-3 7 7 0 0 1 7 11'/>`
-            return head + seg(x, y + 6, x, y + 13)
-          }) +
-          `</g><g ${fl(c, 0.4)}>` +
-          tileGrid(60, 60, (x, y) => dot(x, y + 2, 1.5)) +
-          `</g>`,
-      ),
-  },
-
-  // 铜钱纹 —— 圆形古钱交错相套，中间方孔。
-  tongqian: {
-    width: 48,
-    height: 48,
-    svg: (c) =>
-      wrap(
-        48,
-        48,
-        `<g ${st(c, 0.45, 1.1)}>` +
-          tileGrid(48, 48, (x, y) => `<circle cx='${n(x)}' cy='${n(y)}' r='11'/>`) +
-          tileGrid(
-            48,
-            48,
-            (x, y) => `<rect x='${n(x - 3.2)}' y='${n(y - 3.2)}' width='6.4' height='6.4'/>`,
-          ) +
-          `</g><g ${fl(c, 0.32)}>` +
-          tileGrid(
-            48,
-            48,
-            (x, y) => dot(x, y, 1.2),
-            [
-              [0.5, 0],
-              [0.5, 1],
-              [0, 0.5],
-              [1, 0.5],
-            ],
-          ) +
-          `</g>`,
-      ),
-  },
-
-  // 冰裂纹 —— 折线切割的碎冰，坐标固定，四边接点对齐。
-  binglie: {
-    width: 60,
-    height: 60,
-    svg: (c) =>
-      wrap(
-        60,
-        60,
-        `<g ${st(c, 0.42, 1)}>` +
-          seg(0, 12, 18, 22) +
-          seg(18, 22, 33, 8) +
-          seg(33, 8, 60, 16) +
-          seg(18, 22, 12, 42) +
-          seg(12, 42, 34, 50) +
-          seg(34, 50, 44, 30) +
-          seg(44, 30, 33, 8) +
-          seg(34, 50, 60, 44) +
-          seg(0, 32, 12, 42) +
-          `</g><g ${st(c, 0.26, 0.8)}>` +
-          seg(44, 30, 60, 32) +
-          seg(0, 12, 0, 32) +
-          seg(18, 22, 20, 0) +
-          `</g>`,
-      ),
-  },
-
-  // 联珠纹 —— 珠串横向连线，上下两行错位，古波斯-唐式联珠。
-  lianzhu: {
-    width: 40,
     height: 40,
     svg: (c) =>
       wrap(
+        60,
         40,
-        40,
-        `<g ${st(c, 0.42, 1)}>` +
-          seg(0, 10, 40, 10) +
-          seg(0, 30, 40, 30) +
-          `</g><g ${st(c, 0.55, 1.1)}>` +
-          `<circle cx='10' cy='10' r='3.6'/><circle cx='30' cy='30' r='3.6'/>` +
-          `<circle cx='30' cy='10' r='2.4'/><circle cx='10' cy='30' r='2.4'/>` +
-          `</g><g ${fl(c, 0.3)}>` +
-          `<circle cx='0' cy='20' r='2'/><circle cx='40' cy='20' r='2'/>` +
-          `<circle cx='20' cy='0' r='2'/><circle cx='20' cy='40' r='2'/>` +
-          `</g>`,
+        fdef(c) +
+          cp(c, 'M0 20C10 6 20 6 30 20S50 34 60 20', 0.55, 1.2) +
+          use('l', 15, 11, 0.6, -40) +
+          use('l', 45, 29, 0.6, 140) +
+          use('l', 23, 16, 0.5, 35) +
+          use('l', 37, 24, 0.5, 215) +
+          dot(30, 20, 2),
       ),
   },
 
-  // 团花纹 —— 圆形团簇：外环 + 八向短瓣 + 花心。
-  tuanhua: {
-    width: 80,
-    height: 80,
-    svg: (c) =>
-      wrap(
-        80,
-        80,
-        `<g ${st(c, 0.5, 1.2)}>` +
-          tileGrid(
-            80,
-            80,
-            (x, y) => {
-              const petals: string[] = []
-              for (let i = 0; i < 8; i += 1) {
-                const a = (i * Math.PI) / 4
-                petals.push(
-                  seg(
-                    x + 9 * Math.cos(a),
-                    y + 9 * Math.sin(a),
-                    x + 17 * Math.cos(a),
-                    y + 17 * Math.sin(a),
-                  ),
-                )
-              }
-              return `<circle cx='${n(x)}' cy='${n(y)}' r='9'/>` +
-                `<circle cx='${n(x)}' cy='${n(y)}' r='17' stroke-opacity='.6'/>` +
-                petals.join('')
-            },
-            [...CORNERS, [0.5, 0.5]] as ReadonlyArray<readonly [number, number]>,
-          ) +
-          `</g><g ${fl(c, 0.4)}>` +
-          tileGrid(
-            80,
-            80,
-            (x, y) => dot(x, y, 2.2),
-            [...CORNERS, [0.5, 0.5]] as ReadonlyArray<readonly [number, number]>,
-          ) +
-          `</g>`,
-      ),
+  // 莲花纹 —— 五瓣仰莲，花心与底弧。
+  lianhua: {
+    width: 60,
+    height: 60,
+    svg: (c) => {
+      const petal = 'M0 0C-7-6-7-15 0-22C7-15 7-6 0 0Z'
+      const petals: ReadonlyArray<readonly [number, number]> = [
+        [-70, 0.8],
+        [70, 0.8],
+        [-35, 0.92],
+        [35, 0.92],
+        [0, 1],
+      ]
+      return wrap(
+        60,
+        60,
+        J(petals.map(([rotate, scale]) => tf(30, 46, scale, rotate, cp(c, petal, 0.55, 1.1)))) +
+          dot(30, 46, 2) +
+          cp(c, 'M10 54Q30 60 50 54', 0.3, 1),
+      )
+    },
   },
 
-  // 宝相花 —— 层瓣宝相：内四瓣 + 外八瓣 + 同心环，唐代宝相花化简。
+  // 梅花纹 —— 五圆环梅花，四角各一枚缩小版。
+  meihua: {
+    width: 48,
+    height: 48,
+    svg: (c) => {
+      const flower =
+        `<g ${st(c, 0.55, 1.1)}>` +
+        J(R(5).map((i) => `<circle cx='0' cy='-7' r='5.5' transform='rotate(${i * 72})'/>`)) +
+        `<circle cx='0' cy='0' r='1.6' fill='${c}' fill-opacity='.5'/>` +
+        J(
+          R(5).map(
+            (i) =>
+              `<circle cx='0' cy='-3.6' r='.7' fill='${c}' fill-opacity='.5' transform='rotate(${i * 72})'/>`,
+          ),
+        ) +
+        `</g>`
+      const corners: ReadonlyArray<readonly [number, number]> = [
+        [0, 0],
+        [48, 0],
+        [0, 48],
+        [48, 48],
+      ]
+      return wrap(
+        48,
+        48,
+        tf(24, 24, 1, 0, flower) +
+          J(corners.map(([x, y]) => tf(x, y, 0.6, 0, flower))),
+      )
+    },
+  },
+
+  // 宝相花 —— 八瓣大花 + 八片小瓣 + 圆心，四角缩小版。
   baoxiang: {
     width: 80,
     height: 80,
-    svg: (c) =>
-      wrap(
-        80,
-        80,
-        `<g ${st(c, 0.48, 1.15)}>` +
-          tileGrid(80, 80, (x, y) => {
-            const inner: string[] = []
-            for (let i = 0; i < 4; i += 1) {
-              const a = (i * Math.PI) / 2 + Math.PI / 4
-              inner.push(
-                `<path d='M${n(x)} ${n(y)}L${n(x + 8 * Math.cos(a))} ${n(y + 8 * Math.sin(a))}' stroke-opacity='.85'/>`,
-              )
-            }
-            const outer: string[] = []
-            for (let i = 0; i < 8; i += 1) {
-              const a = (i * Math.PI) / 4
-              const [px, py] = [x + 13 * Math.cos(a), y + 13 * Math.sin(a)]
-              outer.push(`<ellipse cx='${n(px)}' cy='${n(py)}' rx='3.4' ry='5.6' transform='rotate(${n((a * 180) / Math.PI)} ${n(px)} ${n(py)})'/>`)
-            }
-            return `<circle cx='${n(x)}' cy='${n(y)}' r='4'/>` +
-              `<circle cx='${n(x)}' cy='${n(y)}' r='9' stroke-opacity='.7'/>` +
-              `<circle cx='${n(x)}' cy='${n(y)}' r='19' stroke-opacity='.5'/>` +
-              inner.join('') + outer.join('')
-          }) +
-          `</g><g ${fl(c, 0.38)}>` +
-          tileGrid(80, 80, (x, y) => dot(x, y, 1.8)) +
-          `</g>`,
-      ),
-  },
-
-  // 八宝纹 —— 八个法宝符号（轮/螺/伞/盖/花/瓶/鱼/结）用几何简化表示。
-  babao: {
-    width: 80,
-    height: 80,
     svg: (c) => {
-      const glyph = (kind: number, x: number, y: number): string => {
-        switch (kind % 8) {
-          case 0: // 轮
-            return `<circle cx='${n(x)}' cy='${n(y)}' r='5'/>` + seg(x - 7, y, x + 7, y) + seg(x, y - 7, x, y + 7)
-          case 1: // 螺
-            return `<path d='M${n(x - 5)} ${n(y + 3)}a5 5 0 1 1 5 5'/>`
-          case 2: // 伞
-            return `<path d='M${n(x - 6)} ${n(y + 2)}a6 6 0 0 1 12 0z'/>` + seg(x, y + 2, x, y + 7)
-          case 3: // 盖
-            return `<path d='M${n(x - 6)} ${n(y)}h12'/>` + `<path d='M${n(x - 4)} ${n(y + 4)}h8'/>`
-          case 4: // 花
-            return `<circle cx='${n(x)}' cy='${n(y)}' r='2.4'/>` + polygon(x, y, 6, 4, Math.PI / 4)
-          case 5: // 瓶
-            return `<path d='M${n(x - 3)} ${n(y - 6)}h6l-1 4 2 3v4h-8v-4l2-3z'/>`
-          case 6: // 鱼
-            return `<path d='M${n(x - 7)} ${n(y)}q5-5 10 0t-10 0'/>`
-          default: // 结
-            return `<rect x='${n(x - 5)}' y='${n(y - 5)}' width='10' height='10' rx='2'/>` + seg(x - 5, y, x + 5, y) + seg(x, y - 5, x, y + 5)
-        }
-      }
-      const spots: Array<[number, number]> = [
-        [0.25, 0.25],
-        [0.75, 0.25],
-        [0.25, 0.75],
-        [0.75, 0.75],
-        [0.5, 0.12],
-        [0.5, 0.88],
-        [0.12, 0.5],
-        [0.88, 0.5],
+      const corners: ReadonlyArray<readonly [number, number]> = [
+        [0, 0],
+        [80, 0],
+        [0, 80],
+        [80, 80],
       ]
       return wrap(
         80,
         80,
-        `<g ${st(c, 0.5, 1.1)}>` +
-          spots.map(([fx, fy], i) => glyph(i, fx * 80, fy * 80)).join('') +
-          `</g><g ${fl(c, 0.3)}>` +
-          tileGrid(
-            80,
-            80,
-            (x, y) => dot(x, y, 1.4),
-            [...CORNERS, [0.5, 0.5]] as ReadonlyArray<readonly [number, number]>,
+        `<defs><g id='b' ${st(c, 0.5, 1.1)}>` +
+          J(R(8).map((i) => `<ellipse cx='0' cy='-21' rx='7' ry='13' transform='rotate(${i * 45})'/>`)) +
+          J(
+            R(8).map(
+              (i) =>
+                `<ellipse cx='0' cy='-11' rx='4.5' ry='8' stroke-opacity='.3' ` +
+                `transform='rotate(${i * 45 + 22.5})'/>`,
+            ),
           ) +
-          `</g>`,
+          `<circle r='5'/><circle r='1.8' fill='${c}' fill-opacity='.5'/></g></defs>` +
+          use('b', 40, 40, 0.75) +
+          J(corners.map(([x, y]) => use('b', x, y, 0.5))),
       )
     },
   },
 
-  // 八卦纹 —— 环形三爻（乾/坤/离/坎四正卦），中心太极圈。
-  bagua: {
-    width: 80,
-    height: 80,
+  // 海棠纹 —— 四瓣海棠（圆弧菱形）+ 花心。
+  haitang: {
+    width: 40,
+    height: 40,
     svg: (c) => {
-      const trigram = (x: number, y: number, broken: boolean[]): string => {
-        const bars = broken.map((isBroken, i) => {
-          const yy = y + i * 4
-          return isBroken
-            ? seg(x - 8, yy, x - 1.6, yy) + seg(x + 1.6, yy, x + 8, yy)
-            : seg(x - 8, yy, x + 8, yy)
-        })
-        return bars.join('')
-      }
+      const flower =
+        cp(c, 'M0-12A8 8 0 0 1 12 0A8 8 0 0 1 0 12A8 8 0 0 1-12 0A8 8 0 0 1 0-12Z', 0.55, 1.2) +
+        `<circle r='2.4' fill='none' stroke='${c}' stroke-opacity='.4'/>` +
+        `<circle r='.9' fill='${c}' fill-opacity='.5'/>`
       return wrap(
-        80,
-        80,
-        `<g ${st(c, 0.5, 1.1)}>` +
-          `<circle cx='40' cy='40' r='9'/>` +
-          `<path d='M40 31a9 9 0 0 1 0 18 4.5 4.5 0 0 1 0-9 4.5 4.5 0 0 0 0-9Z' fill='${c}' fill-opacity='.35' stroke='none'/>` +
-          `<g transform='translate(40 10)'>${trigram(0, -3, [false, false, false])}</g>` +
-          `<g transform='translate(40 64)'>${trigram(0, -3, [true, true, true])}</g>` +
-          `<g transform='translate(10 40)'>${trigram(0, -1, [false, true, false])}</g>` +
-          `<g transform='translate(64 40)'>${trigram(0, -1, [true, false, true])}</g>` +
-          `</g><g ${fl(c, 0.3)}>` +
-          tileGrid(
-            80,
-            80,
-            (x, y) => dot(x, y, 1.5),
-            [
-              [0, 0],
-              [1, 0],
-              [0, 1],
-              [1, 1],
-            ],
-          ) +
-          `</g>`,
+        40,
+        40,
+        J(['20 20', '0 0', '40 0', '0 40', '40 40'].map((point) => {
+          const [x, y] = point.split(' ').map(Number) as [number, number]
+          return tf(x, y, 0.75, 0, flower)
+        })),
       )
     },
   },
 
-  // 万字不到头 —— 「卍」四向相连，无起无终，织锦常用底纹。
-  wanbufang: {
+  // 鱼鳞纹 —— 三层同心半圆叠压，上下行错半格。
+  yulin: {
+    width: 40,
+    height: 20,
+    svg: (c) => {
+      const arc = (x: number, y: number): string =>
+        ([20, 13, 6] as const)
+          .map((r, i) => cp(c, `M${x - r} ${y}A${r} ${r} 0 0 0 ${x + r} ${y}`, 0.5 - i * 0.12, 1))
+          .join('')
+      return wrap(40, 20, arc(20, 0) + arc(0, 10) + arc(40, 10) + arc(0, -10) + arc(40, -10))
+    },
+  },
+
+  // 盘长纹 —— 方框 + 内菱 + 四边延伸线，四角一点。
+  panchang: {
+    width: 40,
+    height: 40,
+    svg: (c) => {
+      const corners: ReadonlyArray<readonly [number, number]> = [
+        [0, 0],
+        [40, 0],
+        [0, 40],
+        [40, 40],
+      ]
+      return wrap(
+        40,
+        40,
+        cp(c, 'M10 10H30V30H10Z M10 20H30M20 10V30', 0.5, 1.1) +
+          cp(c, 'M20 10L30 20L20 30L10 20Z', 0.4, 1) +
+          cp(c, 'M0 20H10M30 20H40M20 0V10M20 30V40', 0.4, 1) +
+          dot(20, 20, 1.8) +
+          J(corners.map(([x, y]) => dot(x, y, 2))),
+      )
+    },
+  },
+
+  // 方胜纹 —— 两菱左右相叠成组，四角与中点各一组。
+  fangsheng: {
+    width: 50,
+    height: 40,
+    svg: (c) => {
+      const diamond =
+        `<path d='M0-12L12 0 0 12-12 0Z'/><path d='M0-6L6 0 0 6-6 0Z' stroke-opacity='.3'/>`
+      return wrap(
+        50,
+        40,
+        `<defs><g id='p' ${st(c, 0.5, 1.1)}><g transform='translate(-8 0)'>${diamond}</g>` +
+          `<g transform='translate(8 0)'>${diamond}</g></g></defs>` +
+          J(
+            (['25 10', '0 30', '50 30', '25 50'] as const).map((point) => {
+              const [x, y] = point.split(' ').map(Number) as [number, number]
+              return use('p', x, y)
+            }),
+          ),
+      )
+    },
+  },
+
+  // 蝴蝶纹 —— 上下双翅各一对椭圆，躯干竖直。
+  hudie: {
+    width: 60,
+    height: 60,
+    svg: (c) =>
+      wrap(
+        60,
+        60,
+        `<g transform='translate(30 30)'><g ${st(c, 0.55, 1.1)}>` +
+          J(
+            ([-1, 1] as const).map(
+              (s) =>
+                `<ellipse cx='${s * 12}' cy='-5' rx='11' ry='7' transform='rotate(${-s * 30} ${s * 12} -5)'/>` +
+                `<ellipse cx='${s * 9}' cy='8' rx='8' ry='6' transform='rotate(${s * 30} ${s * 9} 8)'/>` +
+                `<circle cx='${s * 14}' cy='-6' r='2' fill='${c}' fill-opacity='.4'/>`,
+            ),
+          ) +
+          cp(c, 'M0-8Q-3-14-6-14M0-8Q3-14 6-14', 0.5, 0.9) +
+          `</g><ellipse rx='1.8' ry='9' fill='${c}' fill-opacity='.5'/></g>`,
+      ),
+  },
+
+  // 竹叶纹 —— 斜向竹枝，三处各两片叶。
+  zhuye: {
     width: 60,
     height: 60,
     svg: (c) => {
-      const arm = (x: number, y: number, dir: number): string =>
-        `<g transform='translate(${n(x)} ${n(y)}) rotate(${dir * 90})'>` +
-        seg(0, 0, 0, -14) +
-        seg(0, -14, 7, -14) +
-        `</g>`
+      const leaf =
+        `<path d='M0 0C4-3 14-3 22 0C14 3 4 3 0 0Z' fill='${c}' fill-opacity='.18' ` +
+        `stroke='${c}' stroke-opacity='.5' stroke-width='.9'/>`
+      const spots: ReadonlyArray<readonly [number, number]> = [
+        [16, 44],
+        [30, 30],
+        [44, 16],
+      ]
       return wrap(
         60,
         60,
-        `<g ${st(c, 0.48, 1.1)}>` +
-          tileGrid(
-            60,
-            60,
-            (x, y) => arm(x, y, 0) + arm(x, y, 1) + arm(x, y, 2) + arm(x, y, 3),
-            [...CORNERS, ...MIDS, [0.5, 0.5]] as ReadonlyArray<readonly [number, number]>,
+        cp(c, 'M0 60L60 0', 0.5, 1.3) +
+          J(spots.map(([x, y]) => tf(x, y, 0.7, -85, leaf) + tf(x, y, 0.7, -5, leaf))),
+      )
+    },
+  },
+
+  // 葫芦纹 —— 上小下大双球 + 藤蔓 + 底弧，四角一点。
+  hulu: {
+    width: 50,
+    height: 50,
+    svg: (c) => {
+      const corners: ReadonlyArray<readonly [number, number]> = [
+        [0, 0],
+        [50, 0],
+        [0, 50],
+        [50, 50],
+      ]
+      return wrap(
+        50,
+        50,
+        tf(
+          25,
+          28,
+          1,
+          0,
+          cp(
+            c,
+            'M-4-13C-9-13-10-5-5-3C-13 0-13 14 0 14C13 14 13 0 5-3C10-5 9-13 4-13C2-15-2-15-4-13Z',
+            0.55,
+            1.2,
           ) +
-          `</g><g ${fl(c, 0.34)}>` +
-          tileGrid(60, 60, (x, y) => dot(x, y, 1.8)) +
-          `</g>`,
+            cp(c, 'M3-14C6-19 12-17 10-13', 0.5, 1) +
+            cp(c, 'M-8 6Q0 9 8 6', 0.3, 0.9),
+        ) +
+          J(corners.map(([x, y]) => dot(x, y, 1.6))),
       )
     },
   },
@@ -719,9 +534,17 @@ export function textureCnTileSize(
   }
 }
 
-/** 生成「中国传统纹样」的 SVG 源码。 */
+/**
+ * 生成「中国传统纹样」的 SVG 源码。
+ * 已下线的旧 id（见 `LEGACY_CN_PATTERN_IDS`）与未知 id 都返回空串，前台按「无」处理。
+ */
 export function textureCnPatternSvg(pattern: string, lineColor: string): string {
   const definition = TEXTURE_CN_PATTERNS[pattern as TextureCnPatternId]
   if (!definition) return ''
   return definition.svg(lineColor || '#e9d8a6')
+}
+
+/** 是否是已下线的旧纹样 id（管理端用来提示「该纹样已下线」）。 */
+export function isLegacyCnPattern(pattern: string): boolean {
+  return pattern in LEGACY_CN_PATTERN_IDS
 }

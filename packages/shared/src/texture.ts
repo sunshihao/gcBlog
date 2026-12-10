@@ -15,6 +15,13 @@ import {
   textureCnTileSize,
   type TextureCnPatternId,
 } from './texture-cn.ts'
+import {
+  isImagePattern,
+  TEXTURE_IMAGE_PATTERN_OPTIONS,
+  textureImagePatternSvg,
+  textureImageTileSize,
+  type TextureImagePatternId,
+} from './texture-render.ts'
 
 export type TexturePatternId =
   | 'none'
@@ -372,20 +379,34 @@ const PATTERNS: Record<Exclude<TexturePatternId, 'none'>, TexturePattern> = {
 }
 
 /** 图案的原始平铺尺寸（px，scale=100 时）。`none` 返回 null。 */
+/** 按 `bg_pattern_scale`（50–200）放大/缩小瓦片尺寸。 */
+function applyScale(
+  base: { width: number; height: number },
+  scale: number,
+): { width: number; height: number } {
+  const factor = Math.min(400, Math.max(25, scale)) / 100
+  return {
+    width: Math.round(base.width * factor),
+    height: Math.round(base.height * factor),
+  }
+}
+
 export function textureTileSize(
   pattern: string,
   scale = 100,
+  tileOptions?: { density?: number; stagger?: boolean },
 ): { width: number; height: number } | null {
   if (pattern === 'none') return null
-  // 中国传统纹样（SPEC §6.10 扩展）走独立定义表。
+  // 图片纹样（整幅 path）与线稿纹样走各自的尺寸表。
+  if (isImagePattern(pattern)) {
+    const base = textureImageTileSize(pattern, tileOptions)
+    if (!base) return null
+    return applyScale(base, scale)
+  }
   if (pattern in TEXTURE_CN_PATTERNS) return textureCnTileSize(pattern, scale)
   const definition = PATTERNS[pattern as Exclude<TexturePatternId, 'none'>]
   if (!definition) return null
-  const factor = Math.min(400, Math.max(25, scale)) / 100
-  return {
-    width: Math.round(definition.width * factor),
-    height: Math.round(definition.height * factor),
-  }
+  return applyScale({ width: definition.width, height: definition.height }, scale)
 }
 
 /** 把 SVG 字符串编码成 CSS `url("data:image/svg+xml,…")`。 */
@@ -402,18 +423,20 @@ export function texturePatternUrl(
   pattern: string,
   lineColor: string,
   opacity = 1,
+  tileOptions?: { density?: number; stagger?: boolean },
 ): string {
   if (pattern === 'none') return ''
-  // 中国传统纹样优先（与经典图案 id 不重叠，顺序无副作用）。
-  let source = pattern in TEXTURE_CN_PATTERNS
-    ? textureCnPatternSvg(pattern, lineColor || '#e9d8a6')
-    : PATTERNS[pattern as Exclude<TexturePatternId, 'none'>]?.svg(lineColor || '#e9d8a6') ?? ''
+  // 优先级：图片纹样 → 中国传统纹样 → 经典图案。
+  const source = isImagePattern(pattern)
+    ? textureImagePatternSvg(pattern, lineColor || '#e9d8a6', tileOptions)
+    : pattern in TEXTURE_CN_PATTERNS
+      ? textureCnPatternSvg(pattern, lineColor || '#e9d8a6')
+      : PATTERNS[pattern as Exclude<TexturePatternId, 'none'>]?.svg(lineColor || '#e9d8a6') ?? ''
   if (!source) return ''
-  if (opacity < 1) {
-    const clamped = Math.max(0, opacity)
-    source = source.replace('<svg ', `<svg opacity='${clamped.toFixed(2)}' `)
-  }
-  return textureSvgUrl(source)
+  if (opacity >= 1) return textureSvgUrl(source)
+  const clamped = Math.max(0, opacity)
+  const stamped = source.replace('<svg ', `<svg opacity='${clamped.toFixed(2)}' `)
+  return textureSvgUrl(stamped)
 }
 
 /** 纸张颗粒层的 data-URI；`grain` 为 0–100。 */
@@ -444,7 +467,7 @@ export function textureVignetteLayer(vignette: number): string | null {
 export interface TextureSettings {
   enabled: boolean
   scope: string[]
-  /** 经典图案 id 或中国传统纹样 id（SPEC §6.10 扩展），`none` 表示关闭。 */
+  /** 经典图案 id、中国传统纹样 id 或图片纹样 id，`none` 表示关闭。 */
   pattern: string
   patternSub: string
   patternOpacity: number
@@ -458,6 +481,85 @@ export interface TextureSettings {
   lineColorDark: string
   fixed: boolean
   themeAware: boolean
+  /** 图片纹样专用：平铺疏密，0 最密 / 100 最疏。 */
+  density: number
+  /** 叠加副本强度：0 关；1–50 只横向错半格；51–100 再加纵向。 */
+  offset: number
+  /** 页面内生效区域（与 `scope` 的页面级筛选是两套，可叠加）。 */
+  region: TextureRegion
+  /** 区域范围（%），配合 mask 使用。 */
+  regionRange: number
+  /** 边缘过渡宽度（%）。 */
+  regionFade: number
+  /** 「边框层」区域的层数（1–6）。 */
+  regionLayers: number
+  /** 平铺排列：`grid` 方格 / `stagger` 交错。 */
+  layout: TextureLayout
+}
+
+/** 页面内生效区域。 */
+export type TextureRegion =
+  | 'all'
+  | 'edge'
+  | 'border'
+  | 'center'
+  | 'top'
+  | 'bottom'
+  | 'left'
+  | 'right'
+  | 'corners'
+  | 'diagonal'
+  | 'band'
+
+export const TEXTURE_REGION_OPTIONS: TextureRegion[] = [
+  'all',
+  'edge',
+  'border',
+  'center',
+  'top',
+  'bottom',
+  'left',
+  'right',
+  'corners',
+  'diagonal',
+  'band',
+]
+
+export const TEXTURE_REGION_LABELS: Record<TextureRegion, string> = {
+  all: '全屏',
+  edge: '仅边缘',
+  border: '边框层',
+  center: '仅中心',
+  top: '上半',
+  bottom: '下半',
+  left: '左半',
+  right: '右半',
+  corners: '四角',
+  diagonal: '对角带',
+  band: '横带',
+}
+
+export type TextureLayout = 'grid' | 'stagger'
+
+export const TEXTURE_LAYOUT_OPTIONS: TextureLayout[] = ['grid', 'stagger']
+
+export const TEXTURE_LAYOUT_LABELS: Record<TextureLayout, string> = {
+  grid: '方格',
+  stagger: '交错',
+}
+
+function asRegion(value: unknown, fallback: TextureRegion): TextureRegion {
+  if (typeof value === 'string' && (TEXTURE_REGION_OPTIONS as string[]).includes(value)) {
+    return value as TextureRegion
+  }
+  return fallback
+}
+
+function asLayout(value: unknown, fallback: TextureLayout): TextureLayout {
+  if (typeof value === 'string' && (TEXTURE_LAYOUT_OPTIONS as string[]).includes(value)) {
+    return value as TextureLayout
+  }
+  return fallback
 }
 
 function asNumber(value: unknown, fallback: number): number {
@@ -467,9 +569,10 @@ function asNumber(value: unknown, fallback: number): number {
 
 function asPattern(value: unknown, fallback: string): string {
   if (typeof value !== 'string') return fallback
-  // 经典 8 种 + 中国传统纹样 18 种（SPEC §6.10 扩展）都合法。
+  // 经典 8 种 + 中国传统纹样 18 种 + 图片纹样 9 种都合法。
   if ((TEXTURE_PATTERN_OPTIONS as string[]).includes(value)) return value
   if ((TEXTURE_CN_PATTERN_OPTIONS as string[]).includes(value)) return value
+  if (TEXTURE_IMAGE_PATTERN_OPTIONS.includes(value as TextureImagePatternId)) return value
   return fallback
 }
 
@@ -504,6 +607,13 @@ export function textureSettingsFromValues(values: Record<string, unknown>): Text
         : '#f4efe3',
     fixed: values.bg_texture_fixed !== false,
     themeAware: values.bg_texture_theme_aware !== false,
+    density: asNumber(values.bg_pattern_density, 55),
+    offset: asNumber(values.bg_pattern_offset, 0),
+    region: asRegion(values.bg_texture_region, 'all'),
+    regionRange: asNumber(values.bg_region_range, 50),
+    regionFade: asNumber(values.bg_region_fade, 25),
+    regionLayers: asNumber(values.bg_region_layers, 1),
+    layout: asLayout(values.bg_pattern_layout, 'stagger'),
   }
 }
 
@@ -534,13 +644,22 @@ export function textureCssVariables(
   const grain = Math.min(100, Math.max(0, settings.grain)) / 100
   const vignette = Math.min(100, Math.max(0, settings.vignette))
 
-  const mainUrl = texturePatternUrl(settings.pattern, line, 1)
-  const subUrl = texturePatternUrl(settings.patternSub, line, 1)
-  const mainSize = textureTileSize(settings.pattern, settings.scale)
-  const subTile = textureTileSize(settings.patternSub, settings.scale)
+  const tileOptions = { density: settings.density, stagger: settings.layout === 'stagger' }
+  const mainUrl = texturePatternUrl(settings.pattern, line, 1, tileOptions)
+  const subUrl = texturePatternUrl(settings.patternSub, line, 1, tileOptions)
+  const mainSize = textureTileSize(settings.pattern, settings.scale, tileOptions)
+  const subTile = textureTileSize(settings.patternSub, settings.scale, tileOptions)
   const subSize = subTile
     ? { width: Math.round(subTile.width * 1.8), height: Math.round(subTile.height * 1.8) }
     : null
+
+  const mask = textureRegionMask(settings.region, {
+    range: settings.regionRange,
+    fade: settings.regionFade,
+    layers: settings.regionLayers,
+    frameW: mainSize?.width,
+    frameH: mainSize?.height,
+  })
 
   const layers: string[] = []
   const sizes: string[] = []
@@ -565,6 +684,29 @@ export function textureCssVariables(
     sizes.push(`${mainSize.width}px ${mainSize.height}px`)
     positions.push('0 0')
     repeats.push('repeat')
+
+    // 叠加副本（bg_pattern_offset）：半格错位再压一层。
+    // ::before 只有单一 --tex-opacity，所以要区分强度只能把透明度烘进各层 SVG。
+    // 1–50 只做横向错位；51–100 再补一层纵向错位。
+    const offset = Math.min(100, Math.max(0, settings.offset))
+    if (offset > 0) {
+      const horizontalAlpha = Math.min(1, offset / 50) * mainOpacity
+      if (horizontalAlpha > 0) {
+        layers.push(texturePatternUrl(settings.pattern, line, horizontalAlpha, tileOptions))
+        sizes.push(`${mainSize.width}px ${mainSize.height}px`)
+        positions.push(`${(mainSize.width / 2).toFixed(2)}px 0`)
+        repeats.push('repeat')
+      }
+      if (offset > 50) {
+        const verticalAlpha = ((offset - 50) / 50) * mainOpacity
+        if (verticalAlpha > 0) {
+          layers.push(texturePatternUrl(settings.pattern, line, verticalAlpha, tileOptions))
+          sizes.push(`${mainSize.width}px ${mainSize.height}px`)
+          positions.push(`0 ${(mainSize.height / 2).toFixed(2)}px`)
+          repeats.push('repeat')
+        }
+      }
+    }
   }
   if (settings.patternSub !== 'none' && subOpacity > 0 && subUrl && subSize) {
     layers.push(subUrl)
@@ -589,6 +731,101 @@ export function textureCssVariables(
     '--tex-positions': positions.length > 0 ? positions.join(', ') : '0 0',
     '--tex-repeats': repeats.length > 0 ? repeats.join(', ') : 'repeat',
     '--tex-attachment': settings.fixed ? 'fixed' : 'scroll',
+    '--tex-mask': mask || 'none',
+  }
+}
+
+/**
+ * 生成 `mask-image` 值，把图案限制在页面某个区域（参考页的 `maskCss`）。
+ *
+ * 传入的 `frameW/frameH` 只在「边框层」用得到：那里要按当前窗口算出可用整数格，
+ * 保证边框的宽度正好落在瓦片整数倍上（否则接缝会露白）。
+ *
+ * 返回空串表示不需要 mask（`all` 区域）。
+ */
+export function textureRegionMask(
+  region: TextureRegion,
+  options: {
+    /** 区域范围 10–90（%）。 */
+    range?: number
+    /** 边缘过渡 0–60（%）。 */
+    fade?: number
+    /** 边框层数 1–6。 */
+    layers?: number
+    /** 单格宽（px），边框层用。 */
+    frameW?: number
+    /** 单格高（px），边框层用。 */
+    frameH?: number
+  } = {},
+): string {
+  if (region === 'all') return ''
+
+  const range = Math.min(90, Math.max(10, options.range ?? 50))
+  const fade = Math.min(60, Math.max(0, options.fade ?? 25))
+  const edge = (boundary: number): [number, number] => [
+    Math.max(0, boundary - fade / 2),
+    Math.min(100, boundary + fade / 2),
+  ]
+  const linear = (direction: string, boundary: number): string => {
+    const [from, to] = edge(boundary)
+    return `linear-gradient(${direction},#000 ${from}%,transparent ${to}%)`
+  }
+  const radial = (at: string, boundary: number): string => {
+    const [from, to] = edge(boundary)
+    return `radial-gradient(circle at ${at},#000 ${from}%,transparent ${to}%)`
+  }
+
+  switch (region) {
+    case 'edge': {
+      // 「仅边缘」：四条边各一条渐变，宽度 = range%。
+      // 多层 mask 默认按 union 合成，所以每条只覆盖自己那一侧，四条相加就是边框。
+      const band = range
+      return [
+        `linear-gradient(to bottom,#000 ${band}%,transparent ${band}%)`,
+        `linear-gradient(to top,#000 ${band}%,transparent ${band}%)`,
+        `linear-gradient(to right,#000 ${band}%,transparent ${band}%)`,
+        `linear-gradient(to left,#000 ${band}%,transparent ${band}%)`,
+      ].join(',')
+    }
+    case 'center':
+      return radial('50% 50%', range)
+    case 'top':
+      return linear('to top', range)
+    case 'bottom':
+      return linear('to bottom', range)
+    case 'left':
+      return linear('to left', range)
+    case 'right':
+      return linear('to right', range)
+    case 'corners':
+      return [
+        radial('0% 0%', range),
+        radial('100% 0%', range),
+        radial('0% 100%', range),
+        radial('100% 100%', range),
+      ].join(',')
+    case 'diagonal':
+      return `linear-gradient(135deg,transparent ${range}%,#000 ${range}%,#000 ${100 - range}%,transparent ${100 - range}%)`
+    case 'band': {
+      const half = range / 2
+      return `linear-gradient(to bottom,transparent ${50 - half}%,#000 ${50 - half}%,#000 ${50 + half}%,transparent ${50 + half}%)`
+    }
+    case 'border': {
+      // 「边框层」：四条边各一条硬渐变。
+      // 厚度用**百分比**而不是 px——服务端渲染时不知道视口高，用整数瓦片算出的
+      // 1138px 常常大于视口，会让 mask 变成「全黑 = 全显示」（2026-12-10 实测踩到）。
+      // 每圈折 6%，6 圈封顶 36%，保证任何视口下都还是「框」而不是全屏。
+      const layers = Math.min(6, Math.max(1, options.layers ?? 1))
+      const thickness = Math.round(layers * 6)
+      return [
+        `linear-gradient(to bottom,#000 ${thickness}%,transparent ${thickness}%)`,
+        `linear-gradient(to top,#000 ${thickness}%,transparent ${thickness}%)`,
+        `linear-gradient(to right,#000 ${thickness}%,transparent ${thickness}%)`,
+        `linear-gradient(to left,#000 ${thickness}%,transparent ${thickness}%)`,
+      ].join(',')
+    }
+    default:
+      return ''
   }
 }
 

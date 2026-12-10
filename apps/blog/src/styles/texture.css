@@ -37,17 +37,23 @@ body[data-texture='on'][data-texture-vignette='true'] {
 }
 
 /* Pattern layer. `--tex-sub` is `none` when no sub pattern is configured,
-   which keeps the first background layer present but painting nothing. */
+   which keeps the first background layer present but painting nothing.
+   `--tex-layers*` come from textureCssVariables() and already encode the
+   main pattern plus any 叠加副本 (bg_pattern_offset) layers. */
 body[data-texture='on']::before {
   content: "";
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background:
-    var(--tex-sub) 23px 17px / var(--tex-sub-size) repeat,
-    var(--tex-pattern) 0 0 / var(--tex-size) repeat;
+  background-image: var(--tex-layers);
+  background-size: var(--tex-sizes);
+  background-position: var(--tex-positions);
+  background-repeat: var(--tex-repeats);
   opacity: var(--tex-opacity);
+  /* 「生效区域」：none 时整页可见（mask 不参与合成）。 */
+  -webkit-mask-image: var(--tex-mask, none);
+  mask-image: var(--tex-mask, none);
 }
 
 /* Light theme guard: global.css's `:root[data-theme="light"] body::before`
@@ -59,10 +65,13 @@ body[data-texture='on']::before {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background:
-    var(--tex-sub) 23px 17px / var(--tex-sub-size) repeat,
-    var(--tex-pattern) 0 0 / var(--tex-size) repeat;
+  background-image: var(--tex-layers);
+  background-size: var(--tex-sizes);
+  background-position: var(--tex-positions);
+  background-repeat: var(--tex-repeats);
   opacity: var(--tex-opacity);
+  -webkit-mask-image: var(--tex-mask, none);
+  mask-image: var(--tex-mask, none);
 }
 
 /* Grain layer: constant feTurbulence tile, opacity from --tex-grain.
