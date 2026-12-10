@@ -659,6 +659,8 @@ export function textureCssVariables(
     layers: settings.regionLayers,
     frameW: mainSize?.width,
     frameH: mainSize?.height,
+    // 原页 `unit`：图片纹样且「方格」排列时按整格算，其余按半格。
+    unit: isImagePattern(settings.pattern) && settings.layout === 'grid' ? 1 : 0.5,
   })
 
   const layers: string[] = []
@@ -736,12 +738,18 @@ export function textureCssVariables(
 }
 
 /**
- * 生成 `mask-image` 值，把图案限制在页面某个区域（参考页的 `maskCss`）。
+ * 生成 `mask-image` 值，把图案限制在页面某个区域。
  *
- * 传入的 `frameW/frameH` 只在「边框层」用得到：那里要按当前窗口算出可用整数格，
- * 保证边框的宽度正好落在瓦片整数倍上（否则接缝会露白）。
+ * **逐行对齐参考页 `maskCss()`（无缝质感背景 (2).html）**——2026-12-10 修正：
+ * 早先版本把「上下左右半」的渐变方向写反、把「仅边缘」实现成四条硬边 linear，
+ * 与原设计不符（原设计是椭圆径向渐变，中心透明、边缘实心，柔过渡）。
  *
- * 返回空串表示不需要 mask（`all` 区域）。
+ * 核心算法：`st(b)` 把边界 b 扩成 `[b - fade/2, b + fade/2]` 的软过渡带，
+ * 所有 11 种区域都由这一条规则拼出，不做硬切。
+ *
+ * `frameW/frameH` 只在「边框层」用得到：原页按窗口算出「整数倍瓦片」的厚度，
+ * 服务端渲染时不知道视口尺寸，所以用 `min(px, Nvh)` 双重封顶——既保留整数倍
+ * 意图，又不会在小视口上糊成整屏。
  */
 export function textureRegionMask(
   region: TextureRegion,
@@ -756,74 +764,85 @@ export function textureRegionMask(
     frameW?: number
     /** 单格高（px），边框层用。 */
     frameH?: number
+    /** 边框层的瓦片单元系数：图片纹样「方格」为 1，其余 0.5（原页 `unit`）。 */
+    unit?: number
   } = {},
 ): string {
   if (region === 'all') return ''
 
-  const range = Math.min(90, Math.max(10, options.range ?? 50))
+  const p = Math.min(90, Math.max(10, options.range ?? 50))
   const fade = Math.min(60, Math.max(0, options.fade ?? 25))
-  const edge = (boundary: number): [number, number] => [
-    Math.max(0, boundary - fade / 2),
-    Math.min(100, boundary + fade / 2),
+  const round1 = (value: number): number => Math.round(value * 10) / 10
+
+  /** 边界 → [起, 止] 软过渡区间。 */
+  const softEdge = (boundary: number): [number, number] => [
+    round1(Math.max(0, boundary - fade / 2)),
+    round1(Math.min(100, boundary + fade / 2)),
   ]
   const linear = (direction: string, boundary: number): string => {
-    const [from, to] = edge(boundary)
+    const [from, to] = softEdge(boundary)
     return `linear-gradient(${direction},#000 ${from}%,transparent ${to}%)`
   }
   const radial = (at: string, boundary: number): string => {
-    const [from, to] = edge(boundary)
+    const [from, to] = softEdge(boundary)
     return `radial-gradient(circle at ${at},#000 ${from}%,transparent ${to}%)`
+  }
+  /** 带状：中间一条实心带，两侧各留 fade/2 的过渡。 */
+  const band = (direction: string): string => {
+    const half = p / 2
+    const outer = round1(50 - half - fade / 2)
+    const innerTop = round1(50 - half + fade / 2)
+    const innerBottom = round1(50 + half - fade / 2)
+    const outerEnd = round1(50 + half + fade / 2)
+    return `linear-gradient(${direction},transparent ${outer}%,#000 ${innerTop}%,#000 ${innerBottom}%,transparent ${outerEnd}%)`
   }
 
   switch (region) {
     case 'edge': {
-      // 「仅边缘」：四条边各一条渐变，宽度 = range%。
-      // 多层 mask 默认按 union 合成，所以每条只覆盖自己那一侧，四条相加就是边框。
-      const band = range
-      return [
-        `linear-gradient(to bottom,#000 ${band}%,transparent ${band}%)`,
-        `linear-gradient(to top,#000 ${band}%,transparent ${band}%)`,
-        `linear-gradient(to right,#000 ${band}%,transparent ${band}%)`,
-        `linear-gradient(to left,#000 ${band}%,transparent ${band}%)`,
-      ].join(',')
+      // 仅边缘：椭圆从中心透明渐到边缘实心（原页 `radial-gradient(ellipse …)`）。
+      const [from, to] = softEdge(100 - p)
+      return `radial-gradient(ellipse at 50% 50%,transparent ${from}%,#000 ${to}%)`
     }
-    case 'center':
-      return radial('50% 50%', range)
-    case 'top':
-      return linear('to top', range)
-    case 'bottom':
-      return linear('to bottom', range)
-    case 'left':
-      return linear('to left', range)
-    case 'right':
-      return linear('to right', range)
-    case 'corners':
-      return [
-        radial('0% 0%', range),
-        radial('100% 0%', range),
-        radial('0% 100%', range),
-        radial('100% 100%', range),
-      ].join(',')
-    case 'diagonal':
-      return `linear-gradient(135deg,transparent ${range}%,#000 ${range}%,#000 ${100 - range}%,transparent ${100 - range}%)`
-    case 'band': {
-      const half = range / 2
-      return `linear-gradient(to bottom,transparent ${50 - half}%,#000 ${50 - half}%,#000 ${50 + half}%,transparent ${50 + half}%)`
+    case 'center': {
+      // 仅中心：与「仅边缘」互补，中心实心。
+      const [from, to] = softEdge(p)
+      return `radial-gradient(ellipse at 50% 50%,#000 ${from}%,transparent ${to}%)`
     }
     case 'border': {
-      // 「边框层」：四条边各一条硬渐变。
-      // 厚度用**百分比**而不是 px——服务端渲染时不知道视口高，用整数瓦片算出的
-      // 1138px 常常大于视口，会让 mask 变成「全黑 = 全显示」（2026-12-10 实测踩到）。
-      // 每圈折 6%，6 圈封顶 36%，保证任何视口下都还是「框」而不是全屏。
+      // 边框层：四条边各自一条硬渐变，厚度按「整数瓦片 × 层数」。
+      // 原页按视口算整数格；SSR 不知视口，用 min(px, vh/vw) 封顶防糊屏。
       const layers = Math.min(6, Math.max(1, options.layers ?? 1))
-      const thickness = Math.round(layers * 6)
+      const unit = options.unit ?? 0.5
+      const thicknessX = layers * unit * Math.max(1, options.frameW ?? 60)
+      const thicknessY = layers * unit * Math.max(1, options.frameH ?? 60)
+      const capPct = Math.min(30, layers * 6)
+      const stopX = `min(${thicknessX.toFixed(2)}px,${capPct}vw)`
+      const stopY = `min(${thicknessY.toFixed(2)}px,${capPct}vh)`
       return [
-        `linear-gradient(to bottom,#000 ${thickness}%,transparent ${thickness}%)`,
-        `linear-gradient(to top,#000 ${thickness}%,transparent ${thickness}%)`,
-        `linear-gradient(to right,#000 ${thickness}%,transparent ${thickness}%)`,
-        `linear-gradient(to left,#000 ${thickness}%,transparent ${thickness}%)`,
+        `linear-gradient(to bottom,#000 ${stopY},transparent ${stopY})`,
+        `linear-gradient(to top,#000 ${stopY},transparent ${stopY})`,
+        `linear-gradient(to right,#000 ${stopX},transparent ${stopX})`,
+        `linear-gradient(to left,#000 ${stopX},transparent ${stopX})`,
       ].join(',')
     }
+    // 四个半区：注意方向与原页一致（上半用 to bottom，下半用 to top）。
+    case 'top':
+      return linear('to bottom', p)
+    case 'bottom':
+      return linear('to top', p)
+    case 'left':
+      return linear('to right', p)
+    case 'right':
+      return linear('to left', p)
+    case 'corners':
+      // 四角：四个圆，半径系数 0.7（原页 `cir(at, p*0.7)`）。
+      return ['0 0', '100% 0', '0 100%', '100% 100%']
+        .map((at) => radial(at, p * 0.7))
+        .join(',')
+    case 'diagonal':
+      return band('135deg')
+    case 'band':
+      return band('to bottom')
     default:
       return ''
   }

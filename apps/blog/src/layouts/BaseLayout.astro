@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { texturePatternUrl, textureRegionMask, textureTileSize } from '@gascity/shared';
+import { isImagePattern, texturePatternUrl, textureRegionMask, textureTileSize } from '@gascity/shared';
 import { fetchCategories } from '../lib/api';
 import { mediaUrl, siteUrl } from '../lib/site';
 import { getTheme } from '../lib/theme';
@@ -299,6 +299,8 @@ const textureStyle = (() => {
       layers: textureTheme.regionLayers,
       frameW: mainTile?.width,
       frameH: mainTile?.height,
+      // 原页 `unit`：图片纹样且「方格」排列时按整格算，其余按半格。
+      unit: isImagePattern(textureTheme.pattern) && textureTheme.layout === 'grid' ? 1 : 0.5,
     })
 
     // 层列表（与 textureCssVariables 的 --tex-layers* 同构）：
