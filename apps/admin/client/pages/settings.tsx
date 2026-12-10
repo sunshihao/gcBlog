@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { api, errorMessage } from '../api.ts'
 import { ErrorBox, Spinner, Toast } from '../components.tsx'
 import { ExportPanel } from './export.tsx'
+import { RebuildPanel } from './rebuild-panel.tsx'
 
 type SettingsTab = 'general' | 'export'
 
@@ -209,7 +210,14 @@ export function SettingsPage({ initialTab: forcedTab }: { initialTab?: SettingsT
         ))}
       </div>
 
-      {tab === 'general' ? <SiteSettingsForm /> : <ExportPanel />}
+      {tab === 'general' ? (
+        <>
+          <SiteSettingsForm />
+          <RebuildPanel />
+        </>
+      ) : (
+        <ExportPanel />
+      )}
     </section>
   )
 }
