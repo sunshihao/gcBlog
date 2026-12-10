@@ -109,7 +109,9 @@ media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEG
 
 ## 5. 博客端（Astro）
 
-路由：`/`、`/posts/[slug]`、`/tags/[slug]`、`/page/[n]`、`/about`、`/search`、`404`、`/rss.xml`、`/sitemap-index.xml`、`/robots.txt`。
+路由：`/`、`/posts/[slug]`、`/page/[n]`、`/archives`、`/tags/[slug]`、`/categories/[slug]`、`/categories`、`/about`、`/friends`、`/message-board`、`/search`、`404`、`/rss.xml`、`/sitemap-index.xml`、`/robots.txt`、`/search-index.json`。
+
+两个可由主题开关关闭的路由：`/friends`（`page_config.friends_enabled=false` 时不产出）、`/message-board`（留言板关闭时同）。静态构建下「关闭」= `getStaticPaths()` 返回 `[]`，因此不生成 HTML，静态主机自然 404。
 
 - 首页：精选区 + 最新列表 + 标签云 + 分页
 - 文章页：标题/日期/作者/阅读时长/封面/TOC/正文 HTML/标签/点赞/评论区/上下篇/同标签相关
