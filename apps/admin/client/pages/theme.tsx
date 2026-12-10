@@ -8,6 +8,7 @@ import {
   TEXTURE_PATTERN_LABELS,
   TEXTURE_CN_PATTERN_LABELS,
   TEXTURE_CN_PATTERN_NOTES,
+  TEXTURE_REGION_LABELS,
   TEXTURE_SCOPE_LABELS,
 } from '@gascity/shared'
 import type { ThemeField, ThemeGroup, ThemeValue } from '../../app/theme/schema.ts'
@@ -583,13 +584,33 @@ function TextureGroupPanel({
   const patternSubField = fieldByKey.get('bg_pattern_sub')
   const scopeField = fieldByKey.get('bg_texture_scope')
 
-  const ranges: Array<{ key: string; unit: string }> = [
-    { key: 'bg_pattern_opacity', unit: '%' },
-    { key: 'bg_pattern_sub_opacity', unit: '%' },
-    { key: 'bg_grain', unit: '%' },
-    { key: 'bg_vignette', unit: '%' },
-    { key: 'bg_pattern_scale', unit: '' },
+  // 滑杆列表从 schema 派生，新增键（疏密度 / 叠加副本 / 区域范围 / 边缘过渡 / 边框层数）
+  // 自动出现，不再维护硬编码清单（2026-12-10 修正：新键曾因这里写死而不显示）。
+  const RANGE_ORDER = [
+    'bg_pattern_opacity',
+    'bg_pattern_sub_opacity',
+    'bg_grain',
+    'bg_vignette',
+    'bg_pattern_scale',
+    'bg_pattern_density',
+    'bg_pattern_offset',
+    'bg_region_range',
+    'bg_region_fade',
+    'bg_region_layers',
   ]
+  // 只挑 schema 里 type === 'range' 的键——「排列」「生效区域」是 select，
+  // 交给下面的 select 区块渲染（2026-12-10 修正：否则标签会串到 select 上）。
+  const RANGE_UNITS: Record<string, string> = {
+    bg_pattern_scale: '', // 倍率，无单位
+    bg_region_layers: '层', // 圈数，不是百分比
+  }
+  const ranges: Array<{ key: string; unit: string }> = RANGE_ORDER.filter(
+    (key) => fieldByKey.get(key)?.type === 'range',
+  ).map((key) => ({ key, unit: RANGE_UNITS[key] ?? '%' }))
+
+  // 「生效区域」「排列」这类 select 由 schema 驱动渲染。
+  const regionField = fieldByKey.get('bg_texture_region')
+  const layoutField = fieldByKey.get('bg_pattern_layout')
 
   const lowContrast =
     settings.patternOpacity > 70 && settings.patternSubOpacity > 70
@@ -681,6 +702,57 @@ function TextureGroupPanel({
             )
           })}
         </div>
+
+        {/* 排列 + 生效区域（select，schema 驱动） */}
+        {layoutField || regionField ? (
+          <div className="texture-section">
+            <div className="texture-section-title">
+              <span className="theme-field-name">排列与区域</span>
+              <span className="theme-field-help">
+                「排列」控制平铺是否错位；「生效区域」用 CSS mask 把纹理限制在页面某一块，
+                与上方「生效范围」的页面级筛选叠加生效。
+              </span>
+            </div>
+            <div className="texture-select-grid">
+              {layoutField ? (
+                <label className="texture-select-row">
+                  <span className="texture-slider-label">{layoutField.label}</span>
+                  <select
+                    value={String(values.bg_pattern_layout ?? layoutField.default)}
+                    disabled={!enabled}
+                    onChange={(event) => onChange('bg_pattern_layout', event.target.value)}
+                  >
+                    {(layoutField.options ?? []).map((option) => (
+                      <option key={String(option)} value={String(option)}>
+                        {String(option) === 'grid' ? '方格' : '交错'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              {regionField ? (
+                <label className="texture-select-row">
+                  <span className="texture-slider-label">{regionField.label}</span>
+                  <select
+                    value={String(values.bg_texture_region ?? regionField.default)}
+                    disabled={!enabled}
+                    onChange={(event) => onChange('bg_texture_region', event.target.value)}
+                  >
+                    {(regionField.options ?? []).map((option) => (
+                      <option key={String(option)} value={String(option)}>
+                        {TEXTURE_REGION_LABELS[option as keyof typeof TEXTURE_REGION_LABELS] ??
+                          String(option)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+            </div>
+            {fieldErrors.bg_texture_region ? (
+              <p className="field-error">{errorText(fieldErrors.bg_texture_region)}</p>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* 生效范围 */}
         {scopeField ? (

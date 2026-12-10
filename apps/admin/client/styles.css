@@ -3527,3 +3527,20 @@ textarea {
   display: flex;
   gap: 0.5rem;
 }
+
+/* 「排列与区域」两列 select（背景质感 v2） */
+.texture-select-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.6rem;
+}
+
+.texture-select-row {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.texture-select-row select {
+  width: 100%;
+}
