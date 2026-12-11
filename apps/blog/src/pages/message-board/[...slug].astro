@@ -259,21 +259,27 @@ const tokens = pagerTokens(currentPage, totalPages);
                       <ul class="gb-replies">
                         {entry.replies.map((reply) => (
                           <li class="gb-reply" id={`gb-reply-${reply.id}`}>
-                            <div class="gb-reply__head">
-                              <span class="gb-reply__author">{reply.author}</span>
-                              {reply.is_owner && <span class="gb-reply__badge">站长</span>}
-                              {reply.reply_to_author && (
-                                <span class="gb-reply__to">回复 @{reply.reply_to_author}</span>
+                            <span class="gb-reply__avatar" aria-hidden="true">
+                              {[...reply.author.trim()][0] ?? '?'}
+                            </span>
+                            <div class="gb-reply__main">
+                              <div class="gb-reply__head">
+                                <span class="gb-reply__author">{reply.author}</span>
+                                {reply.is_owner && <span class="gb-reply__badge">站长</span>}
+                                {reply.reply_to_author && (
+                                  <span class="gb-reply__to">回复 @{reply.reply_to_author}</span>
+                                )}
+                                <span class="gb-reply__dot" aria-hidden="true">·</span>
+                                <time class="gb-reply__time" datetime={reply.created_at} title={reply.created_at} data-gb-relative>
+                                  {relativeTime(reply.created_at)}
+                                </time>
+                              </div>
+                              {reply.body_html && !isUnsafeRichHtml(reply.body_html) ? (
+                                <div class="gb-reply__body comment-body" set:html={reply.body_html} />
+                              ) : (
+                                <p class="gb-reply__body comment-body comment-body--text">{reply.body}</p>
                               )}
-                              <time class="gb-reply__time" datetime={reply.created_at} title={reply.created_at} data-gb-relative>
-                                {relativeTime(reply.created_at)}
-                              </time>
                             </div>
-                            {reply.body_html && !isUnsafeRichHtml(reply.body_html) ? (
-                              <div class="gb-reply__body comment-body" set:html={reply.body_html} />
-                            ) : (
-                              <p class="gb-reply__body comment-body comment-body--text">{reply.body}</p>
-                            )}
                           </li>
                         ))}
                       </ul>
@@ -298,18 +304,18 @@ const tokens = pagerTokens(currentPage, totalPages);
                     </div>
 
                     <form class="gb-reply-form" data-gb-reply-form hidden novalidate>
-                      <div class="comment-form__row">
-                        <label>
-                          昵称
-                          <input name="author" type="text" required maxlength="30" autocomplete="nickname" />
-                        </label>
+                      <div class="gb-reply-form__head">
+                        <input name="author" type="text" required maxlength="30" autocomplete="nickname"
+                          placeholder="昵称" aria-label="昵称" />
                       </div>
                       <textarea name="body" rows="2" required maxlength="2000" placeholder="写下你的回复…"></textarea>
                       <input name="website" type="text" tabindex="-1" autocomplete="off" class="comment-form__hp" aria-hidden="true" />
                       <div class="gb-reply-form__footer">
-                        <button class="button" type="submit">提交回复</button>
-                        <button class="button button--ghost" type="button" data-gb-reply-cancel>取消</button>
-                        <span class="comments__status" data-gb-reply-status role="status" aria-live="polite"></span>
+                        <span class="gb-reply-form__status" data-gb-reply-status role="status" aria-live="polite"></span>
+                        <div class="gb-reply-form__buttons">
+                          <button class="button button--ghost button--sm" type="button" data-gb-reply-cancel>取消</button>
+                          <button class="button button--sm" type="submit">提交</button>
+                        </div>
                       </div>
                     </form>
                   </div>
@@ -377,18 +383,18 @@ const tokens = pagerTokens(currentPage, totalPages);
                   <button class="gb-reply-toggle" type="button" data-gb-reply-toggle>回复</button>
                 </div>
                 <form class="gb-reply-form" data-gb-reply-form hidden novalidate>
-                  <div class="comment-form__row">
-                    <label>
-                      昵称
-                      <input name="author" type="text" required maxlength="30" autocomplete="nickname" />
-                    </label>
+                  <div class="gb-reply-form__head">
+                    <input name="author" type="text" required maxlength="30" autocomplete="nickname"
+                      placeholder="昵称" aria-label="昵称" />
                   </div>
                   <textarea name="body" rows="2" required maxlength="2000" placeholder="写下你的回复…"></textarea>
                   <input name="website" type="text" tabindex="-1" autocomplete="off" class="comment-form__hp" aria-hidden="true" />
                   <div class="gb-reply-form__footer">
-                    <button class="button" type="submit">提交回复</button>
-                    <button class="button button--ghost" type="button" data-gb-reply-cancel>取消</button>
-                    <span class="comments__status" data-gb-reply-status role="status" aria-live="polite"></span>
+                    <span class="gb-reply-form__status" data-gb-reply-status role="status" aria-live="polite"></span>
+                    <div class="gb-reply-form__buttons">
+                      <button class="button button--ghost button--sm" type="button" data-gb-reply-cancel>取消</button>
+                      <button class="button button--sm" type="submit">提交</button>
+                    </div>
                   </div>
                 </form>
               </div>
@@ -486,6 +492,16 @@ const tokens = pagerTokens(currentPage, totalPages);
         li.className = 'gb-reply';
         li.id = `gb-reply-${reply.id}`;
 
+        // 头像：和主留言同一套设计语言（首字母圆形），小一号
+        const avatar = document.createElement('span');
+        avatar.className = 'gb-reply__avatar';
+        avatar.setAttribute('aria-hidden', 'true');
+        avatar.textContent = [...reply.author.trim()][0] ?? '?';
+        li.append(avatar);
+
+        const main = document.createElement('div');
+        main.className = 'gb-reply__main';
+
         const head = document.createElement('div');
         head.className = 'gb-reply__head';
 
@@ -506,6 +522,13 @@ const tokens = pagerTokens(currentPage, totalPages);
           to.textContent = `回复 @${reply.reply_to_author}`;
           head.append(to);
         }
+
+        const dot = document.createElement('span');
+        dot.className = 'gb-reply__dot';
+        dot.textContent = '·';
+        dot.setAttribute('aria-hidden', 'true');
+        head.append(dot);
+
         const time = document.createElement('time');
         time.className = 'gb-reply__time';
         time.dateTime = reply.created_at;
@@ -514,13 +537,14 @@ const tokens = pagerTokens(currentPage, totalPages);
         time.textContent = relativeTime(reply.created_at);
         head.append(time);
 
-        li.append(head);
+        main.append(head);
 
         const body = document.createElement('div');
         body.className = 'gb-reply__body comment-body';
         renderRichBody(body, reply.body_html, reply.body);
-        li.append(body);
+        main.append(body);
 
+        li.append(main);
         return li;
       }
 
@@ -791,8 +815,11 @@ const tokens = pagerTokens(currentPage, totalPages);
         if (!actions || !Number.isFinite(entryId)) return;
 
         const status = form.querySelector<HTMLElement>('[data-gb-reply-status]');
-        const setStatus = (text: string): void => {
-          if (status) status.textContent = text;
+        const setStatus = (text: string, tone?: 'ok' | 'error'): void => {
+          if (!status) return;
+          status.textContent = text;
+          if (tone) status.dataset.tone = tone;
+          else delete status.dataset.tone;
         };
 
         const data = new FormData(form);
@@ -807,8 +834,8 @@ const tokens = pagerTokens(currentPage, totalPages);
           setStatus('');
           return;
         }
-        if (!author) return setStatus('请填写昵称。');
-        if (body.length < 2) return setStatus('回复至少 2 个字。');
+        if (!author) return setStatus('请填写昵称。', 'error');
+        if (body.length < 2) return setStatus('回复至少 2 个字。', 'error');
 
         const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
         if (submitBtn) {
@@ -838,12 +865,12 @@ const tokens = pagerTokens(currentPage, totalPages);
             tip.textContent = '已提交，待审核';
             window.setTimeout(() => tip?.remove(), 5000);
           } else if (response.status === 429) {
-            setStatus('太频繁了，请稍后再试。');
+            setStatus('太频繁了，请稍后再试。', 'error');
           } else {
-            setStatus(`提交失败（${response.status}），请稍后再试。`);
+            setStatus(`提交失败（${response.status}），请稍后再试。`, 'error');
           }
         } catch {
-          setStatus('提交失败，请检查网络。');
+          setStatus('提交失败，请检查网络。', 'error');
         } finally {
           if (submitBtn) {
             submitBtn.disabled = false;
@@ -943,7 +970,7 @@ const tokens = pagerTokens(currentPage, totalPages);
           return;
         }
 
-        if (!author) return setStatus('请填写昵称。');
+        if (!author) return setStatus('请填写昵称。', 'error');
         if (author.length > 30) return setStatus('昵称最多 30 个字。');
         if (!body) return setStatus('请填写留言内容。');
         if (body.length < 2) return setStatus('留言内容至少 2 个字。');
@@ -973,7 +1000,7 @@ const tokens = pagerTokens(currentPage, totalPages);
             const errorPayload = await response.json().catch(() => null);
             setStatus(backendMessage(errorPayload, response.status));
           } else {
-            setStatus(`提交失败（${response.status}），请稍后再试。`);
+            setStatus(`提交失败（${response.status}），请稍后再试。`, 'error');
           }
         } catch {
           setStatus('提交失败，请检查网络后重试。');

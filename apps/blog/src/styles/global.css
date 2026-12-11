@@ -5808,24 +5808,92 @@ body.noise-overlay::after {
   background: rgba(217, 83, 79, 0.14);
 }
 
-/* ---------- 回复列表 ---------- */
+/* ---------- 回复列表 ----------
+   2026-12-11 最终版：**用色块分区**，不再靠一条竖线撑层级。
+
+   演变过程（留档，别再走回头路）：
+   1) 最初纯文本堆叠 —— 无头像、无分隔，基本看不出是回复。
+   2) 加左侧竖线 + 编号 —— 能看出层级，但单薄的线撑不起「区块」。
+   3) 内嵌半透明背景 —— 稍好，但 55% 混出来的底色几乎和页面同色。
+   4) 现在：实心色块（--surface-solid）+ 左侧色条 + 圆角，
+      回复区成为一个明确的独立卡片，竖线退化成装饰性细节。
+
+   布局：grid 两列（头像 / 正文），竖线绝对定位在头像列中线。 */
 
 .gb-replies {
-  margin: 0.7rem 0 0;
-  padding: 0 0 0 0.85rem;
+  --reply-avatar: 1.55rem;
+  --reply-gap: 0.55rem;
+  position: relative;
+  margin: 0.85rem 0 0;
+  padding: 0.3rem 0.75rem 0.3rem 0.2rem;
   list-style: none;
-  border-left: 2px solid var(--border-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
+
+  /* 色块：实心一档，和页面底拉开；圆角 4px 跟表单统一 */
+  background: var(--surface-solid);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+
+  /* 左侧色条：比整框描边更醒目的「这是回复区」信号 */
+  border-left: 3px solid var(--accent);
+}
+
+/* 竖线：辅助性的头像串联线，压在色块上，存在感刻意为弱 */
+.gb-replies::before {
+  content: '';
+  position: absolute;
+  top: 1.05rem;
+  bottom: 1.05rem;
+  left: calc(3px + 0.2rem + var(--reply-avatar) / 2);
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+
+.gb-reply {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--reply-avatar) minmax(0, 1fr);
+  column-gap: var(--reply-gap);
+  padding: 0.6rem 0;
+}
+
+/* 条目分隔：色块之上用虚线，避免和实心分隔线打架 */
+.gb-reply + .gb-reply {
+  border-top: 1px dashed var(--border-subtle);
+}
+
+/* 头像是实心圆，压在竖线上把线断开 */
+.gb-reply__avatar {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--reply-avatar);
+  height: var(--reply-avatar);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-hover, var(--surface));
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+  align-self: start;
+}
+
+.gb-reply__main {
+  min-width: 0;
 }
 
 .gb-reply__head {
   display: flex;
-  align-items: center;
-  gap: 0.4rem;
+  align-items: baseline;
+  gap: 0.3rem;
   flex-wrap: wrap;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  min-height: var(--reply-avatar);
 }
 
 .gb-reply__author {
@@ -5834,68 +5902,172 @@ body.noise-overlay::after {
 }
 
 .gb-reply__badge {
-  padding: 0.05rem 0.38rem;
+  padding: 0.02rem 0.4rem;
   border-radius: 999px;
   background: var(--accent-soft, rgba(94, 207, 164, 0.16));
   color: var(--accent);
-  font-size: 0.68rem;
-  line-height: 1.5;
+  font-size: 0.66rem;
+  line-height: 1.6;
+  font-weight: 600;
+  align-self: center;
 }
 
 .gb-reply__to {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.74rem;
+}
+
+.gb-reply__dot {
+  color: var(--muted);
+  opacity: 0.5;
+  font-size: 0.74rem;
+  user-select: none;
 }
 
 .gb-reply__time {
   color: var(--muted);
   font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .gb-reply__body {
   margin: 0.2rem 0 0;
-  font-size: 0.88rem;
-  line-height: 1.75;
+  font-size: 0.86rem;
+  line-height: 1.78;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 
-/* ---------- 回复表单 ---------- */
+.gb-reply__body > :first-child { margin-top: 0; }
+.gb-reply__body > :last-child { margin-bottom: 0; }
+.gb-reply__body p { margin: 0 0 0.4rem; }
+.gb-reply__body p:last-child { margin-bottom: 0; }
 
-.gb-reply-form {
-  margin-top: 0.6rem;
-  padding: 0.7rem 0.85rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-inner, 8px);
-  background: var(--surface-muted, rgba(127, 127, 127, 0.05));
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-/* 昵称行不要被 .comment-form__row 的默认栅格压窄 */
-.gb-reply-form .comment-form__row {
-  display: block;
-}
-
-.gb-reply-form .comment-form__row label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.82rem;
+.gb-reply__body blockquote {
+  margin: 0.45rem 0;
+  padding-left: 0.7rem;
+  border-left: 2px solid var(--border);
   color: var(--muted);
 }
 
-.gb-reply-form input[name='author'] {
-  /* 与下方文本域等宽，右边界对齐；昵称短也不影响填写 */
+.gb-reply__body img {
+  max-width: 100%;
+  border-radius: var(--radius-inner, 8px);
+}
+
+/* ---------- 回复表单 ----------
+   2026-12-11 重做：原来是 .comment-form__row + <label>昵称</label>，
+   被 .comment-form label{flex-direction:column} 压成「昵称」竖排两字，
+   输入框被推右 33px、和文本域左边不对齐。改成不带 label 的单行头，
+   昵称用 placeholder + aria-label，结构上就不可能再错位。 */
+
+.gb-reply-form {
+  /* 方形框：4px 圆角（2026-12-11 用户指定），不要大圆角 */
+  margin: 0.75rem 0 0;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--surface-muted, rgba(127, 127, 127, 0.05)) 80%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+/* display:flex 会盖掉 HTML 的 hidden 属性（实测 hidden=true 但
+   computed display 仍是 flex），显式补一条。 */
+.gb-reply-form[hidden] {
+  display: none !important;
+}
+
+.gb-reply-form__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* 昵称撑满整行：和文本域左右边界完全一致，不留半截空格 */
+.gb-reply-form__head input[name='author'] {
   flex: 1 1 auto;
   width: 100%;
-  max-width: none;
-  padding: 0.42rem 0.6rem;
+  min-width: 0;
+  padding: 0.4rem 0.65rem;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-inner, 8px);
+  border-radius: 4px;
   background: var(--surface);
   color: var(--text);
   font: inherit;
+  font-size: 0.86rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gb-reply-form__head input[name='author']:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.gb-reply-form textarea {
+  width: 100%;
+  min-height: 4.2rem;
+  resize: vertical;
+  max-width: 100%;
+  font: inherit;
   font-size: 0.88rem;
+  line-height: 1.7;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gb-reply-form textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.gb-reply-form textarea::placeholder {
+  color: var(--muted);
+}
+
+.gb-reply-form__footer {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* 状态在左，按钮组贴右边界 —— 与文本域右边严格对齐 */
+.gb-reply-form__buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+  flex: none;
+}
+
+/* 状态文字在左、按钮靠右 */
+.gb-reply-form__status {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.gb-reply-form__status[data-tone='error'] {
+  color: #d9534f;
+}
+
+.gb-reply-form__status[data-tone='ok'] {
+  color: var(--accent);
+}
+
+.button--sm {
+  padding: 0.34rem 0.9rem;
+  font-size: 0.84rem;
+  border-radius: 4px;
 }
 
 /* 取消做成真正的次要按钮，别和提交同样重 */
@@ -5910,36 +6082,9 @@ body.noise-overlay::after {
   border-color: var(--border);
 }
 
-.gb-reply-form textarea {
-  width: 100%;
-  min-height: 3.2rem;
-  resize: vertical;
-  font: inherit;
-  font-size: 0.88rem;
-  padding: 0.5rem 0.6rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-inner, 8px);
-  background: var(--surface);
-  color: var(--text);
-}
-
-/* display:flex 会盖掉 HTML 的 hidden 属性（2026-12-11 实测：
-   hidden=true 但 computed display 仍是 flex，表单永远显示）。
-   显式补一条 [hidden] 规则。 */
-.gb-reply-form[hidden] {
-  display: none !important;
-}
-
 .gb-reply-tip {
   color: var(--accent);
   font-size: 0.76rem;
-}
-
-.gb-reply-form__footer {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
 }
 
 .gb-reply-form .comment-form__hp {
