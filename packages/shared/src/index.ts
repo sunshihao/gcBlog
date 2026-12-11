@@ -41,7 +41,16 @@ export interface Post extends PostSummary {
   status: PostStatus
   updated_at: string
   likes: number
+  /** 浏览次数（PV，SUM(count)）。 */
   views: number
+  /**
+   * 独立访客数（UV，按 visitor_hash 去重）。
+   *
+   * 2026-12-11 新增。口径是「日活累加」：同一个人在不同天访问算多次。
+   * 迁移前的历史数据没有 visitor_hash，只计 PV 不计 UV，所以 UV 会小于 PV。
+   * 可选是为了兼容旧数据与旧调用方。
+   */
+  visitors?: number
   /** 赞赏开关三态（SPEC §6.7.2）：null = 跟随主题全局设置，true/false = 文章级覆盖。 */
   donate_enabled: boolean | null
 }

@@ -34,6 +34,7 @@ import {
 } from './actions/posts.ts'
 import { getMusicMeta } from './actions/music.ts'
 import { getPostCounts, postReaction, postView } from './actions/reactions.ts'
+import { getHeat, postHeatRecompute } from './actions/heat.ts'
 import {
   deleteCategoryAction,
   deleteTagAction,
@@ -81,6 +82,7 @@ router.post('/api/posts/:slug/comments', postComment)
 router.post('/api/posts/:slug/reactions', postReaction)
 router.post('/api/posts/:slug/views', postView)
 router.get('/api/posts/:slug/counts', getPostCounts)
+router.get('/api/heat', getHeat)
 router.get('/api/guestbook', getGuestbook)
 router.post('/api/guestbook', postGuestbook)
 router.get('/api/theme', getTheme)
@@ -128,6 +130,7 @@ router.put('/api/theme', putTheme)
 router.post('/api/theme/reset', postThemeReset)
 router.get('/api/export', getExport)
 router.post('/api/import', postImport)
+router.post('/api/heat/recompute', postHeatRecompute)
 router.post('/api/rebuild', postRebuild)
 router.get('/api/rebuild', getRebuildStatus)
 

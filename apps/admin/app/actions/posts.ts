@@ -17,6 +17,7 @@ import {
   type PostInput,
   type PostRow,
 } from '../repo/posts.ts'
+import { recomputeHeatScores } from '../repo/heat.ts'
 import {
   categoryRefsForPosts,
   getCategoryBySlug,
@@ -153,6 +154,9 @@ export async function postPosts(context: RouteContext): Promise<Response> {
   }
 
   const row = createPost(input)
+  // 新文章可能立刻进热门榜（尤其带初始浏览量的导入数据），
+  // 重算是几毫秒的全表统计，直接在请求里做，不搞异步任务。
+  recomputeHeatScores()
   return json(toPost(row), 201)
 }
 
@@ -253,6 +257,8 @@ export async function patchPost(context: RouteContext): Promise<Response> {
 
   const row = updatePost(id, patch)
   if (!row) throw notFound()
+  // 状态/时间/标题变更都会影响热度排序，跟着重算
+  recomputeHeatScores()
   return json(toPost(row))
 }
 
@@ -261,6 +267,8 @@ export function deletePostAction(context: RouteContext): Response {
   requireAuth(context.request)
   const id = integerValue(context.params.id, 'id', 1, Number.MAX_SAFE_INTEGER)
   if (!deletePost(id)) throw notFound()
+  // 删掉的文章要从热度榜里消失
+  recomputeHeatScores()
   return new Response(null, { status: 204 })
 }
 

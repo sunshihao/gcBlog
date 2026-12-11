@@ -162,6 +162,10 @@ const wordCount = cjkCount + latinCount;
 // blog-rlq §2: reads over 30k characters get a 回到顶部 pill at the end.
 const isLongRead = plainText.length > 30000;
 const views = post.views ?? 0;
+// 独立访客（2026-12-11 起由 admin 的 views.visitor_hash 算出）。
+// 历史数据没有 visitor_hash，所以 visitors 可能远小于 views —— 这是真实情况，
+// 不是 bug。为 0 时不展示，避免出现「0 人看过」的怪状态。
+const visitors = post.visitors ?? 0;
 
 // Copyright copy is theme-configurable (`post.copyright_text`, docs/SPEC.md
 // §6.5) with {{author}} / {{url}} placeholders; the license stays fixed.
@@ -389,6 +393,7 @@ const jsonLd = {
             slug={post.slug}
             likes={post.likes ?? 0}
             views={views}
+            visitors={visitors}
             donate={showDonate ? { title: donateTitle, note: theme.post.donate_note, wechat: donateWechat, alipay: donateAlipay } : null}
           />
 

@@ -6,11 +6,13 @@ interface Props {
   slug: string;
   likes: number;
   views: number;
+  /** 独立访客数（UV）。为 0 时不展示。 */
+  visitors?: number;
   /** 赞赏按钮（贴在这条互动栏里「喜欢」的左侧，blog-anp）。 */
   donate?: { title: string; note?: string; wechat: string | null; alipay: string | null } | null;
 }
 
-const { slug, likes, views, donate = null } = Astro.props;
+const { slug, likes, views, visitors = 0, donate = null } = Astro.props;
 const apiBase = publicApiBase;
 const numberFormat = new Intl.NumberFormat('zh-CN');
 ---
@@ -36,6 +38,11 @@ const numberFormat = new Intl.NumberFormat('zh-CN');
       <circle cx="12" cy="12" r="2.8"></circle>
     </svg>
     <span data-view-count>{numberFormat.format(views)}</span> 次浏览
+    {visitors > 0 && (
+      <span class="post-actions__visitors">
+        · <span data-visitor-count>{numberFormat.format(visitors)}</span> 人访问
+      </span>
+    )}
   </p>
   <p class="post-actions__message" data-like-message role="status" aria-live="polite"></p>
 </section>
@@ -51,6 +58,7 @@ const numberFormat = new Intl.NumberFormat('zh-CN');
     const label = root.querySelector<HTMLElement>('[data-like-label]');
     const countEl = root.querySelector<HTMLElement>('[data-like-count]');
     const viewEl = root.querySelector<HTMLElement>('[data-view-count]');
+    const visitorEl = root.querySelector<HTMLElement>('[data-visitor-count]');
     const message = root.querySelector<HTMLElement>('[data-like-message]');
     const formatter = new Intl.NumberFormat('zh-CN');
     const encodedSlug = encodeURIComponent(slug);
@@ -85,8 +93,15 @@ const numberFormat = new Intl.NumberFormat('zh-CN');
      */
     function applyCounts(data: unknown): void {
       if (!data || typeof data !== 'object') return;
-      const { views, likes: likeTotal } = data as { views?: unknown; likes?: unknown };
+      const { views, visitors, likes: likeTotal } = data as {
+        views?: unknown;
+        visitors?: unknown;
+        likes?: unknown;
+      };
       if (viewEl && typeof views === 'number') viewEl.textContent = formatter.format(views);
+      if (visitorEl && typeof visitors === 'number') {
+        visitorEl.textContent = formatter.format(visitors);
+      }
       // 已点赞的用户按钮是禁用态，数字仍应跟着服务端走
       if (countEl && typeof likeTotal === 'number') countEl.textContent = formatter.format(likeTotal);
     }

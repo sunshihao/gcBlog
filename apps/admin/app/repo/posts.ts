@@ -173,6 +173,27 @@ export function viewCount(postId: number): number {
   ).count
 }
 
+/**
+ * 独立访客数（UV）。
+ *
+ * 按 (post_id, day, visitor_hash) 去重 —— 同一个人在不同天访问算多次，
+ * 这是「日活累加」口径，不是「一辈子一次」。
+ *
+ * 迁移前的历史行 visitor_hash 为 NULL，SQLite 的 COUNT(DISTINCT) 会忽略 NULL，
+ * 所以它们只计 PV 不计 UV。这是有意的：那些数据没有访客信息。
+ */
+export function uniqueVisitorCount(postId: number): number {
+  return (
+    getDb()
+      .prepare(
+        `SELECT COUNT(DISTINCT visitor_hash) AS count
+           FROM views
+          WHERE post_id = ? AND visitor_hash IS NOT NULL`,
+      )
+      .get(postId) as { count: number }
+  ).count
+}
+
 export function toPost(row: PostRow): PostWithPinned {
   return {
     ...toSummary(row, tagsForPost(row.id), categoryRefForPost(row.id)),
@@ -182,6 +203,7 @@ export function toPost(row: PostRow): PostWithPinned {
     updated_at: row.updated_at,
     likes: likeCount(row.id),
     views: viewCount(row.id),
+    visitors: uniqueVisitorCount(row.id),
     donate_enabled: row.donate_enabled === null ? null : row.donate_enabled === 1,
   }
 }
