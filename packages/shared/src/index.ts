@@ -82,6 +82,12 @@ export interface GuestbookReply {
   is_owner: boolean
   /** 审核状态。公开列表只会拿到 approved；管理端看全部。 */
   status?: GuestbookStatus
+  /** 点赞数（2026-12-11：回复也能点赞）。 */
+  likes?: number
+  /** 点踩数。 */
+  dislikes?: number
+  /** 当前访客对这一条的投票：1 / -1 / 0（未投）。 */
+  my_vote?: number
 }
 
 export interface PublicGuestbookEntry {

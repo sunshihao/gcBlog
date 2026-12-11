@@ -14,6 +14,7 @@ import {
   patchGuestbook,
   postGuestbook,
   postGuestbookReply,
+  postGuestbookReplyVote,
   postGuestbookVote,
   patchGuestbookReply,
   deleteGuestbookReply,
@@ -121,6 +122,8 @@ router.get('/api/comments', getAdminComments)
 router.patch('/api/comments/:id', patchComment)
 // 注意顺序：/api/guestbook/replies/:id 必须排在 /api/guestbook/:id 之前，
 // 否则 ':id' 会把 'replies' 吃掉（2026-12-11）。
+// 回复投票：同样要排在 /:id 之前，否则 :id 会把 'replies' 当 id 吃掉
+router.post('/api/guestbook/replies/:id/vote', postGuestbookReplyVote)
 router.patch('/api/guestbook/replies/:id', patchGuestbookReply)
 router.delete('/api/guestbook/replies/:id', deleteGuestbookReply)
 router.patch('/api/guestbook/:id', patchGuestbook)

@@ -219,7 +219,7 @@ const tokens = pagerTokens(currentPage, totalPages);
               全部留言
             </h2>
             <span class="message-board__count">
-              <span data-gb-count>共 {firstPage.total} 条</span>
+              <span data-gb-count>共 {firstPage.total} 条留言</span>
               <span class="message-board__page" data-gb-pageinfo hidden={totalPages <= 1}>· 第 {currentPage} / {totalPages} 页</span>
             </span>
           </div>
@@ -255,6 +255,23 @@ const tokens = pagerTokens(currentPage, totalPages);
                       </div>
                     )}
 
+                    <div class="gb-item__actions" data-gb-actions data-entry-id={entry.id}>
+                      <button class="gb-vote" type="button" data-gb-vote="1" aria-pressed={entry.my_vote === 1} title="点赞">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M7 22V11l5-9a2 2 0 0 1 3.5 2L14 9h5.5a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 18 20H7Z"></path>
+                        </svg>
+                        <span data-gb-likes>{entry.likes}</span>
+                      </button>
+                      <button class="gb-vote gb-vote--down" type="button" data-gb-vote="-1" aria-pressed={entry.my_vote === -1} title="点踩">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M17 2v11l-5 9a2 2 0 0 1-3.5-2L10 15H4.5a2 2 0 0 1-2-2.4l1.4-7A2 2 0 0 1 6 4h11Z"></path>
+                        </svg>
+                        <span data-gb-dislikes>{entry.dislikes}</span>
+                      </button>
+                      <button class="gb-reply-toggle" type="button" data-gb-reply-toggle>
+                        回复
+                      </button>
+                    </div>
                     {entry.replies.length > 0 && (
                       <ul class="gb-replies">
                         {entry.replies.map((reply) => (
@@ -279,34 +296,35 @@ const tokens = pagerTokens(currentPage, totalPages);
                               ) : (
                                 <p class="gb-reply__body comment-body comment-body--text">{reply.body}</p>
                               )}
+                              <div class="gb-reply__actions" data-gb-reply-actions data-reply-id={reply.id} data-entry-id={entry.id}>
+                                <button class="gb-vote gb-vote--sm" type="button" data-gb-rvote="1" aria-pressed={reply.my_vote === 1} title="点赞">
+                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M7 22V11l5-9a2 2 0 0 1 3.5 2L14 9h5.5a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 18 20H7Z"></path>
+                                  </svg>
+                                  <span data-gb-rlikes>{reply.likes ?? 0}</span>
+                                </button>
+                                <button class="gb-vote gb-vote--sm gb-vote--down" type="button" data-gb-rvote="-1" aria-pressed={reply.my_vote === -1} title="点踩">
+                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M17 2v11l-5 9a2 2 0 0 1-3.5-2L10 15H4.5a2 2 0 0 1-2-2.4l1.4-7A2 2 0 0 1 6 4h11Z"></path>
+                                  </svg>
+                                  <span data-gb-rdislikes>{reply.dislikes ?? 0}</span>
+                                </button>
+                                <button class="gb-reply-toggle gb-reply-toggle--sm" type="button" data-gb-rreply-to={reply.id} data-gb-rreply-author={reply.author}>
+                                  回复
+                                </button>
+                              </div>
                             </div>
                           </li>
                         ))}
                       </ul>
                     )}
 
-                    <div class="gb-item__actions" data-gb-actions data-entry-id={entry.id}>
-                      <button class="gb-vote" type="button" data-gb-vote="1" aria-pressed={entry.my_vote === 1} title="点赞">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <path d="M7 22V11l5-9a2 2 0 0 1 3.5 2L14 9h5.5a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 18 20H7Z"></path>
-                        </svg>
-                        <span data-gb-likes>{entry.likes}</span>
-                      </button>
-                      <button class="gb-vote gb-vote--down" type="button" data-gb-vote="-1" aria-pressed={entry.my_vote === -1} title="点踩">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <path d="M17 2v11l-5 9a2 2 0 0 1-3.5-2L10 15H4.5a2 2 0 0 1-2-2.4l1.4-7A2 2 0 0 1 6 4h11Z"></path>
-                        </svg>
-                        <span data-gb-dislikes>{entry.dislikes}</span>
-                      </button>
-                      <button class="gb-reply-toggle" type="button" data-gb-reply-toggle>
-                        回复
-                      </button>
-                    </div>
 
                     <form class="gb-reply-form" data-gb-reply-form hidden novalidate>
                       <div class="gb-reply-form__head">
                         <input name="author" type="text" required maxlength="30" autocomplete="nickname"
                           placeholder="昵称" aria-label="昵称" />
+                        <span class="gb-reply-form__target" data-gb-reply-target></span>
                       </div>
                       <textarea name="body" rows="2" required maxlength="2000" placeholder="写下你的回复…"></textarea>
                       <input name="website" type="text" tabindex="-1" autocomplete="off" class="comment-form__hp" aria-hidden="true" />
@@ -366,7 +384,6 @@ const tokens = pagerTokens(currentPage, totalPages);
                   <p class="gb-item__reply-body" data-gb-reply-body></p>
                   <time class="gb-item__reply-time" data-gb-reply-time data-gb-relative></time>
                 </div>
-                <ul class="gb-replies" data-gb-replies></ul>
                 <div class="gb-item__actions" data-gb-actions>
                   <button class="gb-vote" type="button" data-gb-vote="1" aria-pressed="false" title="点赞">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -382,10 +399,12 @@ const tokens = pagerTokens(currentPage, totalPages);
                   </button>
                   <button class="gb-reply-toggle" type="button" data-gb-reply-toggle>回复</button>
                 </div>
+                <ul class="gb-replies" data-gb-replies></ul>
                 <form class="gb-reply-form" data-gb-reply-form hidden novalidate>
                   <div class="gb-reply-form__head">
                     <input name="author" type="text" required maxlength="30" autocomplete="nickname"
                       placeholder="昵称" aria-label="昵称" />
+                    <span class="gb-reply-form__target" data-gb-reply-target></span>
                   </div>
                   <textarea name="body" rows="2" required maxlength="2000" placeholder="写下你的回复…"></textarea>
                   <input name="website" type="text" tabindex="-1" autocomplete="off" class="comment-form__hp" aria-hidden="true" />
@@ -544,6 +563,44 @@ const tokens = pagerTokens(currentPage, totalPages);
         renderRichBody(body, reply.body_html, reply.body);
         main.append(body);
 
+        // 回复自己的操作栏（2026-12-11）：点赞 / 点踩 / 回复这条回复
+        const bar = document.createElement('div');
+        bar.className = 'gb-reply__actions';
+        bar.dataset.gbReplyActions = '';
+        bar.dataset.replyId = String(reply.id);
+
+        const mkVote = (value: 1 | -1, likes: number, pressed: boolean): HTMLButtonElement => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = value === 1 ? 'gb-vote gb-vote--sm' : 'gb-vote gb-vote--sm gb-vote--down';
+          btn.dataset.gbRvote = String(value);
+          btn.setAttribute('aria-pressed', String(pressed));
+          btn.title = value === 1 ? '点赞' : '点踩';
+          btn.innerHTML = value === 1
+            ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 22V11l5-9a2 2 0 0 1 3.5 2L14 9h5.5a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 18 20H7Z"></path></svg>'
+            : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2v11l-5 9a2 2 0 0 1-3.5-2L10 15H4.5a2 2 0 0 1-2-2.4l1.4-7A2 2 0 0 1 6 4h11Z"></path></svg>';
+          const count = document.createElement('span');
+          count.dataset[value === 1 ? 'gbRlikes' : 'gbRdislikes'] = '';
+          count.textContent = String(likes);
+          btn.append(count);
+          return btn;
+        };
+
+        bar.append(
+          mkVote(1, reply.likes ?? 0, reply.my_vote === 1),
+          mkVote(-1, reply.dislikes ?? 0, reply.my_vote === -1),
+        );
+
+        const replyTo = document.createElement('button');
+        replyTo.type = 'button';
+        replyTo.className = 'gb-reply-toggle gb-reply-toggle--sm';
+        replyTo.dataset.gbRreplyTo = String(reply.id);
+        replyTo.dataset.gbRreplyAuthor = reply.author;
+        replyTo.textContent = '回复';
+        bar.append(replyTo);
+
+        main.append(bar);
+
         li.append(main);
         return li;
       }
@@ -682,7 +739,7 @@ const tokens = pagerTokens(currentPage, totalPages);
 
       function syncHeading(page: number, totalPages: number): void {
         currentPage = page;
-        if (countEl) countEl.textContent = `共 ${total} 条`;
+        if (countEl) countEl.textContent = `共 ${total} 条留言`;
         if (pageInfoEl) {
           pageInfoEl.hidden = totalPages <= 1;
           pageInfoEl.textContent = `· 第 ${page} / ${totalPages} 页`;
@@ -778,6 +835,58 @@ const tokens = pagerTokens(currentPage, totalPages);
           return;
         }
 
+        // ---- 回复的投票（2026-12-11）----
+        const rvoteBtn = target.closest<HTMLButtonElement>('[data-gb-rvote]');
+        if (rvoteBtn) {
+          const bar = rvoteBtn.closest<HTMLElement>('[data-gb-reply-actions]');
+          const replyId = Number(bar?.dataset.replyId);
+          const value = Number(rvoteBtn.dataset.gbRvote);
+          if (!bar || !Number.isFinite(replyId) || (value !== 1 && value !== -1)) return;
+
+          const already = rvoteBtn.getAttribute('aria-pressed') === 'true';
+          const next = already ? 0 : value;
+
+          try {
+            const response = await fetch(`${apiBase}/api/guestbook/replies/${replyId}/vote`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ value: next }),
+            });
+            if (!response.ok) throw new Error(String(response.status));
+            const data = (await response.json()) as { likes: number; dislikes: number; my_vote: number };
+            const l = bar.querySelector<HTMLElement>('[data-gb-rlikes]');
+            const d = bar.querySelector<HTMLElement>('[data-gb-rdislikes]');
+            if (l) l.textContent = String(data.likes);
+            if (d) d.textContent = String(data.dislikes);
+            for (const btn of bar.querySelectorAll<HTMLButtonElement>('[data-gb-rvote]')) {
+              btn.setAttribute('aria-pressed', String(Number(btn.dataset.gbRvote) === data.my_vote));
+            }
+          } catch {
+            /* 静默：投票失败不影响阅读 */
+          }
+          return;
+        }
+
+        // ---- 回复某条回复：展开同一条留言下的表单，并记住要 @ 谁 ----
+        const rToggle = target.closest<HTMLButtonElement>('[data-gb-rreply-to]');
+        if (rToggle) {
+          const item = rToggle.closest<HTMLElement>('.gb-item');
+          const form = item?.querySelector<HTMLFormElement>('[data-gb-reply-form]');
+          if (!form) return;
+          form.hidden = false;
+          // 单层回复：reply_to_id 只用于显示「回复 @某某」，不产生嵌套
+          form.dataset.replyToId = rToggle.dataset.gbRreplyTo ?? '';
+          form.dataset.replyToAuthor = rToggle.dataset.gbRreplyAuthor ?? '';
+          const hint = form.querySelector<HTMLElement>('[data-gb-reply-target]');
+          if (hint) {
+            hint.textContent = form.dataset.replyToAuthor
+              ? `回复 @${form.dataset.replyToAuthor}`
+              : '';
+          }
+          form.querySelector<HTMLInputElement>('input[name="author"]')?.focus();
+          return;
+        }
+
         // ---- 展开/收起回复表单 ----
         const toggle = target.closest<HTMLButtonElement>('[data-gb-reply-toggle]');
         if (toggle) {
@@ -786,7 +895,14 @@ const tokens = pagerTokens(currentPage, totalPages);
           if (!form) return;
           const willShow = form.hidden;
           form.hidden = !willShow;
-          if (willShow) form.querySelector<HTMLInputElement>('input[name="author"]')?.focus();
+          if (willShow) {
+            // 从主留言的「回复」按钮进来：清掉可能残留的回复目标
+            delete form.dataset.replyToId;
+            delete form.dataset.replyToAuthor;
+            const hint = form.querySelector<HTMLElement>('[data-gb-reply-target]');
+            if (hint) hint.textContent = '';
+            form.querySelector<HTMLInputElement>('input[name="author"]')?.focus();
+          }
           return;
         }
 
@@ -847,11 +963,21 @@ const tokens = pagerTokens(currentPage, totalPages);
           const response = await fetch(`${apiBase}/api/guestbook/${entryId}/replies`, {
             method: 'POST',
             headers: { 'content-type': 'application/json', accept: 'application/json' },
-            body: JSON.stringify({ author, body }),
+            body: JSON.stringify({
+              author,
+              body,
+              ...(form.dataset.replyToId
+                ? { reply_to_id: Number(form.dataset.replyToId) }
+                : {}),
+            }),
           });
           if (response.status === 201) {
             form.reset();
             form.hidden = true;
+            delete form.dataset.replyToId;
+            delete form.dataset.replyToAuthor;
+            const targetHint = form.querySelector<HTMLElement>('[data-gb-reply-target]');
+            if (targetHint) targetHint.textContent = '';
             // 提示放在按钮旁边，**不改按钮文字** —— 2026-12-11 实测：
             // 直接覆写 toggle.textContent 会把「回复」入口永久抹掉。
             setStatus('');

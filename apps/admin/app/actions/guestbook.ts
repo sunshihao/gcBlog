@@ -17,10 +17,12 @@ import {
 import {
   attachAllReplies,
   attachInteractions,
+  castReplyVote,
   castVote,
   createReply,
   deleteReply,
   moderateReply,
+  myReplyVote,
   myVote,
 } from '../repo/guestbook-interactions.ts'
 import { renderCommentBody } from '../richtext.ts'
@@ -68,6 +70,12 @@ export function getGuestbook(context: RouteContext): Response {
     const enriched = withMeta.map((entry) => ({
       ...entry,
       my_vote: myVote(entry.id, visitorHash),
+      // 回复也可能有票（2026-12-11），逐条按访客填 my_vote。
+      // 回复数量本身很小（单条留言下通常几条），这里不做批量优化。
+      replies: entry.replies.map((r) => ({
+        ...r,
+        my_vote: myReplyVote(r.id, visitorHash),
+      })),
     }))
     return json({ items: enriched, total, page, limit })
   }
@@ -223,6 +231,32 @@ export async function postGuestbookReply(context: RouteContext): Promise<Respons
     isOwner: false,
   })
   return json({ id: created.id, status: 'pending' }, 201)
+}
+
+/**
+ * POST /api/guestbook/replies/:id/vote —— body {value: 1 | -1 | 0}
+ *
+ * 回复也能点赞/点踩（2026-12-11）。语义和留言投票完全一致：
+ * 0 = 撤回，改票即覆盖，同一访客一条回复只有一票。
+ *
+ * 只允许对**已审核**的回复投票 —— 待审/垃圾内容不该有公开互动。
+ */
+export async function postGuestbookReplyVote(context: RouteContext): Promise<Response> {
+  const id = integerValue(context.params.id, 'id', 1, Number.MAX_SAFE_INTEGER)
+
+  const row = getDb()
+    .prepare('SELECT status FROM guestbook_replies WHERE id = ?')
+    .get(id) as { status: string } | undefined
+  if (!row || row.status !== 'approved') throw notFound()
+
+  const body = await readJsonObject(context.request)
+  rejectUnknownKeys(body, ['value'])
+  const raw = body.value
+  if (raw !== 1 && raw !== -1 && raw !== 0) {
+    throw validationError({ value: 'expected_one_of:1,-1,0' })
+  }
+
+  return json(castReplyVote(id, hashVisitor(context.request), raw as -1 | 0 | 1))
 }
 
 /** PATCH /api/guestbook/replies/:id —— 审核（管理端）。 */

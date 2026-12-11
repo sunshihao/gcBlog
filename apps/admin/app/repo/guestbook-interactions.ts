@@ -69,6 +69,56 @@ export function castVote(
   return { ...voteCounts(entryId), my_vote: value }
 }
 
+/* ---------------------------------------------------------------- 回复投票
+   2026-12-11：回复也能点赞/点踩。表结构照抄 guestbook_votes，
+   只是外键换成 reply_id。语义完全一致（改票覆盖、0 撤回）。 */
+
+/** 单条回复的票数。 */
+function replyVoteCounts(replyId: number): { likes: number; dislikes: number } {
+  const row = getDb()
+    .prepare(
+      `SELECT SUM(CASE WHEN value = 1  THEN 1 ELSE 0 END) AS likes,
+              SUM(CASE WHEN value = -1 THEN 1 ELSE 0 END) AS dislikes
+         FROM guestbook_reply_votes
+        WHERE reply_id = ?`,
+    )
+    .get(replyId) as { likes: number | null; dislikes: number | null } | undefined
+  return { likes: row?.likes ?? 0, dislikes: row?.dislikes ?? 0 }
+}
+
+/** 当前访客对某条回复投的票（0 = 没投）。 */
+export function myReplyVote(replyId: number, visitorHash: string): number {
+  const row = getDb()
+    .prepare('SELECT value FROM guestbook_reply_votes WHERE reply_id = ? AND visitor_hash = ?')
+    .get(replyId, visitorHash) as { value: number } | undefined
+  return row?.value ?? 0
+}
+
+/**
+ * 对回复投票。`value` 传 0 表示撤回。
+ * 与留言投票同样的 UPSERT / DELETE 语义。
+ */
+export function castReplyVote(
+  replyId: number,
+  visitorHash: string,
+  value: -1 | 0 | 1,
+): { likes: number; dislikes: number; my_vote: number } {
+  const db = getDb()
+  if (value === 0) {
+    db.prepare(
+      'DELETE FROM guestbook_reply_votes WHERE reply_id = ? AND visitor_hash = ?',
+    ).run(replyId, visitorHash)
+  } else {
+    db.prepare(
+      `INSERT INTO guestbook_reply_votes (reply_id, value, visitor_hash, created_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT (reply_id, visitor_hash)
+       DO UPDATE SET value = excluded.value, created_at = excluded.created_at`,
+    ).run(replyId, value, visitorHash, nowIso())
+  }
+  return { ...replyVoteCounts(replyId), my_vote: value }
+}
+
 /** 读一条留言下的全部已审核回复（单层，时间正序）。 */
 export function listReplies(entryId: number): GuestbookReply[] {
   const rows = getDb()
@@ -205,6 +255,24 @@ export function attachInteractions(
     created_at: string
     is_owner: number
   }>
+  // 回复票数：一次查完这批回复的所有票，别在循环里逐条查（N+1）
+  const replyIds = replyRows.map((r) => r.id)
+  const replyVoteMap = new Map<number, { likes: number; dislikes: number }>()
+  if (replyIds.length > 0) {
+    const ph = replyIds.map(() => '?').join(',')
+    const rows = db
+      .prepare(
+        `SELECT reply_id,
+                SUM(CASE WHEN value = 1  THEN 1 ELSE 0 END) AS likes,
+                SUM(CASE WHEN value = -1 THEN 1 ELSE 0 END) AS dislikes
+           FROM guestbook_reply_votes
+          WHERE reply_id IN (${ph})
+          GROUP BY reply_id`,
+      )
+      .all(...replyIds) as Array<{ reply_id: number; likes: number; dislikes: number }>
+    for (const r of rows) replyVoteMap.set(r.reply_id, { likes: r.likes, dislikes: r.dislikes })
+  }
+
   const replies = new Map<number, GuestbookReply[]>()
   for (const row of replyRows) {
     const list = replies.get(row.entry_id) ?? []
@@ -217,6 +285,9 @@ export function attachInteractions(
       body_html: row.body_html,
       created_at: row.created_at,
       is_owner: row.is_owner === 1,
+      likes: replyVoteMap.get(row.id)?.likes ?? 0,
+      dislikes: replyVoteMap.get(row.id)?.dislikes ?? 0,
+      my_vote: 0, // 由调用方按访客身份填
     })
     replies.set(row.entry_id, list)
   }
