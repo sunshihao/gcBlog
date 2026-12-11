@@ -321,17 +321,23 @@ const tokens = pagerTokens(currentPage, totalPages);
 
 
                     <form class="gb-reply-form" data-gb-reply-form hidden novalidate>
+                      <div class="gb-reply-form__bar">
+                        <span class="gb-reply-form__target" data-gb-reply-target hidden></span>
+                        <button class="gb-reply-form__close" type="button" data-gb-reply-cancel aria-label="关闭回复框" title="关闭">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                            <path d="M18 6 6 18M6 6l12 12"></path>
+                          </svg>
+                        </button>
+                      </div>
                       <div class="gb-reply-form__head">
                         <input name="author" type="text" required maxlength="30" autocomplete="nickname"
                           placeholder="昵称" aria-label="昵称" />
-                        <span class="gb-reply-form__target" data-gb-reply-target></span>
                       </div>
                       <textarea name="body" rows="2" required maxlength="2000" placeholder="写下你的回复…"></textarea>
                       <input name="website" type="text" tabindex="-1" autocomplete="off" class="comment-form__hp" aria-hidden="true" />
                       <div class="gb-reply-form__footer">
                         <span class="gb-reply-form__status" data-gb-reply-status role="status" aria-live="polite"></span>
                         <div class="gb-reply-form__buttons">
-                          <button class="button button--ghost button--sm" type="button" data-gb-reply-cancel>取消</button>
                           <button class="button button--sm" type="submit">提交</button>
                         </div>
                       </div>
@@ -401,17 +407,23 @@ const tokens = pagerTokens(currentPage, totalPages);
                 </div>
                 <ul class="gb-replies" data-gb-replies></ul>
                 <form class="gb-reply-form" data-gb-reply-form hidden novalidate>
+                  <div class="gb-reply-form__bar">
+                    <span class="gb-reply-form__target" data-gb-reply-target hidden></span>
+                    <button class="gb-reply-form__close" type="button" data-gb-reply-cancel aria-label="关闭回复框" title="关闭">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <path d="M18 6 6 18M6 6l12 12"></path>
+                      </svg>
+                    </button>
+                  </div>
                   <div class="gb-reply-form__head">
                     <input name="author" type="text" required maxlength="30" autocomplete="nickname"
                       placeholder="昵称" aria-label="昵称" />
-                    <span class="gb-reply-form__target" data-gb-reply-target></span>
                   </div>
                   <textarea name="body" rows="2" required maxlength="2000" placeholder="写下你的回复…"></textarea>
                   <input name="website" type="text" tabindex="-1" autocomplete="off" class="comment-form__hp" aria-hidden="true" />
                   <div class="gb-reply-form__footer">
                     <span class="gb-reply-form__status" data-gb-reply-status role="status" aria-live="polite"></span>
                     <div class="gb-reply-form__buttons">
-                      <button class="button button--ghost button--sm" type="button" data-gb-reply-cancel>取消</button>
                       <button class="button button--sm" type="submit">提交</button>
                     </div>
                   </div>
@@ -879,9 +891,17 @@ const tokens = pagerTokens(currentPage, totalPages);
           form.dataset.replyToAuthor = rToggle.dataset.gbRreplyAuthor ?? '';
           const hint = form.querySelector<HTMLElement>('[data-gb-reply-target]');
           if (hint) {
-            hint.textContent = form.dataset.replyToAuthor
-              ? `回复 @${form.dataset.replyToAuthor}`
-              : '';
+            const who = form.dataset.replyToAuthor ?? '';
+            hint.replaceChildren();
+            if (who) {
+              hint.append(document.createTextNode('回复'));
+              const at = document.createElement('b');
+              at.textContent = `@${who}`;
+              hint.append(at);
+              hint.hidden = false;
+            } else {
+              hint.hidden = true;
+            }
           }
           form.querySelector<HTMLInputElement>('input[name="author"]')?.focus();
           return;
@@ -900,7 +920,10 @@ const tokens = pagerTokens(currentPage, totalPages);
             delete form.dataset.replyToId;
             delete form.dataset.replyToAuthor;
             const hint = form.querySelector<HTMLElement>('[data-gb-reply-target]');
-            if (hint) hint.textContent = '';
+            if (hint) {
+              hint.replaceChildren();
+              hint.hidden = true;
+            }
             form.querySelector<HTMLInputElement>('input[name="author"]')?.focus();
           }
           return;
@@ -913,11 +936,37 @@ const tokens = pagerTokens(currentPage, totalPages);
           if (form) {
             form.hidden = true;
             form.reset();
+            delete form.dataset.replyToId;
+            delete form.dataset.replyToAuthor;
+            const t = form.querySelector<HTMLElement>('[data-gb-reply-target]');
+            if (t) {
+              t.replaceChildren();
+              t.hidden = true;
+            }
             const status = form.querySelector<HTMLElement>('[data-gb-reply-status]');
             if (status) status.textContent = '';
           }
           return;
         }
+      });
+
+      // Esc 关闭当前打开的回复框（2026-12-11）
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        const form = document.querySelector<HTMLFormElement>('[data-gb-reply-form]:not([hidden])');
+        if (!form) return;
+        event.preventDefault();
+        form.hidden = true;
+        form.reset();
+        delete form.dataset.replyToId;
+        delete form.dataset.replyToAuthor;
+        const t = form.querySelector<HTMLElement>('[data-gb-reply-target]');
+        if (t) {
+          t.replaceChildren();
+          t.hidden = true;
+        }
+        const status = form.querySelector<HTMLElement>('[data-gb-reply-status]');
+        if (status) status.textContent = '';
       });
 
       // 回复表单提交（委托 submit）
@@ -977,7 +1026,10 @@ const tokens = pagerTokens(currentPage, totalPages);
             delete form.dataset.replyToId;
             delete form.dataset.replyToAuthor;
             const targetHint = form.querySelector<HTMLElement>('[data-gb-reply-target]');
-            if (targetHint) targetHint.textContent = '';
+            if (targetHint) {
+              targetHint.replaceChildren();
+              targetHint.hidden = true;
+            }
             // 提示放在按钮旁边，**不改按钮文字** —— 2026-12-11 实测：
             // 直接覆写 toggle.textContent 会把「回复」入口永久抹掉。
             setStatus('');

@@ -4345,7 +4345,7 @@ body.sidebar-open {
   display: grid;
   grid-template-columns: 2.5rem minmax(0, 1fr);
   gap: 0 0.85rem;
-  padding: 1.15rem 1.25rem;
+  padding: 1.15rem 0;
   /* 色块分区，不用边框（2026-12-11） */
   border-radius: 8px;
   background: var(--surface-solid);
@@ -5899,7 +5899,6 @@ body.noise-overlay::after {
   background: var(--bg-deep);
   border-radius: 4px;
   /* 左侧留点缩进，暗示从属关系 */
-  margin-left: 0.35rem;
 }
 
 /* 竖线：辅助性的头像串联线，压在色块上，存在感刻意为弱 */
@@ -6046,6 +6045,77 @@ body.noise-overlay::after {
   display: none !important;
 }
 
+/* 表单顶部横条：左「回复 @某某」标签，右关闭按钮。
+   原来 @ 提示没有样式、又被 flex 挤成两行，这里给它明确形态。 */
+.gb-reply-form__bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.5rem;
+}
+
+.gb-reply-form__target {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.16rem 0.55rem;
+  border-radius: 4px;
+  /* 描边而非实底：绿色实底会跟「提交」主按钮抢注意力 */
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gb-reply-form__target b {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gb-reply-form__target[hidden] {
+  display: none !important;
+}
+
+/* 独立关闭按钮：右上角 ×，和底部的「取消」并存 */
+.gb-reply-form__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* 视觉 1.85rem，但用负 margin 把触控热区做到 ~40px */
+  width: 2rem;
+  height: 2rem;
+  margin: -0.35rem -0.35rem -0.35rem auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--surface-hover, rgba(127,127,127,.12)) 65%, transparent);
+  color: var(--text-strong);
+  cursor: pointer;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease;
+}
+
+.gb-reply-form__close svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.gb-reply-form__close:hover {
+  color: var(--text-strong);
+  background: var(--surface-hover, rgba(127, 127, 127, 0.12));
+  border-color: var(--border-subtle);
+}
+
+.gb-reply-form__close:active {
+  transform: translateY(1px);
+}
+
 .gb-reply-form__head {
   display: flex;
   align-items: center;
@@ -6095,14 +6165,18 @@ body.noise-overlay::after {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
-.gb-reply-form textarea::placeholder {
+.gb-reply-form textarea::placeholder,
+.gb-reply-form input[name='author']::placeholder {
+  /* muted 在深色下偏暗，占位符再提一档才读得清 */
   color: var(--muted);
+  opacity: 0.9;
 }
 
 .gb-reply-form__footer {
   display: flex;
   align-items: center;
   gap: 0.6rem;
+  margin-top: 0.15rem;
 }
 
 /* 状态在左，按钮组贴右边界 —— 与文本域右边严格对齐 */
