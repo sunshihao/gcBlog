@@ -6,7 +6,6 @@ import PageRail from '../../components/PageRail.astro';
 import {
   fetchAllSummaries,
   fetchCategories,
-  fetchPost,
   fetchTags,
   postInCategory,
 } from '../../lib/api';
@@ -46,16 +45,10 @@ const [theme, tags, allSummaries] = await Promise.all([
   fetchAllSummaries(),
 ]);
 
-const viewEntries = await Promise.all(
-  posts.map(async (post) => {
-    try {
-      return [post.slug, (await fetchPost(post.slug)).views ?? 0] as const;
-    } catch {
-      return [post.slug, 0] as const;
-    }
-  }),
+// 摘要自带 views（2026-12-11），不再逐篇拉整篇正文
+const views: Record<string, number> = Object.fromEntries(
+  posts.map((post) => [post.slug, post.views ?? 0] as const),
 );
-const views: Record<string, number> = Object.fromEntries(viewEntries);
 ---
 
 <BaseLayout

@@ -64,10 +64,8 @@ const hasCover = Boolean(cover) && coverMode !== 'none';
 const fullCover = variant === 'small' && coverMode === 'full' && hasCover;
 const Heading = `h${headingLevel}` as 'h2' | 'h3';
 const date = formatDate(post.published_at, theme.basic.time_format);
-const viewLabel =
-  typeof views === 'number' && Number.isFinite(views)
-    ? `${views.toLocaleString('zh-CN')} 阅读`
-    : null;
+// 阅读数拆成「数字 + 单位」，列表页切回时只替换数字（2026-12-11）。
+const viewCount = typeof views === 'number' && Number.isFinite(views) ? views : null;
 const featured = Boolean(post.featured);
 const pinned = isPinned(post);
 const classes = [
@@ -111,10 +109,12 @@ const classes = [
         {post.excerpt && <p class="details__excerpt">{post.excerpt}</p>}
         <div class="meta post-meta">
           <time datetime={post.published_at ?? undefined}>{date}</time>
-          {viewLabel && (
+          {viewCount !== null && (
             <>
               <span class="post-meta__sep" aria-hidden="true">·</span>
-              <span>{viewLabel}</span>
+              <span data-views-for={post.slug}>
+                <span data-views-count>{viewCount.toLocaleString('zh-CN')}</span> 阅读
+              </span>
             </>
           )}
           <span class="post-meta__sep" aria-hidden="true">·</span>
@@ -142,10 +142,12 @@ const classes = [
         <div class="meta post-meta">
           <div class="meta__left">
             <time datetime={post.published_at ?? undefined}>{date}</time>
-            {viewLabel && (
+            {viewCount !== null && (
               <>
                 <span class="post-meta__sep" aria-hidden="true">·</span>
-                <span>{viewLabel}</span>
+                <span data-views-for={post.slug}>
+                  <span data-views-count>{viewCount.toLocaleString('zh-CN')}</span> 阅读
+                </span>
               </>
             )}
             <span class="post-meta__sep" aria-hidden="true">·</span>
@@ -172,10 +174,12 @@ const classes = [
       <div class="card-content main">
         <div class="meta post-meta">
           <time datetime={post.published_at ?? undefined}>{date}</time>
-          {viewLabel && (
+          {viewCount !== null && (
             <>
               <span class="post-meta__sep" aria-hidden="true">·</span>
-              <span>{viewLabel}</span>
+              <span data-views-for={post.slug}>
+                <span data-views-count>{viewCount.toLocaleString('zh-CN')}</span> 阅读
+              </span>
             </>
           )}
         </div>

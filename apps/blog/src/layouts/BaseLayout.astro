@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isImagePattern, texturePatternUrl, textureRegionMask, textureTileSize } from '@gascity/shared';
 import { fetchCategories } from '../lib/api';
-import { mediaUrl, siteUrl } from '../lib/site';
+import { mediaUrl, publicApiBase, siteUrl } from '../lib/site';
 import { getTheme } from '../lib/theme';
 import type { NavItemId } from '../lib/theme';
 import '../styles/global.css';
@@ -428,6 +428,7 @@ const htmlStyle = [
 <!doctype html>
 <html
   lang="zh-CN"
+  data-api-base={publicApiBase}
   data-default-dark={theme.style.default_dark ? 'true' : 'false'}
   data-sidebar-position={theme.sidebar.sidebar_position}
   data-sidebar-sticky={theme.sidebar.sidebar_sticky ? 'true' : 'false'}
@@ -1483,6 +1484,75 @@ const htmlStyle = [
 `}
       />
     )}
+
+    {/* 列表页阅读数：切回页面时刷新（2026-12-11）
+        卡片上的阅读数是构建期快照，别人浏览后不会自己变。
+        这里在页面重新可见时批量查一次 counts，只改数字，不动布局。
+        只处理「当前可见且不在后台」的情况，不做定时轮询。 */}
+    <script>
+      (() => {
+        const nodes = Array.from(
+          document.querySelectorAll<HTMLElement>('[data-views-for]'),
+        );
+        if (nodes.length === 0) return;
+
+        const base = (document.documentElement.dataset.apiBase || '').replace(/\/$/, '');
+        if (!base) return;
+
+        const slugs = Array.from(
+          new Set(nodes.map((node) => node.dataset.viewsFor || '').filter(Boolean)),
+        );
+        if (slugs.length === 0) return;
+
+        const formatter = new Intl.NumberFormat('zh-CN');
+        let busy = false;
+
+        async function refreshListViews(): Promise<void> {
+          if (busy) return;
+          busy = true;
+          try {
+            // 并发拉取，任一失败只影响它自己那一张卡
+            await Promise.all(
+              slugs.map(async (slug) => {
+                try {
+                  const response = await fetch(
+                    `${base}/api/posts/${encodeURIComponent(slug)}/counts`,
+                    { headers: { accept: 'application/json' } },
+                  );
+                  if (!response.ok) return;
+                  const data = (await response.json()) as { views?: unknown };
+                  if (typeof data.views !== 'number') return;
+                  for (const node of nodes) {
+                    if (node.dataset.viewsFor !== slug) continue;
+                    const countEl = node.querySelector<HTMLElement>('[data-views-count]');
+                    if (countEl) countEl.textContent = formatter.format(data.views);
+                  }
+                } catch {
+                  /* 单篇失败静默 */
+                }
+              }),
+            );
+          } finally {
+            busy = false;
+          }
+        }
+
+        let wasHidden = document.visibilityState === 'hidden';
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') {
+            wasHidden = true;
+            return;
+          }
+          if (!wasHidden) return;
+          wasHidden = false;
+          void refreshListViews();
+        });
+
+        window.addEventListener('pageshow', (event) => {
+          if (event.persisted) void refreshListViews();
+        });
+      })();
+    </script>
 
     {theme.custom.external_js && (
       <script is:inline src={theme.custom.external_js}></script>

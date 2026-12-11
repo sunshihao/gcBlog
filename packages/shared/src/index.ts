@@ -32,6 +32,14 @@ export interface PostSummary {
   category: CategoryRef
   cover_url: string | null
   featured: boolean
+  /**
+   * 累计浏览量（PV）。
+   *
+   * 2026-12-11：公开列表接口直接带上，博客构建时不用再为显示
+   * 「N 阅读」逐篇拉整篇正文。单个文章接口的 `views` 走的是
+   * Post 上的那个字段，语义相同。
+   */
+  views?: number
 }
 
 /** 单篇文章（SPEC §3）。 */

@@ -157,6 +157,34 @@ export function toSummary(
   }
 }
 
+/**
+ * 批量取一批文章的累计浏览量（PV）。
+ *
+ * 2026-12-11：列表页原来为了显示「N 阅读」对**每篇**调一次
+ * `GET /api/posts/:slug`，那个接口会把整篇 `content_md` 一起吐出来
+ * （最大的 97KB），37 篇就是几十次满正文传输。
+ *
+ * 这里一条 GROUP BY 拿到全部计数，摘要接口顺手带上，
+ * 博客构建时不用再逐篇拉正文。
+ *
+ * 返回 Map<post_id, views>；没有浏览记录的文章不在 map 里（调用方 ?? 0）。
+ */
+export function viewCountsForPosts(postIds: number[]): Map<number, number> {
+  const out = new Map<number, number>()
+  if (postIds.length === 0) return out
+  const placeholders = postIds.map(() => '?').join(',')
+  const rows = getDb()
+    .prepare(
+      `SELECT post_id, COALESCE(SUM(count), 0) AS views
+         FROM views
+        WHERE post_id IN (${placeholders})
+        GROUP BY post_id`,
+    )
+    .all(...postIds) as Array<{ post_id: number; views: number }>
+  for (const row of rows) out.set(row.post_id, row.views)
+  return out
+}
+
 export function likeCount(postId: number): number {
   return (
     getDb()

@@ -13,6 +13,7 @@ import {
   tagsForPosts,
   toPost,
   toSummary,
+  viewCountsForPosts,
   updatePost,
   type PostInput,
   type PostRow,
@@ -91,6 +92,9 @@ export function getPosts(context: RouteContext): Response {
   const { rows, total } = listPosts({ status, tag, category, q, pinnedOnly, page, limit })
   const tags = tagsForPosts(rows.map((row) => row.id))
   const categories = categoryRefsForPosts(rows.map((row) => row.id))
+  // 公开列表带上累计浏览量，博客构建时就不用逐篇拉整篇正文了（2026-12-11）。
+  // 管理端不需要这个数字（列表不展示），省一次聚合。
+  const viewCounts = authed ? null : viewCountsForPosts(rows.map((row) => row.id))
   return json({
     items: rows.map((row) => {
       const summary = toSummary(
@@ -99,9 +103,8 @@ export function getPosts(context: RouteContext): Response {
         categories.get(row.id) ?? uncategorizedRef(),
       )
       // 管理端列表额外带 status / updated_at，便于筛选视图展示；公开响应保持 PostSummary 形状。
-      return authed
-        ? { ...summary, status: row.status, updated_at: row.updated_at }
-        : summary
+      if (authed) return { ...summary, status: row.status, updated_at: row.updated_at }
+      return { ...summary, views: viewCounts?.get(row.id) ?? 0 }
     }),
     total,
     page,

@@ -7,7 +7,6 @@ import Sidebar from '../components/Sidebar.astro';
 import SiteWaves from '../components/SiteWaves.astro';
 import {
   fetchAllSummaries,
-  fetchPost,
   fetchPostPage,
   fetchTags,
   isPinned,
@@ -27,18 +26,11 @@ const [firstPage, allPosts, tags] = await Promise.all([
 const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
 const totalPages = Math.max(1, Math.ceil(firstPage.total / firstPage.limit));
 
-// The list API returns summaries; the card meta wants a real view count, so
-// enrich just the posts on this page (fetchPost is cached for the build).
-const viewEntries = await Promise.all(
-  firstPage.items.map(async (post) => {
-    try {
-      return [post.slug, (await fetchPost(post.slug)).views ?? 0] as const;
-    } catch {
-      return [post.slug, 0] as const;
-    }
-  }),
+// 列表接口现在直接带 `views`（2026-12-11），不用再为每个卡片
+// 单独拉一次整篇正文 —— 之前 37 篇要发 37 次满正文请求。
+const views: Record<string, number> = Object.fromEntries(
+  firstPage.items.map((post) => [post.slug, post.views ?? 0] as const),
 );
-const views: Record<string, number> = Object.fromEntries(viewEntries);
 
 const [coverPost, ...restPosts] = firstPage.items;
 // blog-czz: the first pinned post keeps the API's front position and takes
