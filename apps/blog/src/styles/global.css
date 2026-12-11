@@ -1663,6 +1663,15 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   font-size: 0.8rem;
 }
 
+/* -------------------------------------------------- [hidden] 兜底
+   2026-12-11：`.button { display: inline-flex }` 之类的类会盖掉浏览器
+   对 `hidden` 属性的默认 `display:none`，导致「本该隐藏但一直显示」
+   （实测：留言板的「重试」按钮 hidden=true 却 display:inline-flex）。
+   HTML 规范要求 hidden 元素不渲染，这里用 !important 兜住。 */
+[hidden] {
+  display: none !important;
+}
+
 /* -------------------------------------------------- Page + sidebar */
 
 .page-shell {
@@ -5784,15 +5793,19 @@ body.noise-overlay::after {
   background: var(--surface-hover, rgba(127, 127, 127, 0.08));
 }
 
-/* 已投票：高亮。点赞用 accent，点踩用暖红，区分方向 */
+/* 已投票：高亮。点赞用 accent，点踩用暖红，区分方向。
+   加浅色底 —— 只在深色底上描边太弱，看不出「我投过了」。 */
 .gb-vote[aria-pressed='true'] {
   color: var(--accent);
   border-color: var(--accent);
+  background: var(--accent-soft, rgba(137, 168, 118, 0.16));
+  font-weight: 600;
 }
 
 .gb-vote--down[aria-pressed='true'] {
   color: #d9534f;
   border-color: #d9534f;
+  background: rgba(217, 83, 79, 0.14);
 }
 
 /* ---------- 回复列表 ---------- */
