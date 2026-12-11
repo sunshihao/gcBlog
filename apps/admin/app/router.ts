@@ -33,7 +33,7 @@ import {
   postPosts,
 } from './actions/posts.ts'
 import { getMusicMeta } from './actions/music.ts'
-import { postReaction, postView } from './actions/reactions.ts'
+import { getPostCounts, postReaction, postView } from './actions/reactions.ts'
 import {
   deleteCategoryAction,
   deleteTagAction,
@@ -80,6 +80,7 @@ router.get('/api/posts/:slug/comments', getPostComments)
 router.post('/api/posts/:slug/comments', postComment)
 router.post('/api/posts/:slug/reactions', postReaction)
 router.post('/api/posts/:slug/views', postView)
+router.get('/api/posts/:slug/counts', getPostCounts)
 router.get('/api/guestbook', getGuestbook)
 router.post('/api/guestbook', postGuestbook)
 router.get('/api/theme', getTheme)

@@ -50,10 +50,12 @@ const numberFormat = new Intl.NumberFormat('zh-CN');
     const button = root.querySelector<HTMLButtonElement>('[data-like]');
     const label = root.querySelector<HTMLElement>('[data-like-label]');
     const countEl = root.querySelector<HTMLElement>('[data-like-count]');
+    const viewEl = root.querySelector<HTMLElement>('[data-view-count]');
     const message = root.querySelector<HTMLElement>('[data-like-message]');
     const formatter = new Intl.NumberFormat('zh-CN');
     const encodedSlug = encodeURIComponent(slug);
     const storageKey = `gascity:liked:${slug}`;
+    const countsUrl = `${base}/api/posts/${encodedSlug}/counts`;
 
     let liked = false;
     try {
@@ -70,6 +72,33 @@ const numberFormat = new Intl.NumberFormat('zh-CN');
       }
       if (label) label.textContent = value ? '已喜欢' : '喜欢';
       if (count !== undefined && countEl) countEl.textContent = formatter.format(count);
+    }
+
+    /**
+     * 把服务端的实时计数写进 DOM。
+     *
+     * 静态站的数字是构建期烘焙的，发文/有人浏览后不重建就永远不动
+     * （2026-12-10 用户反馈）。这里在页面加载后和上报浏览后各拉一次，
+     * 覆盖掉 HTML 里的旧值。
+     *
+     * 失败一律静默：数字旧一点不影响阅读，不能因为统计接口挂了就报错。
+     */
+    function applyCounts(data: unknown): void {
+      if (!data || typeof data !== 'object') return;
+      const { views, likes: likeTotal } = data as { views?: unknown; likes?: unknown };
+      if (viewEl && typeof views === 'number') viewEl.textContent = formatter.format(views);
+      // 已点赞的用户按钮是禁用态，数字仍应跟着服务端走
+      if (countEl && typeof likeTotal === 'number') countEl.textContent = formatter.format(likeTotal);
+    }
+
+    async function refreshCounts(): Promise<void> {
+      try {
+        const response = await fetch(countsUrl, { headers: { accept: 'application/json' } });
+        if (!response.ok) return;
+        applyCounts(await response.json());
+      } catch {
+        /* counts are best-effort */
+      }
     }
 
     setLiked(liked);
@@ -99,6 +128,7 @@ const numberFormat = new Intl.NumberFormat('zh-CN');
     });
 
     // Record one view per browser session; failures stay silent.
+    // POST 现在返回最新计数（200 + {views,likes}），所以上报成功后不用再 GET。
     const viewKey = `gascity:viewed:${slug}`;
     let viewed = false;
     try {
@@ -106,15 +136,24 @@ const numberFormat = new Intl.NumberFormat('zh-CN');
     } catch {
       /* ignore */
     }
-    if (!viewed) {
+
+    if (viewed) {
+      // 本会话已计过数，页面仍是构建期的旧值 —— 拉一次真实值即可
+      void refreshCounts();
+    } else {
       fetch(`${base}/api/posts/${encodedSlug}/views`, { method: 'POST' })
-        .then((response) => {
-          if (response.ok) {
-            try {
-              sessionStorage.setItem(viewKey, '1');
-            } catch {
-              /* ignore */
-            }
+        .then(async (response) => {
+          if (!response.ok) return;
+          try {
+            sessionStorage.setItem(viewKey, '1');
+          } catch {
+            /* ignore */
+          }
+          // 上报接口直接回最新计数；解析不出来就退回再查一次
+          try {
+            applyCounts(await response.json());
+          } catch {
+            void refreshCounts();
           }
         })
         .catch(() => {
