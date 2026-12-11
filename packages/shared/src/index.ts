@@ -80,6 +80,8 @@ export interface GuestbookReply {
   created_at: string
   /** 站长回复（视觉高亮）。 */
   is_owner: boolean
+  /** 审核状态。公开列表只会拿到 approved；管理端看全部。 */
+  status?: GuestbookStatus
 }
 
 export interface PublicGuestbookEntry {
@@ -106,6 +108,8 @@ export interface AdminGuestbookEntry extends PublicGuestbookEntry {
   email: string | null
   status: GuestbookStatus
   ip_hash: string | null
+  /** 待审/已审回复（管理端看全部状态，2026-12-11）。 */
+  all_replies?: GuestbookReply[]
 }
 
 /** 管理端评论（SPEC §3）。 */

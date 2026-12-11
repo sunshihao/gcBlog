@@ -232,3 +232,55 @@ export function attachInteractions(
     }
   })
 }
+
+/**
+ * 管理端用：给一批留言挂上**全部状态**的回复（含 pending / spam）。
+ *
+ * 和 `attachInteractions` 的区别：那个只取 approved（公开页面用），
+ * 这个要把待审的也拿出来，否则管理端没法审核。
+ */
+export function attachAllReplies<
+  T extends { id: number },
+>(entries: T[]): Array<T & { all_replies: GuestbookReply[] }> {
+  if (entries.length === 0) return entries.map((e) => ({ ...e, all_replies: [] }))
+  const ids = entries.map((e) => e.id)
+  const placeholders = ids.map(() => '?').join(',')
+  const rows = getDb()
+    .prepare(
+      `SELECT entry_id, id, reply_to_id, reply_to_author, author, body, body_html,
+              created_at, is_owner, status
+         FROM guestbook_replies
+        WHERE entry_id IN (${placeholders})
+        ORDER BY created_at ASC, id ASC`,
+    )
+    .all(...ids) as Array<{
+    entry_id: number
+    id: number
+    reply_to_id: number | null
+    reply_to_author: string | null
+    author: string
+    body: string
+    body_html: string
+    created_at: string
+    is_owner: number
+    status: string
+  }>
+
+  const map = new Map<number, GuestbookReply[]>()
+  for (const row of rows) {
+    const list = map.get(row.entry_id) ?? []
+    list.push({
+      id: row.id,
+      reply_to_id: row.reply_to_id,
+      reply_to_author: row.reply_to_author,
+      author: row.author,
+      body: row.body,
+      body_html: row.body_html,
+      created_at: row.created_at,
+      is_owner: row.is_owner === 1,
+      status: row.status as 'pending' | 'approved' | 'spam',
+    })
+    map.set(row.entry_id, list)
+  }
+  return entries.map((entry) => ({ ...entry, all_replies: map.get(entry.id) ?? [] }))
+}

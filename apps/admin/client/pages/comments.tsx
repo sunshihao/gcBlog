@@ -200,14 +200,25 @@ function ArticleCommentsPanel() {
   )
 }
 
+function ReplyStatusBadge({ status }: { status?: 'pending' | 'approved' | 'spam' }) {
+  if (!status) return null
+  const tone = status === 'approved' ? 'badge-green' : status === 'spam' ? 'badge-red' : 'badge-amber'
+  const label = status === 'approved' ? '已通过' : status === 'spam' ? '垃圾' : '待审'
+  return <span className={`badge ${tone}`}>{label}</span>
+}
+
 function GuestbookCard({
   entry,
   onPatch,
   onDelete,
+  onModerateReply,
+  onDeleteReply,
 }: {
   entry: AdminGuestbookEntry
   onPatch: (entry: AdminGuestbookEntry, patch: { status?: GuestbookStatus; reply_body?: string }) => Promise<void>
   onDelete: (entry: AdminGuestbookEntry) => void
+  onModerateReply: (replyId: number, status: 'approved' | 'spam') => Promise<void>
+  onDeleteReply: (replyId: number) => Promise<void>
 }) {
   const [reply, setReply] = useState(entry.reply_body ?? '')
   const [saving, setSaving] = useState(false)
@@ -282,6 +293,55 @@ function GuestbookCard({
         </ConfirmButton>
       </div>
 
+      {/* 访客回复（单层）—— 待审的要在这里通过/标垃圾，2026-12-11 */}
+      {(entry.all_replies ?? []).length > 0 && (
+        <div className="guestbook-replies">
+          <div className="muted guestbook-replies__title">
+            访客回复（{(entry.all_replies ?? []).length}）
+          </div>
+          {(entry.all_replies ?? []).map((reply) => (
+            <div key={reply.id} className="guestbook-reply-item">
+              <div className="guestbook-reply-item__head">
+                <strong>{reply.author}</strong>
+                {reply.is_owner && <span className="badge">站长</span>}
+                {reply.reply_to_author && (
+                  <span className="muted">回复 @{reply.reply_to_author}</span>
+                )}
+                <span className="muted">{formatDate(reply.created_at)}</span>
+                <ReplyStatusBadge status={reply.status} />
+              </div>
+              <p className="comment-body">{reply.body}</p>
+              <div className="comment-actions">
+                {reply.status !== 'approved' && (
+                  <button
+                    className="btn btn-ghost"
+                    type="button"
+                    onClick={() => void onModerateReply(reply.id, 'approved')}
+                  >
+                    通过
+                  </button>
+                )}
+                {reply.status !== 'spam' && (
+                  <button
+                    className="btn btn-ghost"
+                    type="button"
+                    onClick={() => void onModerateReply(reply.id, 'spam')}
+                  >
+                    标为垃圾
+                  </button>
+                )}
+                <ConfirmButton
+                  onConfirm={() => void onDeleteReply(reply.id)}
+                  confirmText={`删除 ${reply.author} 的这条回复？`}
+                >
+                  删除
+                </ConfirmButton>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="guestbook-reply-form">
         <textarea
           className="textarea-small"
@@ -305,7 +365,9 @@ function GuestbookCard({
 function GuestbookPanel() {
   const [filter, setFilter] = useState<Filter>('pending')
   const [page, setPage] = useState(1)
-  const [data, setData] = useState<Paginated<AdminGuestbookEntry> | null>(null)
+  const [data, setData] = useState<
+    (Paginated<AdminGuestbookEntry> & { pending_replies?: number }) | null
+  >(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -373,6 +435,28 @@ function GuestbookPanel() {
     }
   }
 
+  // 回复审核（2026-12-11）：待审回复必须能在这里通过/标垃圾，
+  // 否则前端提交的回复永远上不了墙。
+  async function moderateReply(replyId: number, status: 'approved' | 'spam') {
+    try {
+      await api(`/api/guestbook/replies/${replyId}`, { method: 'PATCH', json: { status } })
+      setNotice(status === 'approved' ? '已通过回复' : '已标为垃圾回复')
+      setVersion((value) => value + 1)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function deleteReply(replyId: number) {
+    try {
+      await api(`/api/guestbook/replies/${replyId}`, { method: 'DELETE' })
+      setNotice('已删除回复')
+      setVersion((value) => value + 1)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
   return (
     <>
       <div className="toolbar">
@@ -398,7 +482,17 @@ function GuestbookPanel() {
       {loading && !data ? (
         <Spinner />
       ) : data && data.items.length === 0 ? (
-        <EmptyState title="没有留言" hint="这个筛选条件下暂时没有内容。" />
+        <>
+          <EmptyState title="没有留言" hint="这个筛选条件下暂时没有内容。" />
+          {/* 回复挂在已通过的留言下，按留言状态筛选时会看不到它们。
+              这里明说有多少条待审回复，并指路到「已通过」（2026-12-11）。 */}
+          {(data.pending_replies ?? 0) > 0 && filter !== 'all' && (
+            <p className="muted comments-pending-hint">
+              另有 <strong>{data.pending_replies}</strong> 条待审回复挂在已通过的留言下，
+              切到「已通过」就能审核。
+            </p>
+          )}
+        </>
       ) : (
         <>
           <ul className="comment-list">
@@ -408,6 +502,8 @@ function GuestbookPanel() {
                 entry={entry}
                 onPatch={patchEntry}
                 onDelete={removeEntry}
+                onModerateReply={moderateReply}
+                onDeleteReply={deleteReply}
               />
             ))}
           </ul>

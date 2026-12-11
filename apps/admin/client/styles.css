@@ -3657,3 +3657,60 @@ textarea {
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+/* ---------- 留言板：访客回复审核（comments.tsx, 2026-12-11） ---------- */
+
+.guestbook-replies {
+  margin: 0.7rem 0 0;
+  padding: 0.6rem 0.8rem;
+  border-left: 2px solid var(--border, rgba(128, 128, 128, 0.22));
+  background: var(--surface-muted, rgba(127, 127, 127, 0.05));
+  border-radius: 0 6px 6px 0;
+}
+
+.guestbook-replies__title {
+  font-size: 0.8rem;
+  margin-bottom: 0.45rem;
+}
+
+.guestbook-reply-item {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.14));
+}
+
+.guestbook-reply-item:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.guestbook-reply-item__head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  font-size: 0.84rem;
+  margin-bottom: 0.25rem;
+}
+
+.guestbook-reply-item .comment-body {
+  margin: 0.15rem 0 0.35rem;
+  font-size: 0.88rem;
+  line-height: 1.7;
+}
+
+.guestbook-reply-item .comment-actions {
+  margin-top: 0.3rem;
+}
+
+/* 用 p.muted.xxx 提特指度 —— 单类会被 .muted 的 color:inherit 压掉
+   （2026-12-11 实测：背景透明、文字是 muted 灰）。 */
+p.muted.comments-pending-hint {
+  margin: 0.85rem 0 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 6px;
+  background: rgba(232, 168, 56, 0.14);
+  border-left: 3px solid rgb(232, 168, 56);
+  color: rgb(240, 200, 130);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}

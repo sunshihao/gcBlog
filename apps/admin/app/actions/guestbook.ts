@@ -15,6 +15,7 @@ import {
   type GuestbookPatch,
 } from '../repo/guestbook.ts'
 import {
+  attachAllReplies,
   attachInteractions,
   castVote,
   createReply,
@@ -77,7 +78,15 @@ export function getGuestbook(context: RouteContext): Response {
       ? 'pending'
       : enumValue(rawStatus, 'status', [...GUESTBOOK_STATUSES, 'all'] as const)
   const { items, total } = listAdminGuestbook(status, page, limit)
-  return json({ items, total, page, limit })
+  // 管理端要看到待审回复，否则没法审核（2026-12-11）
+  // 另外回报「待审回复总数」：回复挂在已通过的留言下，按留言状态筛选时会漏掉它们，
+  // 前端据此给一句提示，不然用户以为没东西可审。
+  const pendingReplies = (
+    getDb()
+      .prepare("SELECT COUNT(*) AS n FROM guestbook_replies WHERE status = 'pending'")
+      .get() as { n: number }
+  ).n
+  return json({ items: attachAllReplies(items), total, page, limit, pending_replies: pendingReplies })
 }
 
 /** POST /api/guestbook（公开：投稿 -> pending）。 */
