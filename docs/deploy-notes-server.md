@@ -6,6 +6,44 @@
 
 ---
 
+## 0. 变更摘要（2026-12-10 首次上线）
+
+### 服务器层改动（不入库，换机器需重做）
+
+| # | 类别 | 改动 | 位置 | 目的 |
+|---|---|---|---|---|
+| 1 | 依赖 | `npm install` + `install-scripts approve better-sqlite3 / esbuild` + `npm rebuild` | `/root/gcBlog` | npm 11 默认跳过原生模块编译，不补就起不来 |
+| 2 | 配置 | 新建 `.env.admin`（口令 / `ADMIN_PORT=3000` / `UPLOAD_DIR` / `BLOG_API_URL`） | `/root/gcBlog/.env.admin` | 配置与密钥外置，权限 600 |
+| 3 | 配置 | `SITE_URL` 由 `http://60.205.2.102:8090` 改为 **`https://dhc.ink`** | 同上 | canonical / OG / RSS / sitemap 指向真实域名 |
+| 4 | 配置 | 新增 **`PUBLIC_API_URL=https://dhc.ink`** | 同上 | 浏览器侧 API 与图片地址，避免烘焙 `127.0.0.1` |
+| 5 | 配置 | 新增 **`ALLOWED_ORIGINS=https://dhc.ink,http://dhc.ink`** | 同上 | 通过 CSRF 来源白名单，否则写操作全 403 |
+| 6 | 配置 | 新增 **`BLOG_REPO_ROOT=/root/gcBlog`** | 同上 | 让「重建博客」按钮能找到仓库根 |
+| 7 | 服务 | 新建 `gcblog-admin.service`（node 绝对路径 / EnvironmentFile / PATH / Restart=always） | `/etc/systemd/system/` | API + 管理端常驻，开机自启 |
+| 8 | 服务 | 新建 `gcblog-web.service`（运行 `deploy/serve.js`） | 同上 | 8090 前台 + 8091 管理端反代常驻 |
+| 9 | 反代 | 新建 `deploy/serve.js`（零依赖；8090 静态 + `/api`、`/uploads` 反代；8091 整站反代） | `/root/gcBlog/deploy/serve.js` | 复用旧端口，不装 nginx，省约 20 MB |
+| 10 | 反代 | **保留原始 `Host` 头**（不再改写为 `127.0.0.1:3000`） | 同上 | 修 403 forbidden（CSRF origin 对不上） |
+| 11 | 防火墙 | `ufw allow 8090/tcp`、`8091/tcp` | ufw | ufw 默认 `INPUT DROP`，只开安全组无效 |
+| 12 | 构建 | 先 `build admin`（客户端 780.9 KB）再 `build blog`（93 页） | — | 顺序反了会白屏 / 静态站取不到数 |
+| 13 | 数据 | 导入导出包（**merge 模式**）：46 篇 / 20 标签 / 18 分类 / 121 媒体 | `apps/admin/data/` | 迁移旧站内容 |
+| 14 | 备份 | `data-backup-20261210-142131.db` + 自动 `pre-import-*.db` | 同上 | 导入前后可回滚 |
+| 15 | git | 本仓库设 `http.version=HTTP/1.1`、`http.postBuffer=500MB` | `.git/config` | 解决 GnuTLS 断连导致的 pull/push 失败 |
+| 16 | 文档 | 新增本文件（13 节，含 7 条排障对照） | 仓库 | 换机器照着走 |
+
+### 代码层改动（已提交 GitHub）
+
+| 提交 | 内容 |
+|---|---|
+| `4072d9e` | 修双栏 CSS 层叠冲突：55 处 `:root` → `:root:root`，左右侧栏不再重叠 |
+| `9afe4d7` | 提交 `deploy/serve.js` + 本部署文档 |
+| `6bcb22b` | 文档补充「改 `.env.admin` 后必须重启 admin」 |
+
+### 首日踩到并修掉的 4 个坑
+
+1. 反代改写 `Host` → 登录 / 点赞 / 留言全部 **403 forbidden**
+2. 只 build blog 没 build admin → 管理端 **200 但白屏**（`/assets/app.js` 404）
+3. `PUBLIC_API_URL` 缺失 → 静态页里 700 处 `127.0.0.1:3000`，图片与交互全坏
+4. 改完 env **未重启 admin** → 点「重建博客」又把 `127.0.0.1` 写回产物
+
 ## 1. 运行环境
 
 | 项 | 值 |
