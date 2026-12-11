@@ -14,7 +14,7 @@
  * quiet "关于我" button; the tag widget is a chip grid whose overflow hides
  * behind a native `<details>` "更多" disclosure (works without JS).
  */
-import { fetchPost, postCategory } from '../lib/api';
+import { fetchHeat, fetchPost, postCategory } from '../lib/api';
 import { formatDate, isoDay } from '../lib/format';
 import { mediaUrl } from '../lib/site';
 import { tagColorIndex } from '../lib/tag-colors';
@@ -89,6 +89,25 @@ function seededPick<T>(items: T[], count: number): T[] {
 }
 const random = seededPick(posts, 5);
 
+// 热门文章（2026-12-11）：热度由 admin 计算（浏览 + 点赞 + 评论 + 时间衰减），
+// 这里只取前 N 条并按 post_id 映射回文章。取不到就空着 —— 部件会自动隐藏，
+// 不会因为 admin 临时不可用而让整页构建失败。
+const hotLimit = 5;
+let hot: Array<{ post: (typeof posts)[number]; score: number; views: number }> = [];
+try {
+  const byId = new Map(posts.map((post) => [post.id, post]));
+  const heat = await fetchHeat(hotLimit * 2);
+  hot = heat
+    .map((row) => {
+      const post = byId.get(row.post_id);
+      return post ? { post, score: row.score, views: row.views_total } : null;
+    })
+    .filter((entry): entry is { post: (typeof posts)[number]; score: number; views: number } => entry !== null)
+    .slice(0, hotLimit);
+} catch {
+  hot = [];
+}
+
 // A widget only enters the column when it has something to show. This keeps
 // `music_enabled=false` (and empty lists/notices) from leaving an empty drawer
 // pill or a blank aside on narrow screens.
@@ -100,6 +119,7 @@ const widgetHasContent: Record<SidebarWidget, boolean> = {
   tags: sortedTags.length > 0,
   recent: recent.length > 0,
   random: random.length > 0,
+  hot: hot.length > 0,
   notice: theme.basic.index_notice.trim() !== '',
   // blog-dix: the 公告+导航 card is the PageRail's left column, not a widget
   // column entry; the Sidebar never renders it (PageRail renders it alone so
@@ -387,6 +407,26 @@ const hasAbout = Boolean(
                 </li>
               ))}
             </ul>
+          </section>
+        )}
+
+        {widget === 'hot' && hot.length > 0 && (
+          <section class="widget" aria-labelledby="widget-hot">
+            <h2 class="widget__title" id="widget-hot" title="按浏览量、点赞、评论与发布时间综合计算，新文章更容易上榜">热门文章</h2>
+            <ol class="widget__list widget__list--hot">
+              {hot.map((entry, index) => (
+                <li>
+                  <a href={`/posts/${entry.post.slug}`}>
+                    <span class="widget__rank" aria-hidden="true">{index + 1}</span>
+                    <span class="widget__list-title">{entry.post.title}</span>
+                    <span class="widget__heat" title={`热度 ${entry.score}`}>
+                      {entry.views} 次浏览
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+            <p class="widget__note">按浏览、点赞、评论与发布时间综合排序</p>
           </section>
         )}
 

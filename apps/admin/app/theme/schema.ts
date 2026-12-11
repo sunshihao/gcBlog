@@ -850,10 +850,10 @@ export const THEME_GROUPS: ThemeGroup[] = [
         key: 'sidebar_widgets',
         label: '侧栏部件',
         type: 'list',
-        default: ['profile', 'categories', 'tags', 'recent', 'random', 'notice'],
-        options: ['profile', 'categories', 'tags', 'recent', 'random', 'notice', 'notice-nav', 'music'],
+        default: ['profile', 'categories', 'tags', 'recent', 'random', 'hot', 'notice'],
+        options: ['profile', 'categories', 'tags', 'recent', 'random', 'hot', 'notice', 'notice-nav', 'music'],
         itemSides: ['left', 'right'],
-        help: '展示哪些部件及顺序（可拖动或用 ↑/↓ 调整）：资料卡、分类、标签、最近文章、随机文章、公告、公告+导航、网易云音乐。每个部件可单独选「左 / 右」，选「默认」则跟随上方侧栏位置。',
+        help: '展示哪些部件及顺序（可拖动或用 ↑/↓ 调整）：资料卡、分类、标签、最近文章、随机文章、热门文章、公告、公告+导航、网易云音乐。每个部件可单独选「左 / 右」，选「默认」则跟随上方侧栏位置。',
       },
       {
         key: 'sidebar_sticky',

@@ -24,6 +24,9 @@ export type SidebarWidget =
   // blog-dix (SPEC §6.8): the 「公告+导航」 widget — a marker that turns the
   // left PageRail (notice card + site nav) on; the rail renders it itself.
   | 'notice-nav'
+  // 「热门文章」：按热度值（浏览 + 点赞 + 评论 + 时间衰减）排序，
+  // 数据来自 admin 的 /api/heat（2026-12-11）。
+  | 'hot'
   | 'music';
 
 export type SidebarSide = 'left' | 'right';
@@ -280,6 +283,7 @@ const WIDGETS: SidebarWidget[] = [
   'tags',
   'recent',
   'random',
+  'hot',
   'notice',
   'notice-nav',
   'music',

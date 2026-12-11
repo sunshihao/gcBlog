@@ -128,6 +128,32 @@ function loadSummaries(): Promise<PostSummary[]> {
   })();
 }
 
+/** 热度行（和 admin 的 /api/heat 一一对应）。 */
+export interface HeatRow {
+  post_id: number
+  score: number
+  views_7d: number
+  views_30d: number
+  views_total: number
+  likes: number
+  comments: number
+  computed_at: string
+}
+
+/**
+ * 取热度排行（2026-12-11）。
+ *
+ * 热度是 admin 侧算好的快照（浏览 + 点赞 + 评论，带时间衰减），
+ * 博客这边只负责按分数取前 N 条，不参与计算。
+ *
+ * DEV 下每次重新请求 —— 和 fetchPost 同一策略：改了文章/点了赞，
+ * dev server 不重启也能看到新排序。
+ */
+export async function fetchHeat(limit = 8): Promise<HeatRow[]> {
+  const data = await request<{ items: HeatRow[] }>(`/api/heat?limit=${limit}`)
+  return data.items ?? []
+}
+
 const postCache = new Map<string, Promise<Post>>();
 
 /**
