@@ -118,6 +118,32 @@ const numberFormat = new Intl.NumberFormat('zh-CN');
 
     setLiked(liked);
 
+    /**
+     * 切回页面时刷新计数（2026-12-11 用户要求，只要这一种，不加轮询）。
+     *
+     * 静态站数字是构建期烘焙的，别人点赞/浏览后本页不会自己变。
+     * 用户切走再切回来时拉一次，覆盖掉旧值 —— 成本几乎为零，
+     * 也避免了定时轮询在后台白烧请求。
+     *
+     * 只在「从隐藏变为可见」时触发；首次加载不算（上面已经拉过了）。
+     */
+    let wasHidden = document.visibilityState === 'hidden';
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        wasHidden = true;
+        return;
+      }
+      if (!wasHidden) return;
+      wasHidden = false;
+      void refreshCounts();
+    });
+
+    // 从往返缓存（bfcache）恢复时也刷新 —— 这类页面完全没有重新执行脚本，
+    // visibilitychange 也不一定触发，但用户看到的是几小时前的数字。
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) void refreshCounts();
+    });
+
     button?.addEventListener('click', async () => {
       if (liked) return;
       button.disabled = true;

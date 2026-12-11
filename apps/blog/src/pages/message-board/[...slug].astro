@@ -1087,6 +1087,32 @@ const tokens = pagerTokens(currentPage, totalPages);
         syncHeading(1, Math.max(1, Math.ceil(total / pageSize)));
       }
       window.setInterval(refreshTimes, 60_000);
+
+      /**
+       * 切回页面时重新拉当前页（2026-12-11）。
+       *
+       * 静态站的点赞数是构建期烘焙的，别人投票后本页不会自己变。
+       * 切走再切回来时重载一次，代价是一次分页请求；不加定时轮询。
+       * 用 { push: false, scroll: false } 保持当前页码与滚动位置不变。
+       */
+      let wasHidden = document.visibilityState === 'hidden';
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+          wasHidden = true;
+          return;
+        }
+        if (!wasHidden) return;
+        wasHidden = false;
+        refreshTimes();
+        void loadPage(currentPage, { push: false, scroll: false });
+      });
+
+      // bfcache 恢复：脚本不会重跑，但数字可能已经很旧
+      window.addEventListener('pageshow', (event) => {
+        if (!event.persisted) return;
+        refreshTimes();
+        void loadPage(currentPage, { push: false, scroll: false });
+      });
     }
 
     initMarkdownEditors();
