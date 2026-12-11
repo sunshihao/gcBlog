@@ -255,8 +255,12 @@ sleep 10; curl -sH 'Accept: application/json' "https://check-host.net/check-resu
 cd /root/gcBlog
 set -a; . ./.env.admin; set +a
 
-npm run build -w apps/admin    # 1) 管理端前端 bundle（改了 admin 代码就必须重跑）
-npm run build -w apps/blog     # 2) 静态站（依赖 admin API 在线）
+npm run build -w apps/admin      # 1) 管理端前端 bundle
+systemctl restart gcblog-admin   # 2) 让新 API 代码生效（关键顺序！）
+npm run build -w apps/blog       # 3) 静态站取数，必须在 admin 重启之后
+
+# 反例：先 build blog 再重启 admin → 静态页烘焙的是旧 API 的响应，
+# 例如列表阅读数全变 0（2026-12-11 实际踩到）。
 ```
 
 日常改内容不需要登服务器：管理端 **设置 → 重建博客** 按钮会异步跑 `npm run build -w apps/blog`，走 `BLOG_REPO_ROOT` 定位仓库，返回 202，状态可查：
