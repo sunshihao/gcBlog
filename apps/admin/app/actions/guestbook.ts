@@ -2,6 +2,7 @@ import type { GuestbookStatus } from '@gascity/shared'
 
 import { hashVisitor, requireAuth } from '../auth.ts'
 import type { RouteContext } from '../context.ts'
+import { getDb } from '../db.ts'
 import { ApiError, json, notFound, readJsonObject, validationError } from '../http.ts'
 import {
   GUESTBOOK_RATE_LIMIT,
@@ -13,6 +14,14 @@ import {
   updateGuestbookEntry,
   type GuestbookPatch,
 } from '../repo/guestbook.ts'
+import {
+  attachInteractions,
+  castVote,
+  createReply,
+  deleteReply,
+  moderateReply,
+  myVote,
+} from '../repo/guestbook-interactions.ts'
 import { renderCommentBody } from '../richtext.ts'
 import {
   emailValue,
@@ -51,7 +60,15 @@ export function getGuestbook(context: RouteContext): Response {
 
   if (rawStatus === null) {
     const { items, total } = listPublicGuestbook(page, limit)
-    return json({ items, total, page, limit })
+    // 补上点赞/点踩/回复（2026-12-11）。attachInteractions 内部批量查，
+    // 不会 N+1。my_vote 在这里按 visitor_hash 填，让前端知道自己的票。
+    const withMeta = attachInteractions(items)
+    const visitorHash = hashVisitor(context.request)
+    const enriched = withMeta.map((entry) => ({
+      ...entry,
+      my_vote: myVote(entry.id, visitorHash),
+    }))
+    return json({ items: enriched, total, page, limit })
   }
 
   requireAuth(context.request)
@@ -113,5 +130,107 @@ export function deleteGuestbook(context: RouteContext): Response {
   requireAuth(context.request)
   const id = integerValue(context.params.id, 'id', 1, Number.MAX_SAFE_INTEGER)
   if (!deleteGuestbookEntry(id)) throw notFound()
+  return new Response(null, { status: 204 })
+}
+
+/* ------------------------------------------------------------------
+   点赞 / 点踩 / 单层回复（2026-12-11）
+   ------------------------------------------------------------------ */
+
+/** 确认留言存在且已审核（投票和回复只对公开可见的留言有意义）。 */
+function approvedEntryOr404(id: number) {
+  const row = getDb()
+    .prepare("SELECT id FROM guestbook WHERE id = ? AND status = 'approved'")
+    .get(id) as { id: number } | undefined
+  if (!row) throw notFound()
+  return row
+}
+
+/** 留言板回复的频率上限（每 IP 每小时）。 */
+const REPLY_RATE_LIMIT = 10
+
+/**
+ * POST /api/guestbook/:id/vote —— body {value: 1 | -1 | 0}
+ *
+ * 同一访客对同一条留言只保留一票（改票就是覆盖，0 是撤回）。
+ * 不需要登录 —— 留言板本来就是匿名的，投票也按 visitor_hash 认人。
+ */
+export async function postGuestbookVote(context: RouteContext): Promise<Response> {
+  const id = integerValue(context.params.id, 'id', 1, Number.MAX_SAFE_INTEGER)
+  approvedEntryOr404(id)
+
+  const body = await readJsonObject(context.request)
+  rejectUnknownKeys(body, ['value'])
+  const raw = body.value
+  if (raw !== 1 && raw !== -1 && raw !== 0) {
+    throw validationError({ value: 'expected_one_of:1,-1,0' })
+  }
+
+  const result = castVote(id, hashVisitor(context.request), raw as -1 | 0 | 1)
+  return json(result)
+}
+
+/**
+ * POST /api/guestbook/:id/replies —— body {author, email?, body, reply_to_id?}
+ *
+ * 新回复默认 pending，要审核。**只有一层**：reply_to_id 指向另一条回复时，
+ * 只记录被回复者用于显示「回复 @某某」，回复本身仍挂在这条留言下。
+ */
+export async function postGuestbookReply(context: RouteContext): Promise<Response> {
+  const id = integerValue(context.params.id, 'id', 1, Number.MAX_SAFE_INTEGER)
+  approvedEntryOr404(id)
+
+  const body = await readJsonObject(context.request)
+  rejectUnknownKeys(body, ['author', 'email', 'body', 'reply_to_id', 'website'])
+
+  if (honeypotFilled(body.website)) {
+    throw validationError({ website: 'spam' })
+  }
+
+  const author = requiredString(body.author, 'author', 1, 30)
+  const email = emailValue(body.email)
+  const text = requiredString(body.body, 'body', 2, 2000)
+  const bodyHtml = renderCommentBody(text)
+  const ipHash = hashVisitor(context.request)
+
+  if (recentGuestbookCount(ipHash) >= REPLY_RATE_LIMIT) {
+    throw new ApiError(429, 'rate_limited')
+  }
+
+  const replyToId =
+    body.reply_to_id === undefined || body.reply_to_id === null
+      ? null
+      : integerValue(body.reply_to_id, 'reply_to_id', 1, Number.MAX_SAFE_INTEGER)
+
+  const created = createReply({
+    entryId: id,
+    replyToId,
+    replyToAuthor: null,
+    author,
+    email,
+    body: text,
+    bodyHtml,
+    ipHash,
+    isOwner: false,
+  })
+  return json({ id: created.id, status: 'pending' }, 201)
+}
+
+/** PATCH /api/guestbook/replies/:id —— 审核（管理端）。 */
+export async function patchGuestbookReply(context: RouteContext): Promise<Response> {
+  requireAuth(context.request)
+  const id = integerValue(context.params.id, 'id', 1, Number.MAX_SAFE_INTEGER)
+  const body = await readJsonObject(context.request)
+  rejectUnknownKeys(body, ['status'])
+  const status = enumValue(body.status, 'status', ['approved', 'spam'] as const)
+  if (!moderateReply(id, status)) throw notFound()
+  return new Response(null, { status: 204 })
+}
+
+/** DELETE /api/guestbook/replies/:id（管理端）。 */
+export function deleteGuestbookReply(context: RouteContext): Response {
+  requireAuth(context.request)
+  const id = integerValue(context.params.id, 'id', 1, Number.MAX_SAFE_INTEGER)
+  if (!deleteReply(id)) throw notFound()
   return new Response(null, { status: 204 })
 }

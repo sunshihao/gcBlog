@@ -68,14 +68,37 @@ export interface PublicComment {
 export type GuestbookStatus = 'pending' | 'approved' | 'spam'
 
 /** 公开留言（SPEC §8.2：仅 approved，不回 email）。 */
+/** 留言回复（单层，2026-12-11）。 */
+export interface GuestbookReply {
+  id: number
+  /** 被引用的回复 id（只用于展示「回复 @某某」，不嵌套）。 */
+  reply_to_id: number | null
+  reply_to_author: string | null
+  author: string
+  body: string
+  body_html: string
+  created_at: string
+  /** 站长回复（视觉高亮）。 */
+  is_owner: boolean
+}
+
 export interface PublicGuestbookEntry {
   id: number
   author: string
   body: string
   body_html: string
   created_at: string
+  /** 旧版「站长一对一回复」，保留兼容；新回复走 replies。 */
   reply_body: string | null
   reply_at: string | null
+  /** 点赞数（2026-12-11）。 */
+  likes: number
+  /** 点踩数。 */
+  dislikes: number
+  /** 当前访客投的票：1 赞 / -1 踩 / 0 未投。仅登录态或按 visitor_hash 判断。 */
+  my_vote: number
+  /** 回复列表（单层，按时间正序）。 */
+  replies: GuestbookReply[]
 }
 
 /** 管理端留言（SPEC §8.2：含 email / status / ip_hash）。 */

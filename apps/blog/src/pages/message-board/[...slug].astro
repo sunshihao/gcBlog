@@ -32,6 +32,17 @@ export async function getStaticPaths() {
   return [{ params: { slug: undefined } }];
 }
 
+interface GuestbookReply {
+  id: number;
+  reply_to_id: number | null;
+  reply_to_author: string | null;
+  author: string;
+  body: string;
+  body_html: string;
+  created_at: string;
+  is_owner: boolean;
+}
+
 interface GuestbookEntry {
   id: number;
   author: string;
@@ -40,6 +51,11 @@ interface GuestbookEntry {
   created_at: string;
   reply_body: string | null;
   reply_at: string | null;
+  /** 2026-12-11：点赞/点踩/单层回复。 */
+  likes: number;
+  dislikes: number;
+  my_vote: number;
+  replies: GuestbookReply[];
 }
 
 interface GuestbookPage {
@@ -238,6 +254,64 @@ const tokens = pagerTokens(currentPage, totalPages);
                         )}
                       </div>
                     )}
+
+                    {entry.replies.length > 0 && (
+                      <ul class="gb-replies">
+                        {entry.replies.map((reply) => (
+                          <li class="gb-reply" id={`gb-reply-${reply.id}`}>
+                            <div class="gb-reply__head">
+                              <span class="gb-reply__author">{reply.author}</span>
+                              {reply.is_owner && <span class="gb-reply__badge">站长</span>}
+                              {reply.reply_to_author && (
+                                <span class="gb-reply__to">回复 @{reply.reply_to_author}</span>
+                              )}
+                              <time class="gb-reply__time" datetime={reply.created_at} title={reply.created_at} data-gb-relative>
+                                {relativeTime(reply.created_at)}
+                              </time>
+                            </div>
+                            {reply.body_html && !isUnsafeRichHtml(reply.body_html) ? (
+                              <div class="gb-reply__body comment-body" set:html={reply.body_html} />
+                            ) : (
+                              <p class="gb-reply__body comment-body comment-body--text">{reply.body}</p>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <div class="gb-item__actions" data-gb-actions data-entry-id={entry.id}>
+                      <button class="gb-vote" type="button" data-gb-vote="1" aria-pressed={entry.my_vote === 1} title="点赞">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M7 22V11l5-9a2 2 0 0 1 3.5 2L14 9h5.5a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 18 20H7Z"></path>
+                        </svg>
+                        <span data-gb-likes>{entry.likes}</span>
+                      </button>
+                      <button class="gb-vote gb-vote--down" type="button" data-gb-vote="-1" aria-pressed={entry.my_vote === -1} title="点踩">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M17 2v11l-5 9a2 2 0 0 1-3.5-2L10 15H4.5a2 2 0 0 1-2-2.4l1.4-7A2 2 0 0 1 6 4h11Z"></path>
+                        </svg>
+                        <span data-gb-dislikes>{entry.dislikes}</span>
+                      </button>
+                      <button class="gb-reply-toggle" type="button" data-gb-reply-toggle>
+                        回复
+                      </button>
+                    </div>
+
+                    <form class="gb-reply-form" data-gb-reply-form hidden novalidate>
+                      <div class="comment-form__row">
+                        <label>
+                          昵称
+                          <input name="author" type="text" required maxlength="30" autocomplete="nickname" />
+                        </label>
+                      </div>
+                      <textarea name="body" rows="2" required maxlength="2000" placeholder="写下你的回复…"></textarea>
+                      <input name="website" type="text" tabindex="-1" autocomplete="off" class="comment-form__hp" aria-hidden="true" />
+                      <div class="gb-reply-form__footer">
+                        <button class="button" type="submit">提交回复</button>
+                        <button class="button button--ghost" type="button" data-gb-reply-cancel>取消</button>
+                        <span class="comments__status" data-gb-reply-status role="status" aria-live="polite"></span>
+                      </div>
+                    </form>
                   </div>
                 </li>
               ))}
@@ -286,6 +360,37 @@ const tokens = pagerTokens(currentPage, totalPages);
                   <p class="gb-item__reply-body" data-gb-reply-body></p>
                   <time class="gb-item__reply-time" data-gb-reply-time data-gb-relative></time>
                 </div>
+                <ul class="gb-replies" data-gb-replies></ul>
+                <div class="gb-item__actions" data-gb-actions>
+                  <button class="gb-vote" type="button" data-gb-vote="1" aria-pressed="false" title="点赞">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M7 22V11l5-9a2 2 0 0 1 3.5 2L14 9h5.5a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 18 20H7Z"></path>
+                    </svg>
+                    <span data-gb-likes>0</span>
+                  </button>
+                  <button class="gb-vote gb-vote--down" type="button" data-gb-vote="-1" aria-pressed="false" title="点踩">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M17 2v11l-5 9a2 2 0 0 1-3.5-2L10 15H4.5a2 2 0 0 1-2-2.4l1.4-7A2 2 0 0 1 6 4h11Z"></path>
+                    </svg>
+                    <span data-gb-dislikes>0</span>
+                  </button>
+                  <button class="gb-reply-toggle" type="button" data-gb-reply-toggle>回复</button>
+                </div>
+                <form class="gb-reply-form" data-gb-reply-form hidden novalidate>
+                  <div class="comment-form__row">
+                    <label>
+                      昵称
+                      <input name="author" type="text" required maxlength="30" autocomplete="nickname" />
+                    </label>
+                  </div>
+                  <textarea name="body" rows="2" required maxlength="2000" placeholder="写下你的回复…"></textarea>
+                  <input name="website" type="text" tabindex="-1" autocomplete="off" class="comment-form__hp" aria-hidden="true" />
+                  <div class="gb-reply-form__footer">
+                    <button class="button" type="submit">提交回复</button>
+                    <button class="button button--ghost" type="button" data-gb-reply-cancel>取消</button>
+                    <span class="comments__status" data-gb-reply-status role="status" aria-live="polite"></span>
+                  </div>
+                </form>
               </div>
             </li>
           </template>
@@ -375,6 +480,50 @@ const tokens = pagerTokens(currentPage, totalPages);
         if (retryButton) retryButton.hidden = !isError;
       }
 
+      /** 构造一条回复的 DOM（单层，纯平铺）。 */
+      function buildReplyNode(reply: GuestbookReply): HTMLLIElement {
+        const li = document.createElement('li');
+        li.className = 'gb-reply';
+        li.id = `gb-reply-${reply.id}`;
+
+        const head = document.createElement('div');
+        head.className = 'gb-reply__head';
+
+        const author = document.createElement('span');
+        author.className = 'gb-reply__author';
+        author.textContent = reply.author;
+        head.append(author);
+
+        if (reply.is_owner) {
+          const badge = document.createElement('span');
+          badge.className = 'gb-reply__badge';
+          badge.textContent = '站长';
+          head.append(badge);
+        }
+        if (reply.reply_to_author) {
+          const to = document.createElement('span');
+          to.className = 'gb-reply__to';
+          to.textContent = `回复 @${reply.reply_to_author}`;
+          head.append(to);
+        }
+        const time = document.createElement('time');
+        time.className = 'gb-reply__time';
+        time.dateTime = reply.created_at;
+        time.title = reply.created_at;
+        time.dataset.gbRelative = '';
+        time.textContent = relativeTime(reply.created_at);
+        head.append(time);
+
+        li.append(head);
+
+        const body = document.createElement('div');
+        body.className = 'gb-reply__body comment-body';
+        renderRichBody(body, reply.body_html, reply.body);
+        li.append(body);
+
+        return li;
+      }
+
       function fillItem(entry: GuestbookEntry): HTMLLIElement | null {
         const node = template.content.firstElementChild?.cloneNode(true) as HTMLLIElement | null;
         if (!node) return null;
@@ -395,6 +544,27 @@ const tokens = pagerTokens(currentPage, totalPages);
 
         const body = node.querySelector<HTMLElement>('[data-gb-body]');
         if (body) renderRichBody(body, entry.body_html, entry.body);
+
+        // 回复列表（单层，2026-12-11）
+        const repliesEl = node.querySelector<HTMLElement>('[data-gb-replies]');
+        if (repliesEl) {
+          repliesEl.replaceChildren();
+          for (const r of entry.replies ?? []) {
+            repliesEl.append(buildReplyNode(r));
+          }
+          if ((entry.replies ?? []).length === 0) repliesEl.remove();
+        }
+
+        // 投票状态与计数
+        const actions = node.querySelector<HTMLElement>('[data-gb-actions]');
+        if (actions) actions.dataset.entryId = String(entry.id);
+        const likesEl = node.querySelector<HTMLElement>('[data-gb-likes]');
+        const dislikesEl = node.querySelector<HTMLElement>('[data-gb-dislikes]');
+        if (likesEl) likesEl.textContent = String(entry.likes ?? 0);
+        if (dislikesEl) dislikesEl.textContent = String(entry.dislikes ?? 0);
+        for (const btn of node.querySelectorAll<HTMLButtonElement>('[data-gb-vote]')) {
+          btn.setAttribute('aria-pressed', String(Number(btn.dataset.gbVote) === entry.my_vote));
+        }
 
         const reply = node.querySelector<HTMLElement>('[data-gb-reply]');
         if (!entry.reply_body) {
@@ -540,6 +710,147 @@ const tokens = pagerTokens(currentPage, totalPages);
           setBusy(false);
         }
       }
+
+      /**
+       * 点赞 / 点踩 / 回复（2026-12-11）。
+       *
+       * 用事件委托挂在列表容器上 —— 分页换内容后不需要重新绑。
+       * 三个动作都作用在「某条留言」上，靠 closest('[data-gb-actions]')
+       * 反查 entry id。
+       */
+      list.addEventListener('click', async (event) => {
+        const target = event.target as Element;
+
+        // ---- 投票 ----
+        const voteBtn = target.closest<HTMLButtonElement>('[data-gb-vote]');
+        if (voteBtn) {
+          const actions = voteBtn.closest<HTMLElement>('[data-gb-actions]');
+          const entryId = Number(actions?.dataset.entryId);
+          const value = Number(voteBtn.dataset.gbVote);
+          if (!actions || !Number.isFinite(entryId) || (value !== 1 && value !== -1)) return;
+
+          // 再点一次已选中的按钮 = 撤回
+          const already = voteBtn.getAttribute('aria-pressed') === 'true';
+          const next = already ? 0 : value;
+
+          try {
+            const response = await fetch(`${apiBase}/api/guestbook/${entryId}/vote`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ value: next }),
+            });
+            if (!response.ok) throw new Error(String(response.status));
+            const data = (await response.json()) as { likes: number; dislikes: number; my_vote: number };
+            const likesEl = actions.querySelector<HTMLElement>('[data-gb-likes]');
+            const dislikesEl = actions.querySelector<HTMLElement>('[data-gb-dislikes]');
+            if (likesEl) likesEl.textContent = String(data.likes);
+            if (dislikesEl) dislikesEl.textContent = String(data.dislikes);
+            for (const btn of actions.querySelectorAll<HTMLButtonElement>('[data-gb-vote]')) {
+              btn.setAttribute('aria-pressed', String(Number(btn.dataset.gbVote) === data.my_vote));
+            }
+          } catch {
+            /* 投票失败静默：不影响阅读 */
+          }
+          return;
+        }
+
+        // ---- 展开/收起回复表单 ----
+        const toggle = target.closest<HTMLButtonElement>('[data-gb-reply-toggle]');
+        if (toggle) {
+          const item = toggle.closest<HTMLElement>('.gb-item');
+          const form = item?.querySelector<HTMLFormElement>('[data-gb-reply-form]');
+          if (!form) return;
+          const willShow = form.hidden;
+          form.hidden = !willShow;
+          if (willShow) form.querySelector<HTMLInputElement>('input[name="author"]')?.focus();
+          return;
+        }
+
+        // ---- 取消回复 ----
+        const cancel = target.closest<HTMLButtonElement>('[data-gb-reply-cancel]');
+        if (cancel) {
+          const form = cancel.closest<HTMLFormElement>('[data-gb-reply-form]');
+          if (form) {
+            form.hidden = true;
+            form.reset();
+            const status = form.querySelector<HTMLElement>('[data-gb-reply-status]');
+            if (status) status.textContent = '';
+          }
+          return;
+        }
+      });
+
+      // 回复表单提交（委托 submit）
+      list.addEventListener('submit', async (event) => {
+        const form = event.target as HTMLFormElement;
+        if (!form.matches('[data-gb-reply-form]')) return;
+        event.preventDefault();
+
+        const actions = form.closest('.gb-item')?.querySelector<HTMLElement>('[data-gb-actions]');
+        const entryId = Number(actions?.dataset.entryId);
+        if (!actions || !Number.isFinite(entryId)) return;
+
+        const status = form.querySelector<HTMLElement>('[data-gb-reply-status]');
+        const setStatus = (text: string): void => {
+          if (status) status.textContent = text;
+        };
+
+        const data = new FormData(form);
+        const author = String(data.get('author') ?? '').trim();
+        const body = String(data.get('body') ?? '').trim();
+        const website = String(data.get('website') ?? '').trim();
+
+        if (website !== '') {
+          // 蜜罐被填：当成功处理，不发请求
+          form.hidden = true;
+          form.reset();
+          setStatus('');
+          return;
+        }
+        if (!author) return setStatus('请填写昵称。');
+        if (body.length < 2) return setStatus('回复至少 2 个字。');
+
+        const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = '提交中…';
+        }
+        setStatus('正在提交…');
+        try {
+          const response = await fetch(`${apiBase}/api/guestbook/${entryId}/replies`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', accept: 'application/json' },
+            body: JSON.stringify({ author, body }),
+          });
+          if (response.status === 201) {
+            form.reset();
+            form.hidden = true;
+            // 提示放在按钮旁边，**不改按钮文字** —— 2026-12-11 实测：
+            // 直接覆写 toggle.textContent 会把「回复」入口永久抹掉。
+            setStatus('');
+            let tip = actions.querySelector<HTMLElement>('[data-gb-reply-tip]');
+            if (!tip) {
+              tip = document.createElement('span');
+              tip.className = 'gb-reply-tip';
+              tip.dataset.gbReplyTip = '';
+              actions.append(tip);
+            }
+            tip.textContent = '已提交，待审核';
+            window.setTimeout(() => tip?.remove(), 5000);
+          } else if (response.status === 429) {
+            setStatus('太频繁了，请稍后再试。');
+          } else {
+            setStatus(`提交失败（${response.status}），请稍后再试。`);
+          }
+        } catch {
+          setStatus('提交失败，请检查网络。');
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = '提交回复';
+          }
+        }
+      });
 
       retryButton?.addEventListener('click', () => {
         void loadPage(lastFailedPage);

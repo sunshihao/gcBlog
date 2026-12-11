@@ -13,6 +13,10 @@ import {
   getGuestbook,
   patchGuestbook,
   postGuestbook,
+  postGuestbookReply,
+  postGuestbookVote,
+  patchGuestbookReply,
+  deleteGuestbookReply,
 } from './actions/guestbook.ts'
 import {
   deleteMediaAction,
@@ -85,6 +89,9 @@ router.get('/api/posts/:slug/counts', getPostCounts)
 router.get('/api/heat', getHeat)
 router.get('/api/guestbook', getGuestbook)
 router.post('/api/guestbook', postGuestbook)
+router.post('/api/guestbook/:id/vote', postGuestbookVote)
+router.post('/api/guestbook/:id/replies', postGuestbookReply)
+
 router.get('/api/theme', getTheme)
 router.get('/api/music/meta', getMusicMeta)
 router.get('/api/friend-links', getFriendLinks)
@@ -112,6 +119,10 @@ router.patch('/api/friend-links/:id', patchFriendLink)
 router.delete('/api/friend-links/:id', deleteFriendLinkAction)
 router.get('/api/comments', getAdminComments)
 router.patch('/api/comments/:id', patchComment)
+// 注意顺序：/api/guestbook/replies/:id 必须排在 /api/guestbook/:id 之前，
+// 否则 ':id' 会把 'replies' 吃掉（2026-12-11）。
+router.patch('/api/guestbook/replies/:id', patchGuestbookReply)
+router.delete('/api/guestbook/replies/:id', deleteGuestbookReply)
 router.patch('/api/guestbook/:id', patchGuestbook)
 router.delete('/api/guestbook/:id', deleteGuestbook)
 router.get('/api/media/groups', getMediaGroups)

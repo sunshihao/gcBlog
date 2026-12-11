@@ -5739,3 +5739,211 @@ body.noise-overlay::after {
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
+
+/* -------------------------------------------------- 留言板：投票 + 单层回复
+   （2026-12-11）
+
+   回复在**一层**：所有回复平铺在这条留言下面，不缩进成树。
+   视觉上靠左侧一条细线和略深的底色区分「这是回复，不是新留言」。 */
+
+.gb-item__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.gb-vote,
+.gb-reply-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.6rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.78rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.gb-vote svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  flex: none;
+}
+
+.gb-vote:hover,
+.gb-reply-toggle:hover {
+  color: var(--text-strong);
+  border-color: var(--border);
+  background: var(--surface-hover, rgba(127, 127, 127, 0.08));
+}
+
+/* 已投票：高亮。点赞用 accent，点踩用暖红，区分方向 */
+.gb-vote[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.gb-vote--down[aria-pressed='true'] {
+  color: #d9534f;
+  border-color: #d9534f;
+}
+
+/* ---------- 回复列表 ---------- */
+
+.gb-replies {
+  margin: 0.7rem 0 0;
+  padding: 0 0 0 0.85rem;
+  list-style: none;
+  border-left: 2px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.gb-reply__head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+}
+
+.gb-reply__author {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.gb-reply__badge {
+  padding: 0.05rem 0.38rem;
+  border-radius: 999px;
+  background: var(--accent-soft, rgba(94, 207, 164, 0.16));
+  color: var(--accent);
+  font-size: 0.68rem;
+  line-height: 1.5;
+}
+
+.gb-reply__to {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.gb-reply__time {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.gb-reply__body {
+  margin: 0.2rem 0 0;
+  font-size: 0.88rem;
+  line-height: 1.75;
+}
+
+/* ---------- 回复表单 ---------- */
+
+.gb-reply-form {
+  margin-top: 0.6rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-inner, 8px);
+  background: var(--surface-muted, rgba(127, 127, 127, 0.05));
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* 昵称行不要被 .comment-form__row 的默认栅格压窄 */
+.gb-reply-form .comment-form__row {
+  display: block;
+}
+
+.gb-reply-form .comment-form__row label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.gb-reply-form input[name='author'] {
+  /* 与下方文本域等宽，右边界对齐；昵称短也不影响填写 */
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
+  padding: 0.42rem 0.6rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-inner, 8px);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+/* 取消做成真正的次要按钮，别和提交同样重 */
+.gb-reply-form button[data-gb-reply-cancel] {
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--muted);
+}
+
+.gb-reply-form button[data-gb-reply-cancel]:hover {
+  color: var(--text-strong);
+  border-color: var(--border);
+}
+
+.gb-reply-form textarea {
+  width: 100%;
+  min-height: 3.2rem;
+  resize: vertical;
+  font: inherit;
+  font-size: 0.88rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-inner, 8px);
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* display:flex 会盖掉 HTML 的 hidden 属性（2026-12-11 实测：
+   hidden=true 但 computed display 仍是 flex，表单永远显示）。
+   显式补一条 [hidden] 规则。 */
+.gb-reply-form[hidden] {
+  display: none !important;
+}
+
+.gb-reply-tip {
+  color: var(--accent);
+  font-size: 0.76rem;
+}
+
+.gb-reply-form__footer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.gb-reply-form .comment-form__hp {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+@media (max-width: 767.98px) {
+  .gb-replies {
+    padding-left: 0.6rem;
+  }
+
+  .gb-vote,
+  .gb-reply-toggle {
+    font-size: 0.75rem;
+  }
+}
