@@ -25,10 +25,22 @@ interface Totals {
   pages: number
 }
 
+interface RegionRow {
+  region: string
+  country: string | null
+  province: string | null
+  city: string | null
+  views: number
+  visitors: number
+}
+
 interface StatsResponse {
   window: number | 'all'
   totals: Totals
   pages: PageRow[]
+  regions?: RegionRow[]
+  /** 地区覆盖率：total 全部 PV，located 能查出地区的 PV。 */
+  geo?: { total: number; located: number }
   series: Array<{ day: string; views: number; visitors: number }>
 }
 
@@ -228,6 +240,70 @@ export function StatsPage() {
               </div>
             )}
           </section>
+          {data.regions && data.regions.length > 0 && (
+            <section className="stats-section">
+              <h2 className="stats-section__title">
+                地区分布
+                {data.geo && data.geo.total > 0 && (
+                  <span className="stats-section__note">
+                    覆盖率 {Math.round((data.geo.located / data.geo.total) * 100)}%
+                  </span>
+                )}
+              </h2>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '3rem' }}>#</th>
+                      <th>地区</th>
+                      <th className="numeric-cell">PV</th>
+                      <th className="numeric-cell">UV</th>
+                      <th className="numeric-cell" title="该地区 PV 占全站 PV 的比例">
+                        PV 占比
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.regions.map((row, index) => {
+                      // 按 PV 算占比：每个地区 UV 往往都是 1，按 UV 算会
+                      // 全变成「20%」，完全看不出流量差距（实测踩到）。
+                      const totalPv = data.totals.views || 1
+                      const pct = Math.round((row.views / totalPv) * 100)
+                      return (
+                        <tr key={row.region}>
+                          <td className="muted">{index + 1}</td>
+                          <td>
+                            <span className="cell-strong">{row.region}</span>
+                            {row.city &&
+                              row.city !== row.province &&
+                              !row.province?.includes(row.city) && (
+                              <span className="muted" style={{ marginLeft: '0.4rem', fontSize: '0.82rem' }}>
+                                {row.city}
+                              </span>
+                            )}
+                          </td>
+                          <td className="numeric-cell">{formatter.format(row.views)}</td>
+                          <td className="numeric-cell">{formatter.format(row.visitors)}</td>
+                          <td className="numeric-cell">
+                            <div className="pct-bar">
+                              <span className="pct-bar__fill" style={{ width: `${Math.min(100, pct)}%` }} />
+                              <span className="pct-bar__label">{pct}%</span>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {data.geo && data.geo.located < data.geo.total && (
+                <p className="muted" style={{ fontSize: '0.8rem', marginTop: '0.5rem' }}>
+                  有 {formatter.format(data.geo.total - data.geo.located)} 次访问查不到地区
+                  （内网地址、未覆盖的 IP 段）。这些访问照常计入上方 PV/UV。
+                </p>
+              )}
+            </section>
+          )}
         </>
       ) : null}
     </div>

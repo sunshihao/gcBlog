@@ -1,11 +1,14 @@
-import { hashVisitor, requireAuth } from '../auth.ts'
+import { clientIp, hashVisitor, requireAuth } from '../auth.ts'
 import type { RouteContext } from '../context.ts'
 import { getDb } from '../db.ts'
 import { ApiError, json, readJsonObject, validationError } from '../http.ts'
 import { rejectUnknownKeys } from '../validate.ts'
+import { lookupGeo } from '../repo/geo.ts'
 import {
   dailySeries,
+  geoCoverage,
   listPageviews,
+  listRegions,
   normalizePath,
   recordPageview,
   siteTotals,
@@ -53,7 +56,11 @@ export async function postPageview(context: RouteContext): Promise<Response> {
     return new Response(null, { status: 204 })
   }
 
-  recordPageview(path, visitorHash)
+  // 地区查询用原始 IP（hash 反推不出来）。
+  // clientIp 已经处理过「服务端注入优先、外部伪造无效」。
+  const geo = lookupGeo(clientIp(context.request))
+
+  recordPageview(path, visitorHash, geo)
   return new Response(null, { status: 204 })
 }
 
@@ -93,6 +100,8 @@ export function getPageStats(context: RouteContext): Response {
     window: days === null ? 'all' : days,
     totals: siteTotals(days),
     pages: listPageviews(days, limit),
+    regions: listRegions(days, 20),
+    geo: geoCoverage(days),
     series: dailySeries(seriesDays),
   })
 }

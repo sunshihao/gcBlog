@@ -1,4 +1,5 @@
 import { getDb, nowIso } from '../db.ts'
+import { lookupGeo, type GeoInfo } from './geo.ts'
 
 /**
  * 全站页面访问统计（2026-12-14）。
@@ -71,17 +72,30 @@ export interface PageviewWrite {
  * 同 `incrementView`：同一访客同一天同一路径 → count + 1（PV），
  * UV 靠 UNIQUE 索引天然去重。
  */
-export function recordPageview(path: string, visitorHash: string): void {
+export function recordPageview(path: string, visitorHash: string, geo?: GeoInfo | null): void {
   const at = nowIso()
   const day = todayUtc()
+  // 地区只在首次插入时写；重复访问不覆盖 —— 同一个人换网络时，
+  // 保留第一次的归属地更能代表「他从哪来」，也避免同一行来回改。
   getDb()
     .prepare(
-      `INSERT INTO pageviews (path, day, visitor_hash, count, created_at, updated_at)
-       VALUES (?, ?, ?, 1, ?, ?)
+      `INSERT INTO pageviews
+         (path, day, visitor_hash, count, country, country_code, province, city, created_at, updated_at)
+       VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (path, day, visitor_hash)
        DO UPDATE SET count = count + 1, updated_at = excluded.updated_at`,
     )
-    .run(path, day, visitorHash, at, at)
+    .run(
+      path,
+      day,
+      visitorHash,
+      geo?.country ?? null,
+      geo?.country_code ?? null,
+      geo?.province ?? null,
+      geo?.city ?? null,
+      at,
+      at,
+    )
 }
 
 export interface PageviewRow {
@@ -171,4 +185,63 @@ export function dailySeries(days: number): Array<{ day: string; views: number; v
     out.push({ day: key, views: hit?.views ?? 0, visitors: hit?.visitors ?? 0 })
   }
   return out
+}
+
+export interface RegionRow {
+  /** 展示标签：「浙江 杭州」；国家段则为国家名。 */
+  region: string
+  country: string | null
+  province: string | null
+  city: string | null
+  views: number
+  visitors: number
+}
+
+/**
+ * 按地区聚合（2026-12-14）。
+ *
+ * 粒度按「省」聚合而不是「市」：市级太碎，排行会变成一长串小城市，
+ * 看不出分布。城市信息在 `city` 里仍可读。
+ *
+ * 地区为空的记录（内网 IP、未覆盖段）单独归到「未知」，不丢弃 ——
+ * 丢弃会让 PV 合计对不上，用户会以为统计漏了。
+ */
+export function listRegions(days: number | null, limit = 20): RegionRow[] {
+  const where = days === null ? '' : `WHERE day >= date('now', '-${Number(days) - 1} days')`
+  const rows = getDb()
+    .prepare(
+      `SELECT
+              CASE
+                WHEN province IS NOT NULL AND province != '' THEN province
+                WHEN country  IS NOT NULL AND country  != '' THEN country
+                ELSE '未知'
+              END AS region,
+              country,
+              province,
+              -- 省市重复（北京市/北京市）时 city 置空，前端不用再判断
+              CASE WHEN city IS NOT NULL AND city != province THEN city ELSE NULL END AS city,
+              COALESCE(SUM(count), 0)      AS views,
+              COUNT(DISTINCT visitor_hash) AS visitors
+         FROM pageviews
+         ${where}
+        GROUP BY region
+        ORDER BY visitors DESC, views DESC
+        LIMIT ?`,
+    )
+    .all(limit) as RegionRow[]
+  return rows
+}
+
+/** 地区覆盖率：有多少访问记录带上了地区，用于判断 IP 是否拿到了。 */
+export function geoCoverage(days: number | null): { total: number; located: number } {
+  const where = days === null ? '' : `WHERE day >= date('now', '-${Number(days) - 1} days')`
+  const row = getDb()
+    .prepare(
+      `SELECT COALESCE(SUM(count), 0) AS total,
+              COALESCE(SUM(CASE WHEN province IS NOT NULL OR country IS NOT NULL THEN count ELSE 0 END), 0) AS located
+         FROM pageviews
+         ${where}`,
+    )
+    .get() as { total: number; located: number }
+  return row
 }

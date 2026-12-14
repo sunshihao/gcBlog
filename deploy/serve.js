@@ -22,10 +22,38 @@ const MIME = {
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.map': 'application/json',
 };
 
+/**
+ * 客户端真实 IP。
+ *
+ * 网关是唯一对外的入口，所以 req.socket.remoteAddress 就是访客地址；
+ * 但如果前面还有一层（CDN / 云负载均衡），它才是真实的来源。
+ * 依次尝试常见的转发头，全都没有才退回 socket 地址。
+ *
+ * 注意：这些头客户端可以伪造，所以**只有当本网关确实是链路中最后
+ * 一跳可信代理时**才该采信。本站是自建单机部署，成立。
+ */
+function clientIp(req) {
+  const h = req.headers;
+  const raw =
+    (typeof h['cf-connecting-ip'] === 'string' && h['cf-connecting-ip']) ||
+    (typeof h['x-real-ip'] === 'string' && h['x-real-ip']) ||
+    (typeof h['x-forwarded-for'] === 'string' && h['x-forwarded-for'].split(',')[0]) ||
+    req.socket.remoteAddress ||
+    '';
+  // IPv4-mapped IPv6（::ffff:1.2.3.4）还原成 IPv4，否则 geo 库匹配不上
+  return String(raw).trim().replace(/^::ffff:/, '');
+}
+
 function proxy(req, res) {
+  const headers = { ...req.headers };
+  // 注入真实 IP —— admin 侧 clientIp() 优先读这个头，
+  // 不注入的话所有访客在 admin 看来都是 127.0.0.1，
+  // UV 永远是 1、地区统计全错。
+  headers['x-gc-client-ip'] = clientIp(req);
+
   const opts = {
     host: ADMIN.host, port: ADMIN.port, method: req.method,
-    path: req.url, headers: { ...req.headers },
+    path: req.url, headers,
   };
   const up = http.request(opts, (r) => {
     res.writeHead(r.statusCode || 502, r.headers);
