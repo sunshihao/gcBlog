@@ -263,6 +263,25 @@ npm run build -w apps/blog       # 3) 静态站取数，必须在 admin 重启�
 # 例如列表阅读数全变 0（2026-12-11 实际踩到）。
 ```
 
+### 自动校验（2026-12-11 起）
+
+`deploy/precheck-api.sh` 会在构建前确认 admin 的摘要接口已经带 `views` 字段：
+
+```bash
+bash deploy/precheck-api.sh
+# ✓ admin 就绪，摘要带 views 字段
+# ✗ 摘要接口没有 views 字段 —— 说明运行中的 admin 还是旧代码
+```
+
+两处入口都已接上：
+
+| 入口 | 失败行为 |
+|---|---|
+| `deploy/rebuild-if-changed.sh`（cron/systemd） | **exit 1**，让 systemd 暴露故障，不当成「无需重建」 |
+| 管理端「重建博客」按钮 | 结论写进 rebuild 日志，不阻断（已在跑的就是新代码） |
+
+空站（0 篇文章）会跳过该检查，此时无法判断字段。
+
 日常改内容不需要登服务器：管理端 **设置 → 重建博客** 按钮会异步跑 `npm run build -w apps/blog`，走 `BLOG_REPO_ROOT` 定位仓库，返回 202，状态可查：
 
 ```bash
