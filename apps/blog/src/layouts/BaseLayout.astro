@@ -1537,6 +1537,10 @@ const htmlStyle = [
           }
         }
 
+        // 页面加载时立刻拉一次：静态 HTML 里的数字是构建期快照，
+        // 刷新页面必须拿到真实值（2026-12-11 用户明确要求）。
+        void refreshListViews();
+
         let wasHidden = document.visibilityState === 'hidden';
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'hidden') {
