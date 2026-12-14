@@ -102,36 +102,44 @@ function buildEnv(): NodeJS.ProcessEnv {
  * 由 cron / systemd 那条路径调用；这里只做一次轻量确认，
  * 并把结论写进日志，方便事后排查「为什么阅读数是 0」。
  */
-function assertApiHasViews(): void {
+/**
+ * 构建前自检：确认摘要接口已带 views 字段（2026-12-11）。
+ *
+ * 2026-12-14 重写：原来用 execFileSync 起子进程去 fetch，**同步阻塞
+ * 主线程最长 8 秒** —— 点「立即重建」后 POST 挂 8 秒才返回，前端
+ * 一直停在「重建中…」，用户以为按钮没生效。
+ *
+ * 而且那次子进程调用在本机环境里根本跑不通（买到 8 秒超时），
+ * 每次都记一条「自检未完成」，等于白等。
+ *
+ * 现在改成：直接用 fetch 异步查一次，失败也不阻断构建 —— 自检的
+ * 目的是**留痕**，不是门禁。真正的门禁在 deploy/precheck-api.sh，
+ * 那个跑在构建脚本里，阻塞也没关系。
+ */
+async function assertApiHasViews(): Promise<void> {
   const port = process.env.ADMIN_PORT ?? '3000'
   const api = (process.env.BLOG_API_URL ?? `http://127.0.0.1:${port}`).replace(/\/$/, '')
   try {
-    const raw = execFileSync(
-      process.execPath,
-      [
-        '-e',
-        `fetch('${api}/api/posts?page=1&limit=1')
-           .then(r => r.json())
-           .then(d => {
-             const items = d.items || []
-             if (items.length === 0) { console.log('empty'); return }
-             console.log('views' in items[0] ? 'ok' : 'missing')
-           })
-           .catch(e => { console.log('error') })`,
-      ],
-      { timeout: 8000, encoding: 'utf8' },
-    ).trim()
-    if (raw === 'missing') {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 3000)
+    const res = await fetch(`${api}/api/posts?page=1&limit=1`, { signal: controller.signal })
+    clearTimeout(timer)
+    if (!res.ok) {
+      pushLog(`[rebuild] ⚠ 摘要接口返回 ${res.status}，构建可能产出 0 阅读数`)
+      return
+    }
+    const data = (await res.json()) as { items?: Array<Record<string, unknown>> }
+    const items = data.items ?? []
+    if (items.length === 0) return
+    if (!('views' in items[0])) {
       pushLog(
         '[rebuild] ⚠ 摘要接口没有 views 字段 —— 运行中的 admin 可能是旧代码，' +
           '构建出的卡片会显示 0 阅读。建议先重启 admin。',
       )
-    } else if (raw === 'error') {
-      pushLog('[rebuild] ⚠ 无法访问摘要接口，构建可能产出 0 阅读数')
     }
   } catch {
-    // 自检失败不阻断构建，只留痕
-    pushLog('[rebuild] ⚠ 构建前自检未完成，继续构建')
+    // 自检失败只留痕：不能因为查不到就拦住重建
+    pushLog('[rebuild] ⚠ 构建前自检未完成（不影响构建结果）')
   }
 }
 
@@ -142,8 +150,9 @@ function startRebuild(): void {
   state.ok = null
   state.exitCode = null
   state.log = []
-  // 自检放在日志重置之后，否则它写的那行会被清掉（踩过）
-  assertApiHasViews()
+  // 自检异步跑，**不 await** —— POST 必须立刻返回 202，
+  // 否则前端会卡在「重建中…」等自检超时（踩过）。
+  void assertApiHasViews()
 
   const root = repoRoot()
   const child = spawn('npm', ['run', 'build', '-w', 'apps/blog'], {
