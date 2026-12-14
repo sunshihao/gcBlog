@@ -143,6 +143,10 @@ BLOG_REPO_ROOT=/root/gcBlog
 
 # 写操作的 CSRF 白名单，必须包含真实访问域名（见 §10-2）
 ALLOWED_ORIGINS=https://dhc.ink,http://dhc.ink
+
+# 前置了反代时必须开：让 admin 采信 X-Forwarded-For，
+# 否则所有访客都是 127.0.0.1 —— UV 恒为 1、地区统计全空（见 §10-8）
+TRUST_PROXY=1
 ```
 
 要点：
@@ -366,6 +370,23 @@ curl -s -b /tmp/ck.txt -X POST "http://127.0.0.1:3000/api/import?confirm=1" \
   git config http.postBuffer 524288000
   ```
 - 兜底：对象已 fetch 到本地时，用 `git merge --ff-only origin/main` 快进，不必重拉
+
+### 10-8 地区统计全空、UV 永远 1
+- 现象：`pageviews` 里 `country/province/city` 全是空，`visitor_hash` 全部相同
+- 原因：站点前面有一层反代（本例 dhc.ink → 118.89.85.82 → 本机 8090），
+  admin 的 `client.address` 拿到的是回环地址；`TRUST_PROXY` 没开就不会读 `X-Forwarded-For`
+- 处理：`.env.admin` 加 `TRUST_PROXY=1` 后重启 admin；`deploy/serve.js` 会把真实 IP
+  注入 `x-gc-client-ip`，两者配合才成立
+- 自检（两个不同 IP 应产生两行、地区不同）：
+  ```bash
+  for ip in 1.202.0.1 113.108.77.1; do
+    curl -s -o /dev/null -X POST http://127.0.0.1:3000/api/pageviews \
+      -H 'content-type: application/json' -H "x-forwarded-for: $ip" -d '{"path":"/uv-test"}'
+  done
+  sqlite3 apps/admin/data/blog.db \
+    "select substr(visitor_hash,1,8),country,province,city from pageviews where path='/uv-test';"
+  # 期望：北京 / 深圳各一行；若都为空 → TRUST_PROXY 没生效
+  ```
 
 ### 10-7 停止进程把自己杀了（`exit -15 / SIGTERM`）
 - 原因：`pkill -f "<pattern>"` 会匹配到执行它的那条 bash 命令行自身
