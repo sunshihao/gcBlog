@@ -759,11 +759,31 @@ textarea {
   align-items: center;
 }
 
+/* -------------------------------------------------- 文章编辑器布局
+   2026-12-14 重排：正文优先。
+
+   原来 `1fr + 300px` 且页面限宽 1080px，1440 屏下正文只有 760px，
+   左右各留 160px 空白 —— 写长文很憋屈。
+
+   现在：
+   - 编辑器页面单独放宽（page-editor 覆盖 .page 的 1080 上限）
+   - 侧栏从 300px 收到 272px，正文能多出七八十像素
+   - 正文编辑区最小高度提到 60vh，首屏就能写一大段
+   - 1200px 以下侧栏下移成两列，正文独占整行 */
+
+.page-editor {
+  max-width: 1440px;
+}
+
 .editor-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 1.2rem;
+  grid-template-columns: minmax(0, 1fr) 272px;
+  gap: 1.4rem;
   align-items: start;
+}
+
+.editor-main {
+  min-width: 0;
 }
 
 .split-fields {
@@ -892,7 +912,8 @@ textarea {
 
 .rich-editor {
   position: relative;
-  min-height: 480px;
+  /* 首屏就能写一大段：60vh 而不是固定 480px */
+  min-height: max(480px, 60vh);
   padding: 1.1rem 1.3rem 2rem;
   outline: none;
   font-size: 0.98rem;
@@ -1020,7 +1041,7 @@ textarea {
 .editor-source {
   display: block;
   width: 100%;
-  min-height: 480px;
+  min-height: max(480px, 60vh);
   border: 0;
   outline: none;
   resize: vertical;
@@ -1035,7 +1056,7 @@ textarea {
 
 .editor-preview {
   padding: 1.1rem 1.3rem 2rem;
-  min-height: 480px;
+  min-height: max(480px, 60vh);
 }
 
 .editor-error {
@@ -2983,7 +3004,8 @@ textarea {
 
 /* ---------- Responsive ---------- */
 
-@media (max-width: 980px) {
+/* 1100px 以下侧栏下移：正文独占整行，避免正文被压到 700px 以内 */
+@media (max-width: 1100px) {
   .editor-grid {
     grid-template-columns: 1fr;
   }
@@ -3807,4 +3829,41 @@ p.muted.comments-pending-hint {
   line-height: 1.15rem;
   color: var(--text);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 专注写作模式（2026-12-14） ---------- */
+
+/* 隐藏侧栏，正文占满。不加 max-width 是因为富文本里的表格、
+   代码块在宽屏下更好编辑；行宽靠编辑区内部的 padding 控制。 */
+.editor-grid.is-focus {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.editor-grid.is-focus .editor-side {
+  display: none;
+}
+
+/* 专注模式下给正文一点内边距，别让字贴着卡片边缘 */
+.editor-grid.is-focus .rich-editor,
+.editor-grid.is-focus .editor-source {
+  padding-inline: 3rem;
+}
+
+@media (max-width: 1100px) {
+  .editor-grid.is-focus .rich-editor,
+  .editor-grid.is-focus .editor-source {
+    padding-inline: 1.1rem;
+  }
+}
+
+/* 专注模式：标签矩阵收起，只留已选标签。
+   写正文时不需要看几十个复选框，把首屏还给编辑区。 */
+.field-tags.is-collapsed .tag-options {
+  display: none;
+}
+
+.tag-expand {
+  margin-left: 0.5rem;
+  font-size: 0.76rem;
+  padding: 0.1rem 0.45rem;
 }

@@ -62,6 +62,9 @@ function draftFromPost(post: EditablePost): Draft {
 }
 
 export function EditorPage({ id }: { id: string | null }) {
+  // 专注模式：隐藏侧栏，正文独占整行（2026-12-14）
+  const [focusMode, setFocusMode] = useState(false)
+
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
   const [meta, setMeta] = useState<EditablePost | null>(null)
   const [loading, setLoading] = useState(Boolean(id))
@@ -291,6 +294,14 @@ export function EditorPage({ id }: { id: string | null }) {
           <h1>{id ? '编辑文章' : '新建文章'}</h1>
         </div>
         <div className="editor-actions">
+          <button
+            className={focusMode ? 'btn btn-ghost is-active' : 'btn btn-ghost'}
+            type="button"
+            onClick={() => setFocusMode((v) => !v)}
+            title={focusMode ? '显示侧栏' : '隐藏侧栏，正文独占全宽'}
+          >
+            {focusMode ? '显示侧栏' : '专注写作'}
+          </button>
           {id ? <ConfirmButton onConfirm={removePost}>删除</ConfirmButton> : null}
           <button className="btn btn-primary" type="button" onClick={save} disabled={saving}>
             {saving ? '保存中…' : '保存 (⌘S)'}
@@ -301,7 +312,7 @@ export function EditorPage({ id }: { id: string | null }) {
       {notice ? <Toast message={notice} /> : null}
       {error ? <ErrorBox message={error} /> : null}
 
-      <div className="editor-grid">
+      <div className={focusMode ? 'editor-grid is-focus' : 'editor-grid'}>
         <div className="editor-main">
           <label className="field field-title">
             <span>标题</span>
@@ -363,8 +374,19 @@ export function EditorPage({ id }: { id: string | null }) {
             </button>
           </div>
 
-          <div className="field field-tags">
-            <span>标签（多选，计数只统计已发布文章）</span>
+          <div className={focusMode ? 'field field-tags is-collapsed' : 'field field-tags'}>
+            <span>
+              标签（多选，计数只统计已发布文章）
+              {focusMode && (
+                <button
+                  className="btn btn-ghost btn-small tag-expand"
+                  type="button"
+                  onClick={() => setFocusMode(false)}
+                >
+                  显示标签矩阵
+                </button>
+              )}
+            </span>
             <div className="tag-selected">
               {draft.tags.length === 0 ? (
                 <span className="muted">未选择标签</span>
