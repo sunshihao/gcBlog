@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -93,6 +93,48 @@ function buildEnv(): NodeJS.ProcessEnv {
   }
 }
 
+/**
+ * 构建前自检：确认本进程的摘要接口已带 views 字段（2026-12-11）。
+ *
+ * 这个检查其实是「自己查自己」——能跑到这里说明 admin 进程是活的。
+ * 真正的风险是**代码更新了但进程没重启**，那种情况下这个函数本身
+ * 也是旧的，查不到问题。所以校验放在 deploy/precheck-api.sh 里，
+ * 由 cron / systemd 那条路径调用；这里只做一次轻量确认，
+ * 并把结论写进日志，方便事后排查「为什么阅读数是 0」。
+ */
+function assertApiHasViews(): void {
+  const port = process.env.ADMIN_PORT ?? '3000'
+  const api = (process.env.BLOG_API_URL ?? `http://127.0.0.1:${port}`).replace(/\/$/, '')
+  try {
+    const raw = execFileSync(
+      process.execPath,
+      [
+        '-e',
+        `fetch('${api}/api/posts?page=1&limit=1')
+           .then(r => r.json())
+           .then(d => {
+             const items = d.items || []
+             if (items.length === 0) { console.log('empty'); return }
+             console.log('views' in items[0] ? 'ok' : 'missing')
+           })
+           .catch(e => { console.log('error') })`,
+      ],
+      { timeout: 8000, encoding: 'utf8' },
+    ).trim()
+    if (raw === 'missing') {
+      pushLog(
+        '[rebuild] ⚠ 摘要接口没有 views 字段 —— 运行中的 admin 可能是旧代码，' +
+          '构建出的卡片会显示 0 阅读。建议先重启 admin。',
+      )
+    } else if (raw === 'error') {
+      pushLog('[rebuild] ⚠ 无法访问摘要接口，构建可能产出 0 阅读数')
+    }
+  } catch {
+    // 自检失败不阻断构建，只留痕
+    pushLog('[rebuild] ⚠ 构建前自检未完成，继续构建')
+  }
+}
+
 function startRebuild(): void {
   state.running = true
   state.startedAt = new Date().toISOString()
@@ -100,6 +142,8 @@ function startRebuild(): void {
   state.ok = null
   state.exitCode = null
   state.log = []
+  // 自检放在日志重置之后，否则它写的那行会被清掉（踩过）
+  assertApiHasViews()
 
   const root = repoRoot()
   const child = spawn('npm', ['run', 'build', '-w', 'apps/blog'], {

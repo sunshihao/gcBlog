@@ -57,6 +57,15 @@ else
   echo "[rebuild] 检测到内容变更（指纹 ${CURRENT_HASH}）"
 fi
 
+# 构建前先确认 admin 是带 views 的新版（2026-12-11）。
+# 否则会把「阅读数全是 0」烘焙进静态页，而且构建照样 exit 0，很难发现。
+if ! BLOG_API_URL="$BLOG_API_URL" bash "$ROOT/deploy/precheck-api.sh"; then
+  # 用非零退出，让 systemd 的 failed 状态把问题暴露出来；
+  # 若这里 exit 0，定时器会当作「无需重建」，故障会被静默吞掉。
+  echo "[rebuild] 前置检查未通过，本轮跳过（不产出错误页面）" >&2
+  exit 1
+fi
+
 echo "[rebuild] $(date '+%F %T') 开始构建"
 cd "$ROOT"
 BLOG_API_URL="$BLOG_API_URL" PUBLIC_API_URL="$PUBLIC_API_URL" SITE_URL="$SITE_URL" \
