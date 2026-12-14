@@ -1,0 +1,235 @@
+import { useEffect, useState } from 'react'
+import { api, errorMessage } from '../api.ts'
+import { ErrorBox, Spinner } from '../components.tsx'
+
+/**
+ * 站点访问统计（2026-12-14）。
+ *
+ * 数据来自 pageviews 表，和文章阅读数（views 表）分开：
+ *   - 这里看的是「哪一页被打开了多少次」，覆盖首页/标签/分类/留言板等
+ *   - 文章阅读数在文章列表和详情里，口径是「文章」
+ *
+ * 一个访客同一天打开同一页多次：PV 每次都涨，UV 只算 1。
+ */
+
+interface PageRow {
+  path: string
+  views: number
+  visitors: number
+  last_seen: string
+}
+
+interface Totals {
+  views: number
+  visitors: number
+  pages: number
+}
+
+interface StatsResponse {
+  window: number | 'all'
+  totals: Totals
+  pages: PageRow[]
+  series: Array<{ day: string; views: number; visitors: number }>
+}
+
+const WINDOWS: Array<{ value: string; label: string }> = [
+  { value: '7', label: '近 7 天' },
+  { value: '30', label: '近 30 天' },
+  { value: '90', label: '近 90 天' },
+  { value: 'all', label: '全部' },
+]
+
+const formatter = new Intl.NumberFormat('zh-CN')
+
+function formatDay(day: string): string {
+  // 2026-12-14 → 12-14
+  return day.length >= 10 ? day.slice(5) : day
+}
+
+/** 把路径转成可读名字，便于快速扫。 */
+function pathLabel(path: string): string {
+  if (path === '/') return '首页'
+  if (path.startsWith('/tags/') && path !== '/tags') return `标签 · ${path.slice(6)}`
+  if (path === '/tags') return '标签页'
+  if (path.startsWith('/categories/')) return `分类 · ${path.slice(12)}`
+  if (path === '/categories') return '分类页'
+  if (path.startsWith('/posts/')) return `文章 · ${path.slice(7)}`
+  if (path.startsWith('/page/')) return `首页 第 ${path.slice(6)} 页`
+  if (path === '/message-board') return '留言板'
+  if (path === '/archives') return '归档'
+  if (path === '/about') return '关于'
+  if (path === '/friends') return '友链'
+  if (path === '/search') return '搜索'
+  return path
+}
+
+/** 极简柱状图：只画 PV，UV 用点标出来，避免引入图表库。 */
+function Trend({ series }: { series: StatsResponse['series'] }) {
+  if (series.length === 0) return null
+  const max = Math.max(1, ...series.map((d) => d.views))
+
+  return (
+    <div className="trend">
+      <div className="trend__bars">
+        {series.map((d) => {
+          const h = Math.round((d.views / max) * 100)
+          return (
+            <div
+              key={d.day}
+              className="trend__col"
+              title={`${d.day}\nPV ${formatter.format(d.views)} · UV ${formatter.format(d.visitors)}`}
+            >
+              <div className="trend__bar" style={{ height: `${Math.max(d.views > 0 ? 4 : 0, h)}%` }} />
+            </div>
+          )
+        })}
+      </div>
+      <div className="trend__axis">
+        <span>{formatDay(series[0].day)}</span>
+        <span>{formatDay(series[series.length - 1].day)}</span>
+      </div>
+    </div>
+  )
+}
+
+export function StatsPage() {
+  const [windowKey, setWindowKey] = useState('7')
+  const [data, setData] = useState<StatsResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [version, setVersion] = useState(0)
+
+  useEffect(() => {
+    let alive = true
+    setLoading(true)
+    setError('')
+
+    api<StatsResponse>(`/api/stats/pages?window=${windowKey}&limit=100`)
+      .then((result) => {
+        if (alive) setData(result)
+      })
+      .catch((err) => {
+        if (alive) setError(errorMessage(err))
+      })
+      .finally(() => {
+        if (alive) setLoading(false)
+      })
+
+    return () => {
+      alive = false
+    }
+  }, [windowKey, version])
+
+  return (
+    <div className="page">
+      <div className="page-header">
+        <div>
+          <h1>站点访问</h1>
+          <p className="muted">
+            每一页被打开的次数。PV 是总次数，UV 是独立访客（同一人同一天多次只算 1）。
+          </p>
+        </div>
+        <button className="btn btn-ghost" type="button" onClick={() => setVersion((v) => v + 1)}>
+          刷新
+        </button>
+      </div>
+
+      <div className="toolbar">
+        <div className="segmented" role="tablist" aria-label="统计窗口">
+          {WINDOWS.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              role="tab"
+              aria-selected={windowKey === item.value}
+              className={windowKey === item.value ? 'segment is-active' : 'segment'}
+              onClick={() => setWindowKey(item.value)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {error ? <ErrorBox message={error} /> : null}
+
+      {loading && !data ? (
+        <Spinner />
+      ) : data ? (
+        <>
+          <dl className="stat-row">
+            <div>
+              <dt>总浏览（PV）</dt>
+              <dd>{formatter.format(data.totals.views)}</dd>
+            </div>
+            <div>
+              <dt>独立访客（UV）</dt>
+              <dd>{formatter.format(data.totals.visitors)}</dd>
+            </div>
+            <div>
+              <dt>有记录的页面</dt>
+              <dd>{formatter.format(data.totals.pages)}</dd>
+            </div>
+            <div>
+              <dt>人均浏览</dt>
+              <dd>
+                {data.totals.visitors > 0
+                  ? (data.totals.views / data.totals.visitors).toFixed(1)
+                  : '—'}
+              </dd>
+            </div>
+          </dl>
+
+          {data.series.length > 0 && (
+            <section className="stats-section">
+              <h2 className="stats-section__title">趋势</h2>
+              <Trend series={data.series} />
+            </section>
+          )}
+
+          <section className="stats-section">
+            <h2 className="stats-section__title">页面排行</h2>
+            {data.pages.length === 0 ? (
+              <div className="empty-state">
+                <strong>还没有访问记录</strong>
+                <p>这一时间段内没有页面被访问过。</p>
+              </div>
+            ) : (
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '3rem' }}>#</th>
+                      <th>页面</th>
+                      <th className="numeric-cell">PV</th>
+                      <th className="numeric-cell">UV</th>
+                      <th>最近访问</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.pages.map((row, index) => (
+                      <tr key={row.path}>
+                        <td className="muted">{index + 1}</td>
+                        <td>
+                          <span className="cell-strong">{pathLabel(row.path)}</span>
+                          <div className="muted" style={{ fontSize: '0.78rem' }}>
+                            {row.path}
+                          </div>
+                        </td>
+                        <td className="numeric-cell">{formatter.format(row.views)}</td>
+                        <td className="numeric-cell">{formatter.format(row.visitors)}</td>
+                        <td className="muted" style={{ fontSize: '0.82rem' }}>
+                          {row.last_seen ? row.last_seen.slice(0, 16).replace('T', ' ') : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      ) : null}
+    </div>
+  )
+}

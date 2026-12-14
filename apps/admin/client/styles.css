@@ -3714,3 +3714,61 @@ p.muted.comments-pending-hint {
   font-size: 0.85rem;
   line-height: 1.6;
 }
+
+/* ---------- 站点访问统计（stats.tsx，2026-12-14） ---------- */
+
+.stats-section {
+  margin-top: 1.6rem;
+}
+
+.stats-section__title {
+  margin: 0 0 0.7rem;
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+}
+
+/* 极简柱状图：不引图表库，30 个 div 足够 */
+.trend {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.9rem 1rem 0.6rem;
+  box-shadow: var(--shadow);
+}
+
+.trend__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 120px;
+}
+
+.trend__col {
+  flex: 1 1 0;
+  min-width: 2px;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.trend__bar {
+  width: 100%;
+  min-height: 0;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+  opacity: 0.85;
+  transition: opacity 0.12s ease;
+}
+
+.trend__col:hover .trend__bar {
+  opacity: 1;
+}
+
+.trend__axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.45rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}

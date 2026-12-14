@@ -1485,6 +1485,43 @@ const htmlStyle = [
       />
     )}
 
+    {/* 全站页面访问统计（2026-12-14）
+        记录「哪一页被访问了多少次」，和文章阅读数分开：
+          - views 表：文章维度，用于卡片上的「N 阅读」和热度
+          - pageviews 表：页面维度，用于站点访问排行
+
+        只在每次页面加载时上报一次（静态站每次导航都是整页加载），
+        不在 SPA 内部路由里重复报 —— 本站没有客户端路由，不存在这个问题。 */}
+    <script>
+      (() => {
+        const base = (document.documentElement.dataset.apiBase || '').replace(/\/$/, '');
+        if (!base) return;
+
+        // 用 location.pathname 而不是 href：query/hash 由服务端归一化掉，
+        // 但这里先去掉可以减少无谓的传输。
+        const path = window.location.pathname || '/';
+
+        try {
+          const body = JSON.stringify({ path });
+          // sendBeacon 在页面即将卸载时也能送达；不支持时退回 fetch
+          if (navigator.sendBeacon) {
+            const blob = new Blob([body], { type: 'application/json' });
+            if (navigator.sendBeacon(`${base}/api/pageviews`, blob)) return;
+          }
+          void fetch(`${base}/api/pageviews`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body,
+            keepalive: true,
+          }).catch(() => {
+            /* 统计失败不影响阅读 */
+          });
+        } catch {
+          /* 静默 */
+        }
+      })();
+    </script>
+
     {/* 列表页阅读数：切回页面时刷新（2026-12-11）
         卡片上的阅读数是构建期快照，别人浏览后不会自己变。
         这里在页面重新可见时批量查一次 counts，只改数字，不动布局。

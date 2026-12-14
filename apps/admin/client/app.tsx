@@ -11,12 +11,14 @@ import { LoginPage } from './pages/login.tsx'
 import { MediaPage } from './pages/media.tsx'
 import { PostsPage } from './pages/posts.tsx'
 import { SettingsPage } from './pages/settings.tsx'
+import { StatsPage } from './pages/stats.tsx'
 import { TagsPage } from './pages/tags.tsx'
 import { ThemePage } from './pages/theme.tsx'
 
 const NAV_ITEMS = [
   { href: '/', label: '文章' },
   { href: '/comments', label: '评论' },
+  { href: '/stats', label: '访问' },
   { href: '/media', label: '媒体' },
   { href: '/theme', label: '主题' },
   { href: '/settings', label: '设置' },
@@ -130,6 +132,7 @@ function renderRoute(path: string) {
   if (path === '/categories') return <CategoriesPage />
   if (path === '/friends') return <FriendsPage />
   if (path === '/comments') return <CommentsPage />
+  if (path === '/stats') return <StatsPage />
   if (path === '/media') return <MediaPage />
   if (path === '/theme') return <ThemePage />
   if (path === '/settings') return <SettingsPage />

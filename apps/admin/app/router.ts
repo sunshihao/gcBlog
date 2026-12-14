@@ -40,6 +40,7 @@ import {
 import { getMusicMeta } from './actions/music.ts'
 import { getPostCounts, postReaction, postView } from './actions/reactions.ts'
 import { getHeat, postHeatRecompute } from './actions/heat.ts'
+import { getPageStats, postPageview } from './actions/pageviews.ts'
 import {
   deleteCategoryAction,
   deleteTagAction,
@@ -87,6 +88,8 @@ router.post('/api/posts/:slug/comments', postComment)
 router.post('/api/posts/:slug/reactions', postReaction)
 router.post('/api/posts/:slug/views', postView)
 router.get('/api/posts/:slug/counts', getPostCounts)
+router.post('/api/pageviews', postPageview)
+router.get('/api/stats/pages', getPageStats)
 router.get('/api/heat', getHeat)
 router.get('/api/guestbook', getGuestbook)
 router.post('/api/guestbook', postGuestbook)
@@ -164,6 +167,7 @@ for (const path of [
   '/categories',
   '/friends',
   '/comments',
+  '/stats',
   '/media',
   '/theme',
   '/settings',
