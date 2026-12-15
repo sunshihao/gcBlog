@@ -8,7 +8,16 @@ import { EmptyState, ErrorBox, Spinner } from './components.tsx'
 const PAGE_SIZE = 48
 
 const ACCEPT_TYPES =
-  'image/png,image/jpeg,image/webp,image/gif,image/x-icon,image/vnd.microsoft.icon,image/svg+xml,.png,.jpg,.jpeg,.webp,.gif,.ico,.svg'
+  'image/png,image/jpeg,image/webp,image/gif,image/x-icon,image/svg+xml,' +
+  'video/mp4,video/webm,video/ogg,video/quicktime,' +
+  'application/pdf,application/msword,application/vnd.ms-excel,application/vnd.ms-powerpoint,' +
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document,' +
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,' +
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation,' +
+  'text/plain,text/markdown,text/csv,application/zip,' +
+  '.png,.jpg,.jpeg,.webp,.gif,.ico,.svg,' +
+  '.mp4,.webm,.ogv,.mov,' +
+  '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.zip'
 
 /**
  * 媒体库单选弹层：分组筛选 + 搜索 + 分页 + 弹层内上传。

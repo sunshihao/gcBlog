@@ -2,7 +2,10 @@
  * 媒体文件工具：扩展名/MIME、图片尺寸探测、sha256、URL 与文件名转换。
  *
  * 纯 Node 实现，不依赖数据库或框架；actions、import 脚本与 db 回填共用。
- * 支持的图片类型以 SPEC §4.1 为准：png jpg jpeg webp gif ico svg。
+ *
+ * 2026-12-15：从「只收图片」扩展到图片 / 视频 / 文档三类。
+ * 图片沿用 SPEC §4.1 那七种；视频与文档按常见需要挑，不做无限扩张 ——
+ * 每多一种格式就多一份「浏览器能不能放、服务器会不会当脚本执行」的心智负担。
  */
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
@@ -33,8 +36,112 @@ const EXT_BY_MIME: Record<string, ImageExt> = {
   'image/svg+xml': 'svg',
 }
 
+/** 视频：只收浏览器原生能播的容器，避免「上传了但打不开」。 */
+export const ALLOWED_VIDEO_EXTS = ['mp4', 'webm', 'ogv', 'mov'] as const
+/** 文档：办公三件套 + 纯文本类。 */
+export const ALLOWED_DOC_EXTS = [
+  'pdf',
+  'doc',
+  'docx',
+  'xls',
+  'xlsx',
+  'ppt',
+  'pptx',
+  'txt',
+  'md',
+  'csv',
+  'zip',
+] as const
+
+export type VideoExt = (typeof ALLOWED_VIDEO_EXTS)[number]
+export type DocExt = (typeof ALLOWED_DOC_EXTS)[number]
+export type MediaKind = 'image' | 'video' | 'document'
+export type MediaExt = ImageExt | VideoExt | DocExt
+
+/** 视频/文档的 MIME。图片的仍在 MIME_BY_EXT 里。 */
+const MIME_BY_MEDIA_EXT: Record<string, string> = {
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  ogv: 'video/ogg',
+  mov: 'video/quicktime',
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  txt: 'text/plain; charset=utf-8',
+  md: 'text/markdown; charset=utf-8',
+  csv: 'text/csv; charset=utf-8',
+  zip: 'application/zip',
+}
+
+/** MIME → 规范扩展名（浏览器有时给的 MIME 很怪，补一层兜底）。 */
+const EXT_BY_MEDIA_MIME: Record<string, MediaExt> = {
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/ogg': 'ogv',
+  'video/quicktime': 'mov',
+  'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.ms-powerpoint': 'ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+  'text/plain': 'txt',
+  'text/markdown': 'md',
+  'text/x-markdown': 'md',
+  'text/csv': 'csv',
+  'application/zip': 'zip',
+  'application/x-zip-compressed': 'zip',
+}
+
 export function isImageExt(ext: string): ext is ImageExt {
   return (ALLOWED_IMAGE_EXTS as readonly string[]).includes(ext)
+}
+
+export function isVideoExt(ext: string): ext is VideoExt {
+  return (ALLOWED_VIDEO_EXTS as readonly string[]).includes(ext)
+}
+
+export function isDocExt(ext: string): ext is DocExt {
+  return (ALLOWED_DOC_EXTS as readonly string[]).includes(ext)
+}
+
+/** 归类；不认识的扩展名返回 null。 */
+export function mediaKindOf(ext: string): MediaKind | null {
+  if (isImageExt(ext)) return 'image'
+  if (isVideoExt(ext)) return 'video'
+  if (isDocExt(ext)) return 'document'
+  return null
+}
+
+/** 任意受支持扩展名的 MIME。 */
+export function mimeForExt(ext: string): string | null {
+  const lower = ext.toLowerCase()
+  if (isImageExt(lower)) return MIME_BY_EXT[lower]
+  return MIME_BY_MEDIA_EXT[lower] ?? null
+}
+
+/**
+ * 从文件名或 MIME 推断受支持的扩展名（图片/视频/文档通用）。
+ *
+ * 先看文件名：浏览器给的 `file.type` 在 .md / .mov 这类上并不可靠，
+ * 文件名才是用户真实的意图。文件名认不出再退回 MIME。
+ */
+export function mediaExtFor(fileName: string, mime: string): MediaExt | null {
+  const fromName = path.extname(fileName || '').replace('.', '').toLowerCase()
+  if (mediaKindOf(fromName)) return fromName as MediaExt
+  const fromMime = EXT_BY_MEDIA_MIME[(mime || '').toLowerCase()]
+  if (fromMime) return fromMime
+  return EXT_BY_MIME[(mime || '').toLowerCase()] ?? null
+}
+
+/** 所有受支持扩展名，用于给用户看的提示和报错。 */
+export function supportedExtList(): string {
+  return [...ALLOWED_IMAGE_EXTS, ...ALLOWED_VIDEO_EXTS, ...ALLOWED_DOC_EXTS].join('|')
 }
 
 export function mimeForImageExt(ext: string): string | null {

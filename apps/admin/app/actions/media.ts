@@ -9,7 +9,10 @@ import type { RouteContext } from '../context.ts'
 import { uploadDir } from '../db.ts'
 import { ApiError, json, notFound, readJsonObject, validationError } from '../http.ts'
 import {
-  imageExtFor,
+  mediaExtFor,
+  mediaKindOf,
+  mimeForExt,
+  supportedExtList,
   imageSize,
   mediaNameFromUrl,
   mediaUrlForName,
@@ -43,7 +46,17 @@ import {
   stringValue,
 } from '../validate.ts'
 
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+/** 按类型分别限流（2026-12-15）：
+ *  图片还是 5MB；视频需要更大的空间；文档居中。
+ *  不设一个统一上限：给视频 100MB 会顺带把图片也放开到 100MB，
+ *  而图片是会被浏览器直接解码渲染的，放宽没有好处。 */
+const MAX_UPLOAD_BYTES = {
+  image: 5 * 1024 * 1024,
+  video: 100 * 1024 * 1024,
+  document: 20 * 1024 * 1024,
+} as const
+/** 请求体上限：取最大的那一档，真正的按类型判断在下面。 */
+const MAX_BODY_BYTES = MAX_UPLOAD_BYTES.video + 1024 * 1024
 const DEFAULT_PAGE_SIZE = 48
 const MAX_PAGE_SIZE = 200
 
@@ -73,7 +86,7 @@ export async function postMedia(context: RouteContext): Promise<Response> {
   requireAuth(context.request)
 
   const declaredLength = Number(context.request.headers.get('content-length') ?? '0')
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_UPLOAD_BYTES + 1024 * 1024) {
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
     throw validationError({ file: 'too_large' })
   }
 
@@ -94,12 +107,15 @@ export async function postMedia(context: RouteContext): Promise<Response> {
     throw validationError({ file: 'required' })
   }
   if (file.size <= 0) throw validationError({ file: 'empty' })
-  if (file.size > MAX_UPLOAD_BYTES) throw validationError({ file: 'too_large' })
 
-  const ext = imageExtFor(file.name || '', file.type || '')
+  const ext = mediaExtFor(file.name || '', file.type || '')
   if (!ext) {
-    throw validationError({ file: 'unsupported_type:png|jpg|jpeg|webp|gif|ico|svg' })
+    throw validationError({ file: `unsupported_type:${supportedExtList()}` })
   }
+
+  const kind = mediaKindOf(ext)
+  if (!kind) throw validationError({ file: `unsupported_type:${supportedExtList()}` })
+  if (file.size > MAX_UPLOAD_BYTES[kind]) throw validationError({ file: 'too_large' })
 
   let group = UNCATEGORIZED_GROUP
   const rawGroup = form.get('group')
@@ -109,7 +125,7 @@ export async function postMedia(context: RouteContext): Promise<Response> {
   }
 
   const buffer = Buffer.from(await file.arrayBuffer())
-  const mime = mimeForImageExt(ext) ?? file.type ?? 'application/octet-stream'
+  const mime = mimeForExt(ext) ?? file.type ?? 'application/octet-stream'
   const sha256 = sha256Hex(buffer)
 
   // 去重（bead blog-ffh8）：同一字节内容的图片已在库里时直接复用，不再落盘。
@@ -119,9 +135,11 @@ export async function postMedia(context: RouteContext): Promise<Response> {
     return json({ url: existing.url })
   }
 
-  // ico/svg 按 SPEC 存原样、不改名；其余类型用内容随机的安全文件名。
+  // ico/svg 按 SPEC 存原样、不改名；视频/文档也保留可读原名
+  //（下载下来是 `a3f9-2b1c.pdf` 根本认不出是什么）；
+  // 其余图片用内容随机的安全文件名。
   let fileName: string
-  if (ext === 'ico' || ext === 'svg') {
+  if (ext === 'ico' || ext === 'svg' || kind === 'video' || kind === 'document') {
     let desired = sanitizeFileName(file.name || `image.${ext}`)
     const nameExt = path.extname(desired).replace('.', '').toLowerCase()
     if (nameExt !== ext) desired = `${desired}.${ext}`
@@ -135,7 +153,8 @@ export async function postMedia(context: RouteContext): Promise<Response> {
   const filePath = path.join(uploadDir, fileName)
   await fs.writeFile(filePath, buffer)
 
-  const size = imageSize(buffer, ext)
+  // 只有图片有宽高；对视频/文档调探测没有意义，还会白读一遍字节
+  const size = kind === 'image' ? imageSize(buffer, ext) : null
   try {
     createMedia({
       url: mediaUrlForName(fileName),
@@ -161,10 +180,15 @@ export function getMedia(context: RouteContext): Response {
 
   const group = context.url.searchParams.get('group') || null
   const q = context.url.searchParams.get('q') || null
+  // 类型筛选（2026-12-15）：可选，非法值按「全部」处理而不是报错 ——
+  // 这是浏览用的筛选器，拼错一个词不该让整页 400。
+  const rawKind = context.url.searchParams.get('kind')
+  const kind =
+    rawKind === 'image' || rawKind === 'video' || rawKind === 'document' ? rawKind : null
   const page = queryInt(context.url, 'page', 1, 1, 1_000_000)
   const limit = queryInt(context.url, 'limit', DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE)
 
-  const { rows, total } = listMedia({ group, q, page, limit })
+  const { rows, total } = listMedia({ group, q, kind, page, limit })
   return json({ items: rows.map(toMedia), total, page, limit })
 }
 

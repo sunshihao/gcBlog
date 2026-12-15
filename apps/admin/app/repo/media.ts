@@ -51,8 +51,23 @@ const ORPHAN_GROUP_SQL =
 export interface MediaListOptions {
   group?: string | null
   q?: string | null
+  /** 按类型筛（2026-12-15）：image / video / document；null = 全部。 */
+  kind?: 'image' | 'video' | 'document' | null
   page: number
   limit: number
+}
+
+/**
+ * 按类型筛的 SQL 片段。
+ *
+ * 用 mime 前缀判断而不是扩展名：mime 是上传时根据扩展名规范化后写入的，
+ * 但历史数据的扩展名大小写、`.jpeg`/`.jpg` 写法不统一，mime 更稳。
+ * document 没有统一前缀，用「不是 image/ 也不是 video/」反推。
+ */
+function kindWhere(kind: 'image' | 'video' | 'document'): string {
+  if (kind === 'image') return "m.mime LIKE 'image/%'"
+  if (kind === 'video') return "m.mime LIKE 'video/%'"
+  return "(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%')"
 }
 
 export function listMedia(options: MediaListOptions): { rows: MediaRow[]; total: number } {
@@ -67,6 +82,9 @@ export function listMedia(options: MediaListOptions): { rows: MediaRow[]; total:
       where.push('m.group_slug = @group')
       params.group = options.group
     }
+  }
+  if (options.kind) {
+    where.push(kindWhere(options.kind))
   }
   if (options.q) {
     where.push(

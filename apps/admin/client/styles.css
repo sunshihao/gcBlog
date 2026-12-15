@@ -1618,15 +1618,98 @@ textarea {
 
 .media-thumb {
   display: block;
+  position: relative;
 }
 
-.media-card img {
+/* 图片 / 视频共用同一套缩略图框，文档用占位块 —— 三者在网格里
+   尺寸一致，列表看起来才整齐（2026-12-15）。 */
+.media-card img,
+.media-card video {
   width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: cover;
   border-radius: var(--radius-small);
   border: 1px solid var(--border);
   background: var(--bg-subtle);
+  display: block;
+}
+
+/* 视频：首帧 + 播放键。首帧常常是黑的，光靠 <video> 认不出是视频 */
+.media-thumb__play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  pointer-events: none;
+}
+
+.media-thumb__play svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-left: 2px;
+}
+
+/* 文档占位：没有画面，用扩展名角标表达类型 */
+.media-thumb__doc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-small);
+  border: 1px dashed var(--border);
+  background: var(--bg-subtle);
+}
+
+.media-thumb__ext {
+  font-size: 0.82rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+/* ---- 类型筛选标签（2026-12-15） ---- */
+.media-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.6rem;
+}
+
+.media-kind {
+  padding: 0.28rem 0.7rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: color .14s ease, background-color .14s ease;
+}
+
+.media-kind:hover {
+  color: var(--text);
+  background: var(--surface-hover, rgba(127, 127, 127, 0.12));
+}
+
+.media-kind.is-active {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  font-weight: 600;
+}
+
+.media-kind:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .media-meta {

@@ -8,7 +8,16 @@ import { EmptyState, ErrorBox, Spinner, Toast } from '../components.tsx'
 const PAGE_SIZE = 48
 
 const ACCEPT_TYPES =
-  'image/png,image/jpeg,image/webp,image/gif,image/x-icon,image/vnd.microsoft.icon,image/svg+xml,.png,.jpg,.jpeg,.webp,.gif,.ico,.svg'
+  'image/png,image/jpeg,image/webp,image/gif,image/x-icon,image/svg+xml,' +
+  'video/mp4,video/webm,video/ogg,video/quicktime,' +
+  'application/pdf,application/msword,application/vnd.ms-excel,application/vnd.ms-powerpoint,' +
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document,' +
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,' +
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation,' +
+  'text/plain,text/markdown,text/csv,application/zip,' +
+  '.png,.jpg,.jpeg,.webp,.gif,.ico,.svg,' +
+  '.mp4,.webm,.ogv,.mov,' +
+  '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.zip'
 
 function humanSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -16,13 +25,35 @@ function humanSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
+/** 媒体类型（2026-12-15）：缩略图渲染和 Markdown 生成都要用。 */
+function kindOf(item: Media): 'image' | 'video' | 'document' {
+  const mime = (item.mime ?? '').toLowerCase()
+  if (mime.startsWith('image/')) return 'image'
+  if (mime.startsWith('video/')) return 'video'
+  return 'document'
+}
+
+/** 文档缩略图上的角标文字（扩展名）。 */
+function docBadge(item: Media): string {
+  const name = item.original_name || item.url
+  const dot = name.lastIndexOf('.')
+  return dot > 0 ? name.slice(dot + 1).toUpperCase().slice(0, 5) : 'FILE'
+}
+
 function dimensions(item: Media): string {
   if (item.width && item.height) return `${item.width}×${item.height}`
-  return '尺寸未知'
+  // 视频/文档本来就没有宽高，报「尺寸未知」会让人以为探测失败
+  return kindOf(item) === 'image' ? '尺寸未知' : '—'
 }
 
 function markdownFor(item: Media): string {
   const alt = item.alt || item.caption || item.original_name
+  const kind = kindOf(item)
+  // 视频/文档不能用图片语法：`![](x.mp4)` 在正文里只会渲染成一个破图。
+  if (kind === 'video') {
+    return `<video src="${item.url}" controls playsinline preload="metadata"></video>`
+  }
+  if (kind === 'document') return `[${alt}](${item.url})`
   return `![${alt}](${item.url})`
 }
 
@@ -39,6 +70,8 @@ export function MediaPage() {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [activeGroup, setActiveGroup] = useState<string | null>(null)
+  /** 类型筛选（2026-12-15）：null = 全部。 */
+  const [activeKind, setActiveKind] = useState<'image' | 'video' | 'document' | null>(null)
   const [searchInput, setSearchInput] = useState('')
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<number>>(new Set())
@@ -96,6 +129,7 @@ export function MediaPage() {
 
     const params = new URLSearchParams()
     if (activeGroup) params.set('group', activeGroup)
+    if (activeKind) params.set('kind', activeKind)
     if (query) params.set('q', query)
     params.set('page', String(page))
     params.set('limit', String(PAGE_SIZE))
@@ -116,7 +150,7 @@ export function MediaPage() {
     return () => {
       alive = false
     }
-  }, [activeGroup, query, page, version])
+  }, [activeGroup, activeKind, query, page, version])
 
   // 引用计数（blog-ffh8 3.5）：当前页每张图的「被哪些文章引用」。
   useEffect(() => {
@@ -199,7 +233,7 @@ export function MediaPage() {
     }
 
     setUploading(false)
-    if (uploaded > 0) setNotice(`已上传 ${uploaded} 张图片到「${groupLabel(group)}」`)
+    if (uploaded > 0) setNotice(`已上传 ${uploaded} 个文件到「${groupLabel(group)}」`)
     if (failures.length > 0) setError(failures.join('；'))
     setPage(1)
     refresh()
@@ -258,7 +292,7 @@ export function MediaPage() {
   async function removeGroup(group: MediaGroup) {
     const hint =
       group.count > 0
-        ? `删除分组「${group.name}」？组内 ${group.count} 张图片将回到「未分组」，文件不会被删除。`
+        ? `删除分组「${group.name}」？组内 ${group.count} 个文件将回到「未分组」，文件不会被删除。`
         : `删除空分组「${group.name}」？`
     if (!window.confirm(hint)) return
     setError('')
@@ -281,7 +315,7 @@ export function MediaPage() {
       for (const id of selected) {
         await api(`/api/media/${id}`, { method: 'PATCH', json: { group: moveTarget } })
       }
-      setNotice(`已移动 ${selected.size} 张图片到「${groupLabel(moveTarget)}」`)
+      setNotice(`已移动 ${selected.size} 个文件到「${groupLabel(moveTarget)}」`)
       setSelected(new Set())
       setMoveTarget('')
       refresh()
@@ -323,7 +357,7 @@ export function MediaPage() {
         const titles = (inUsePosts.get(id) ?? []).map((post) => `《${post.title}》`)
         return titles.length > 0 ? `${name}（${titles.join('、')}）` : name
       })
-      if (window.confirm(`${refused.length} 张图片正被文章引用：\n${lines.join('\n')}\n\n仍要强制删除？`)) {
+      if (window.confirm(`${refused.length} 个文件正被文章引用：\n${lines.join('\n')}\n\n仍要强制删除？`)) {
         for (const id of refused) {
           try {
             await api(`/api/media/${id}?force=1`, { method: 'DELETE' })
@@ -331,12 +365,12 @@ export function MediaPage() {
             setError(errorMessage(err))
           }
         }
-        setNotice(`已强制删除 ${refused.length} 张被引用的图片`)
+        setNotice(`已强制删除 ${refused.length} 个被引用的文件`)
       } else {
-        setNotice('已跳过被文章引用的图片')
+        setNotice('已跳过被文章引用的文件')
       }
     } else {
-      setNotice(`已删除 ${ids.length} 张图片`)
+      setNotice(`已删除 ${ids.length} 个文件`)
     }
 
     setSelected(new Set())
@@ -383,19 +417,26 @@ export function MediaPage() {
         <div>
           <h1>媒体库</h1>
           <p className="muted">
-            支持 png / jpg / jpeg / webp / gif / ico / svg，单个文件 ≤5MB。拖拽图片到右侧即可上传。
+            图片 png / jpg / jpeg / webp / gif / ico / svg（≤5MB）；
+            视频 mp4 / webm / ogv / mov（≤100MB）；
+            文档 pdf / doc / docx / xls / xlsx / ppt / pptx / txt / md / csv / zip（≤20MB）。
+            拖拽文件到右侧即可上传。
           </p>
         </div>
         <label className="btn btn-primary file-button">
-          {uploading ? '上传中…' : '+ 上传图片'}
+          {uploading ? '上传中…' : '+ 上传文件'}
           <input
             type="file"
             multiple
             accept={ACCEPT_TYPES}
             onChange={(event) => {
-              const files = event.target.files
+              // 先把 FileList 拷进数组再清 value（2026-12-15 修）。
+              // FileList 是**活引用**：input.value='' 会立刻把它的 length
+              // 清成 0，之后再判断 files.length 就永远是 0 ——
+              // 表现是「选了文件完全没反应」，而且不报错。
+              const files = Array.from(event.target.files ?? [])
               event.target.value = ''
-              if (files && files.length > 0) void uploadFiles(files)
+              if (files.length > 0) void uploadFiles(files)
             }}
             disabled={uploading}
           />
@@ -566,6 +607,35 @@ export function MediaPage() {
             if (event.dataTransfer.files.length > 0) void uploadFiles(event.dataTransfer.files)
           }}
         >
+          {/* 类型筛选（2026-12-15）：图片 / 视频 / 文档。
+              媒体库里混着三类文件，没有分类的话找一段视频要翻好几页。 */}
+          <div className="media-kinds" role="tablist" aria-label="按类型筛选">
+            {([
+              ['all', '全部'],
+              ['image', '图片'],
+              ['video', '视频'],
+              ['document', '文档'],
+            ] as const).map(([value, label]) => {
+              const isActive = value === 'all' ? activeKind === null : activeKind === value
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  className={isActive ? 'media-kind is-active' : 'media-kind'}
+                  onClick={() => {
+                    setActiveKind(value === 'all' ? null : value)
+                    setPage(1)
+                    setSelected(new Set())
+                  }}
+                >
+                  {label}
+                </button>
+              )
+            })}
+          </div>
+
           <div className="media-toolbar">
             <div className="media-toolbar-group">
               <button
@@ -576,7 +646,7 @@ export function MediaPage() {
               >
                 {selected.size === (items?.length ?? 0) && selected.size > 0 ? '取消全选' : '全选本页'}
               </button>
-              {selected.size > 0 ? <span className="muted">已选 {selected.size} 张</span> : null}
+              {selected.size > 0 ? <span className="muted">已选 {selected.size} 个</span> : null}
 
               {selected.size > 0 ? (
                 <>
@@ -600,7 +670,7 @@ export function MediaPage() {
                     className="btn btn-danger-ghost btn-small"
                     type="button"
                     onClick={() => {
-                      if (window.confirm(`删除选中的 ${selected.size} 张图片？`)) {
+                      if (window.confirm(`删除选中的 ${selected.size} 个文件？`)) {
                         void deleteIds([...selected])
                       }
                     }}
@@ -627,11 +697,11 @@ export function MediaPage() {
             <Spinner />
           ) : items && items.length === 0 ? (
             <EmptyState
-              title={query ? '没有匹配的图片' : activeGroup ? '该分组还没有图片' : '媒体库为空'}
+              title={query ? '没有匹配的文件' : activeGroup ? '该分组还没有文件' : '媒体库为空'}
               hint={
                 uploading
                   ? '正在上传…'
-                  : `把图片拖到这里，或点右上角上传；目标分组：${groupLabel(activeGroup ?? UNCATEGORIZED_GROUP)}。`
+                  : `把文件拖到这里，或点右上角上传；目标分组：${groupLabel(activeGroup ?? UNCATEGORIZED_GROUP)}。`
               }
             />
           ) : (
@@ -647,7 +717,31 @@ export function MediaPage() {
                     />
                   </label>
                   <a className="media-thumb" href={item.url} target="_blank" rel="noreferrer">
-                    <img src={item.url} alt={item.alt ?? item.caption ?? item.original_name} loading="lazy" />
+                    {kindOf(item) === 'image' ? (
+                      <img src={item.url} alt={item.alt ?? item.caption ?? item.original_name} loading="lazy" />
+                    ) : kindOf(item) === 'video' ? (
+                      // 视频用 <video> 取首帧当封面；preload=metadata 不会下载整个文件
+                      <>
+                        <video
+                          src={item.url}
+                          muted
+                          playsInline
+                          preload="metadata"
+                          aria-label={item.original_name}
+                        />
+                        {/* 首帧可能全黑或没解码出来，叠一个播放键保证一眼能认出是视频 */}
+                        <span className="media-thumb__play" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M8 5v14l11-7z" />
+                          </svg>
+                        </span>
+                      </>
+                    ) : (
+                      // 文档没有画面，用一个带扩展名的占位块
+                      <span className="media-thumb__doc" aria-hidden="true">
+                        <span className="media-thumb__ext">{docBadge(item)}</span>
+                      </span>
+                    )}
                   </a>
                   <div className="media-meta">
                     <code title={item.original_name}>{item.original_name}</code>
