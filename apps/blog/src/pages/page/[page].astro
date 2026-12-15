@@ -44,6 +44,12 @@ const [theme, tags, allSummaries] = await Promise.all([
   fetchAllSummaries(),
 ]);
 const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
+
+// 摘要自带 views（2026-12-11）。分页页漏了这一步 —— 只有第 1 页有阅读数，
+// /page/2、/page/3 … 全是空的（2026-12-15 修）。
+const views: Record<string, number> = Object.fromEntries(
+  posts.map((post) => [post.slug, post.views ?? 0] as const),
+);
 ---
 
 <BaseLayout
@@ -67,6 +73,7 @@ const tagNames = Object.fromEntries(tags.map((tag) => [tag.slug, tag.name]));
                 variant="small"
                 coverMode={theme.post.list_cover_mode}
                 defaultCover={theme.post.default_cover}
+                views={views[post.slug]}
                 headingLevel={3}
               />
             ))}

@@ -17,6 +17,32 @@ const TOOLBAR_SNIPPET: Record<string, [before: string, after: string, placeholde
   code: ['`', '`', 'code'],
 };
 
+/**
+ * 表情面板（2026-12-15）。
+ *
+ * 用系统 emoji 而不是图片：不占带宽、不增加请求、在深色主题下
+ * 也不会出现白色方块（PNG 表情在暗色背景上尤其难看）。
+ * 分组是为了让人快速找到想要的，不是为了穷举。
+ */
+const EMOJI_GROUPS: Array<{ label: string; items: string[] }> = [
+  {
+    label: '常用',
+    items: ['😀', '😄', '😁', '😊', '🙂', '😉', '😍', '🤔', '😅', '😂', '🤣', '😭', '😢', '😮', '😴', '🥹'],
+  },
+  {
+    label: '手势',
+    items: ['👍', '👎', '👏', '🙏', '🤝', '💪', '👌', '✌️', '🤞', '👋', '🫡', '🤙'],
+  },
+  {
+    label: '心情',
+    items: ['❤️', '🧡', '💛', '💚', '💙', '💜', '🔥', '✨', '🎉', '💯', '⭐', '🌟', '💡', '⚡'],
+  },
+  {
+    label: '其他',
+    items: ['🐱', '🐶', '🌱', '🌿', '☕', '🍜', '🎵', '📚', '💻', '🚀', '🌙', '☀️', '🌧️', '❄️'],
+  },
+];
+
 const UNSAFE_RICH_HTML = /<(?:script|style|iframe|object|embed|form)\b|javascript:|on[a-z]+\s*=/i;
 
 export function isUnsafeRichHtml(html: string): boolean {
