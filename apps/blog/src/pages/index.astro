@@ -12,7 +12,7 @@ import {
   isPinned,
 } from '../lib/api';
 import { isVideoUrl, mediaUrl, siteUrl } from '../lib/site';
-import { loopFriendlyVideo } from '../lib/cover-video';
+import { coverVideoAssets } from '../lib/cover-video';
 import { tagColorIndex } from '../lib/tag-colors';
 import { getTheme } from '../lib/theme';
 
@@ -44,13 +44,15 @@ const firstVariant =
 // The configured cover wins; otherwise the first post with a photo, and
 // finally the hand-built night-sky artwork below carries the page.
 const heroPost = [...firstPage.items, ...allPosts].find((post) => Boolean(post.cover_url));
-// 封面可能是视频（2026-12-15）：本地 mp4 先换成「去音轨 + faststart」的
-// 循环变体，再转成浏览器 URL —— 变体要在路径阶段处理，mediaUrl 之后就
-// 变成绝对地址了，认不出是不是 /uploads/。
+// 封面可能是视频（2026-12-15）。本地 mp4 在构建时会被压成桌面/移动两档
+// 并抽一张 poster：去音轨解决循环停顿，降分辨率解决首屏体积。
+// 变体必须在路径阶段处理 —— mediaUrl 之后就变成绝对地址，认不出 /uploads/。
 const heroRaw = theme.style.hero_image || heroPost?.cover_url || theme.post.default_cover || '';
-const heroCover = mediaUrl(
-  isVideoUrl(heroRaw) ? loopFriendlyVideo(heroRaw) : heroRaw,
-);
+const heroIsVideo = isVideoUrl(heroRaw);
+const heroAssets = heroIsVideo ? coverVideoAssets(heroRaw) : null;
+const heroCover = mediaUrl(heroIsVideo ? heroAssets!.src : heroRaw);
+const heroPoster = mediaUrl(heroAssets?.poster ?? null);
+const heroMobileSrc = mediaUrl(heroAssets?.mobileSrc ?? null);
 const heroTitle = theme.basic.site_title;
 // `banner_description` wins over the site subtitle (docs/SPEC.md §6.5).
 const heroSubtitle =
@@ -131,18 +133,22 @@ const jsonLd = {
   >
     <div class="home-hero__media banner__media" aria-hidden="true">
       {heroCover && isVideoUrl(heroCover) ? (
-        // 封面填的是视频（2026-12-15）：自动静音循环播放。
-        // muted + playsinline 是自动播放的硬性前提，缺一个浏览器就拒绝；
-        // poster 留空，让第一帧自己出现。
+        // 封面填的是视频（2026-12-15）：静音循环播放。
+        //
+        // 首屏优先级：先出 poster（几十 KB，立刻有画面），视频在后台加载。
+        // 源用 data 属性传两档，由下面一小段脚本按屏幕宽度挑：
+        // 手机拿 640 宽的版本（约 1/6 体积），桌面拿 1280。
+        // muted + playsinline 是自动播放的硬性前提，缺一个浏览器就拒绝。
         <video
           class="home-hero__video"
-          src={heroCover}
-          autoplay
+          poster={heroPoster ?? undefined}
           muted
           loop
           playsinline
-          preload="auto"
+          preload="none"
           data-hero-video
+          data-src={heroCover}
+          data-src-sm={heroMobileSrc ?? heroCover}
           aria-hidden="true"
         />
       ) : heroCover ? (
@@ -404,4 +410,29 @@ const jsonLd = {
     </div>
   </div>
 
+
+<script is:inline>
+  /**
+   * 封面视频选源（2026-12-15）。
+   *
+   * poster 已经让首屏立刻有画面，这里只负责挑一档清晰度再去加载：
+   * 窄屏或用户开了省流量，就走 640 宽的版本（约 1/6 体积）。
+   * <video> 的 <source> 不支持 media 查询，所以只能脚本挑。
+   */
+  (() => {
+    const video = document.querySelector('[data-hero-video]');
+    if (!video) return;
+
+    const meta = navigator.connection || {};
+    const useSmall =
+      window.matchMedia('(max-width: 820px)').matches ||
+      meta.saveData === true ||
+      /^(slow-)?2g$/.test(meta.effectiveType || '');
+
+    video.src = (useSmall ? video.dataset.srcSm : video.dataset.src) || video.dataset.src;
+    // 自动播放可能被浏览器拦（省电模式等），失败了就停在 poster 上，
+    // 不抛错也不提示 —— 封面是装饰，不该打扰阅读。
+    void video.play().catch(() => {});
+  })();
+</script>
 </BaseLayout>

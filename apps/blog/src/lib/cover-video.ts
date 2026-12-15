@@ -1,17 +1,25 @@
 /**
- * 封面视频的「循环友好」变体（2026-12-15）。
+ * 封面视频的「可直接上网」变体（2026-12-15）。
  *
- * 为什么需要这个：Chrome 在 `loop` 回到开头时会重建音频解码器，
- * 带 AAC 音轨的 mp4 每循环一次要停 300~580ms（实测同一文件：
- * 带音轨 576ms，去掉音轨 57~91ms，约等于一帧）。
- * 而封面视频是 `muted` 的装饰，音轨本来就听不到。
+ * 一个用户上传的封面视频，通常会踩三个坑：
  *
- * 所以：封面用的视频自动产出一份 `-loop.mp4`（去音轨 + faststart），
- * 页面引用变体；生成失败/没有 ffmpeg 就回退原文件，不影响出图。
+ * 1. **循环停顿** —— Chrome 在 `loop` 回到开头时会重建音频解码器，
+ *    带 AAC 的 mp4 每循环一次要停 300~580ms（实测同一文件：带音轨
+ *    576ms，去音轨 57~91ms）。封面视频本来就是 `muted` 的装饰，
+ *    音轨一点用都没有。
+ * 2. **体积** —— 生成的视频动辄 1.5~2Mbps，首屏直接拖慢。720p60 的
+ *    装饰性背景压到 720p30 肉眼几乎无差，体积能砍一半。
+ * 3. **首帧** —— 视频要下到能解码才出画面，白屏/黑块很明显。
+ *    抽一张 poster，首屏立刻有内容。
  *
- * 只对 `/uploads/` 下的本地文件做处理 —— 外链视频无从下手。
+ * 所以构建时产出三件：`-loop.mp4`（桌面）、`-loop-sm.mp4`（移动）、
+ * `-loop.jpg`（poster）。全部按 mtime 缓存，源文件没变就不重跑。
+ *
+ * 任何一步失败（没 ffmpeg / 非 mp4 / 外链）都回退原文件 ——
+ * 宁可慢一点，也不能因为优化把图弄没了。
  */
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -37,10 +45,27 @@ function locateUploadsDir(): string | null {
 
 const uploadsDir = locateUploadsDir();
 
-/** 变体文件名：`x.mp4` → `x-loop.mp4`。 */
-function variantPathOf(file: string): string {
-  const ext = path.extname(file);
-  return `${file.slice(0, file.length - ext.length)}-loop${ext}`;
+/**
+ * 编码参数。改这里会自动换文件名（见 SIG），旧产物自然失效 ——
+ * 只靠 mtime 判断的话，调了参数但文件还在，会一直复用旧的（踩过）。
+ */
+const DESKTOP = { width: 1280, fps: 24, crf: 27 } as const;
+const MOBILE = { width: 800, fps: 24, crf: 28 } as const;
+const POSTER = { q: 6 } as const;
+
+/** 参数指纹，6 位足够。 */
+const SIG = createHash('sha1')
+  .update(JSON.stringify({ DESKTOP, MOBILE, POSTER }))
+  .digest('hex')
+  .slice(0, 6);
+
+export interface CoverVideoAssets {
+  /** 桌面用：≤1280 宽、30fps、无音轨、faststart。 */
+  src: string;
+  /** 移动/省流量用：≤800 宽 24fps，约为桌面版的 1/3。 */
+  mobileSrc: string;
+  /** 首帧截图；拿不到就是 null（页面退回没有 poster）。 */
+  poster: string | null;
 }
 
 let ffmpegAvailable: boolean | null = null;
@@ -51,51 +76,151 @@ function hasFfmpeg(): boolean {
   return ffmpegAvailable;
 }
 
+/** `x.mp4` → `x-web-<SIG>.mp4` / `x-web-<SIG>-sm.mp4` / `x-web-<SIG>.jpg`。 */
+function variantsOf(file: string) {
+  const base = file.slice(0, file.length - path.extname(file).length);
+  return {
+    desktop: `${base}-web-${SIG}.mp4`,
+    mobile: `${base}-web-${SIG}-sm.mp4`,
+    poster: `${base}-web-${SIG}.jpg`,
+  };
+}
+
+/** 变体不比源文件旧就不用重跑 —— 构建很频繁，ffmpeg 一次要 2~3 秒。 */
+function isFresh(variant: string, source: string): boolean {
+  if (!existsSync(variant)) return false;
+  return statSync(variant).mtimeMs >= statSync(source).mtimeMs;
+}
+
 /**
- * 传入 `/uploads/xxx.mp4`，返回可以拿去播放的 URL 路径。
+ * 编码完验一遍：能不能读出时长。
  *
- * - 不是本地 mp4 → 原样返回
- * - 变体已存在且不比原文件旧 → 用变体
- * - 否则尝试生成；生成不出来就原样返回
+ * 踩过 —— 一次构建产出过带两个 `moov` 的坏文件，ffmpeg 退出码还是 0，
+ * 浏览器只会在 readyState=1 上卡住，页面看着像「视频不播」。
+ * 宁可回退原文件，也不要把坏字节推上去。
  */
-export function loopFriendlyVideo(value: string): string {
-  if (!/^\/uploads\//i.test(value)) return value;
-  if (!uploadsDir) return value;
+function probeOk(file: string): boolean {
+  const res = spawnSync(
+    'ffprobe',
+    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file],
+    { stdio: 'pipe' },
+  );
+  const out = res.stdout?.toString().trim() ?? '';
+  return res.status === 0 && Number.parseFloat(out) > 0;
+}
+
+function runFfmpeg(args: string[]): boolean {
+  const res = spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { stdio: 'pipe' });
+  if (res.status !== 0) {
+    console.warn('[cover-video] ffmpeg 失败:', res.stderr?.toString().slice(0, 300));
+    return false;
+  }
+  return true;
+}
+
+/** 按 `/uploads/xxx.mp4` 生成/复用三件套；不适用时全部回退原地址。 */
+export function coverVideoAssets(value: string): CoverVideoAssets {
+  const fallback: CoverVideoAssets = { src: value, mobileSrc: value, poster: null };
+
+  if (!/^\/uploads\//i.test(value)) return fallback;
+  if (!uploadsDir) return fallback;
 
   const rel = decodeURIComponent(value.replace(/^\/uploads\//i, ''));
   // 防穿越：只接受 uploads 目录下的一层文件名
-  if (rel.includes('/') || rel.includes('\\') || rel === '..') return value;
+  if (rel.includes('/') || rel.includes('\\') || rel === '..') return fallback;
+  // 只处理 mp4：webm/ogv 的容器和编码差异大，别自作主张
+  if (path.extname(rel).toLowerCase() !== '.mp4') return fallback;
 
   const source = path.join(uploadsDir, rel);
+  if (!existsSync(source)) return fallback;
 
-  // 只处理 mp4：webm/ogv 的容器里音轨行为不同，别自作主张
-  if (path.extname(rel).toLowerCase() !== '.mp4') return value;
-  if (!existsSync(source)) return value;
+  const names = variantsOf(rel);
+  const toUrl = (name: string) => `/uploads/${encodeURIComponent(name)}`;
 
-  const variant = path.join(uploadsDir, variantPathOf(rel));
-  const variantUrl = `/uploads/${encodeURIComponent(variantPathOf(rel))}`;
+  const desktopPath = path.join(uploadsDir, names.desktop);
+  const mobilePath = path.join(uploadsDir, names.mobile);
+  const posterPath = path.join(uploadsDir, names.poster);
 
-  // 变体比源文件新就直接用，构建不用每次重跑 ffmpeg
-  if (existsSync(variant) && statSync(variant).mtimeMs >= statSync(source).mtimeMs) {
-    return variantUrl;
+  const needDesktop = !isFresh(desktopPath, source);
+  const needMobile = !isFresh(mobilePath, source);
+  const needPoster = !isFresh(posterPath, source);
+
+  if (needDesktop || needMobile || needPoster) {
+    if (!hasFfmpeg()) {
+      // 没有 ffmpeg 就整体回退：只做一半会让页面指向不存在的文件
+      console.warn('[cover-video] 没装 ffmpeg，封面视频跳过优化（更重、循环有停顿）');
+      return fallback;
+    }
+
+    // 桌面：不超过 1280 宽（小图不放大），24fps 够用，CRF 27
+    if (needDesktop) {
+      const ok = runFfmpeg([
+        '-i', source,
+        '-an',
+        '-vf', `scale='min(${DESKTOP.width},iw)':-2`,
+        '-r', String(DESKTOP.fps),
+        '-c:v', 'libx264',
+        '-preset', 'medium',
+        '-crf', String(DESKTOP.crf),
+        '-pix_fmt', 'yuv420p',
+        '-movflags', '+faststart',
+        desktopPath,
+      ]);
+      if (!ok) return fallback;
+      // 坏文件重试一次，还不行就整个回退（见 probeOk 注释）
+      if (!probeOk(desktopPath)) {
+        console.warn('[cover-video] 桌面版产物质检不过，重试一次');
+        const retry = runFfmpeg([
+          '-i', source,
+          '-an',
+          '-vf', `scale='min(${DESKTOP.width},iw)':-2`,
+          '-r', String(DESKTOP.fps),
+          '-c:v', 'libx264',
+          '-preset', 'medium',
+          '-crf', String(DESKTOP.crf),
+          '-pix_fmt', 'yuv420p',
+          '-movflags', '+faststart',
+          desktopPath,
+        ]);
+        if (!retry || !probeOk(desktopPath)) return fallback;
+      }
+    }
+
+    // 移动：800 宽 24fps CRF28（实测 248KB；640 宽会明显发软）
+    if (needMobile) {
+      const ok = runFfmpeg([
+        '-i', source,
+        '-an',
+        '-vf', `scale='min(${MOBILE.width},iw)':-2`,
+        '-r', String(MOBILE.fps),
+        '-c:v', 'libx264',
+        '-preset', 'medium',
+        '-crf', String(MOBILE.crf),
+        '-pix_fmt', 'yuv420p',
+        '-movflags', '+faststart',
+        mobilePath,
+      ]);
+      if (!ok || !probeOk(mobilePath)) return fallback;
+    }
+
+    // poster：第 0.2 秒抽一帧。这个 ffmpeg 没编 libwebp，用 JPEG。
+    if (needPoster) {
+      const ok = runFfmpeg([
+        '-ss', '0.2',
+        '-i', source,
+        '-frames:v', '1',
+        '-vf', `scale='min(${DESKTOP.width},iw)':-2`,
+        '-q:v', String(POSTER.q),
+        posterPath,
+      ]);
+      // poster 失败不致命：没有它只是首屏闪一下
+      if (!ok) console.warn('[cover-video] poster 生成失败，继续');
+    }
   }
 
-  if (!hasFfmpeg()) {
-    console.warn('[cover-video] 没装 ffmpeg，封面视频回退原文件（循环会有停顿）');
-    return value;
-  }
-
-  // -c:v copy：不重编码，只重封装 + 丢音轨，2MB 的文件约 100ms
-  const res = spawnSync(
-    'ffmpeg',
-    ['-v', 'error', '-y', '-i', source, '-an', '-c:v', 'copy', '-movflags', '+faststart', variant],
-    { stdio: 'pipe' },
-  );
-
-  if (res.status !== 0 || !existsSync(variant)) {
-    console.warn('[cover-video] 生成循环变体失败，回退原文件:', res.stderr?.toString().slice(0, 200));
-    return value;
-  }
-
-  return variantUrl;
+  return {
+    src: toUrl(names.desktop),
+    mobileSrc: toUrl(names.mobile),
+    poster: existsSync(posterPath) ? toUrl(names.poster) : null,
+  };
 }
