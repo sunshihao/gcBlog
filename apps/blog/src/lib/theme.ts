@@ -136,8 +136,6 @@ export interface ThemeConfig {
     default_dark: boolean;
     show_theme_toggle: boolean;
     hero_image: string;
-    /** 封面视频往返播放（2026-12-15）：播完倒放回开头再正向播。 */
-    hero_video_pingpong: boolean;
     hero_full: boolean;
     noise_overlay: boolean;
     accent_night: string;
@@ -360,7 +358,6 @@ function defaults(): ThemeConfig {
       default_dark: true,
       show_theme_toggle: true,
       hero_image: '',
-      hero_video_pingpong: false,
       hero_full: true,
       noise_overlay: true,
       accent_night: '#89a876',
@@ -771,7 +768,6 @@ export function buildTheme(values: Raw): ThemeConfig {
       default_dark: bool(values, 'default_dark', base.style.default_dark),
       show_theme_toggle: bool(values, 'show_theme_toggle', base.style.show_theme_toggle),
       hero_image: text(values, 'hero_image', base.style.hero_image),
-      hero_video_pingpong: bool(values, 'hero_video_pingpong', base.style.hero_video_pingpong),
       hero_full: bool(values, 'hero_full', base.style.hero_full),
       noise_overlay: bool(values, 'noise_overlay', base.style.noise_overlay),
       accent_night: ACCENT_PATTERN.test(accentNight) ? accentNight : accentValid,

@@ -12,6 +12,7 @@ import {
   isPinned,
 } from '../lib/api';
 import { isVideoUrl, mediaUrl, siteUrl } from '../lib/site';
+import { loopFriendlyVideo } from '../lib/cover-video';
 import { tagColorIndex } from '../lib/tag-colors';
 import { getTheme } from '../lib/theme';
 
@@ -43,10 +44,13 @@ const firstVariant =
 // The configured cover wins; otherwise the first post with a photo, and
 // finally the hand-built night-sky artwork below carries the page.
 const heroPost = [...firstPage.items, ...allPosts].find((post) => Boolean(post.cover_url));
-const heroCover =
-  mediaUrl(theme.style.hero_image) ??
-  mediaUrl(heroPost?.cover_url) ??
-  mediaUrl(theme.post.default_cover);
+// 封面可能是视频（2026-12-15）：本地 mp4 先换成「去音轨 + faststart」的
+// 循环变体，再转成浏览器 URL —— 变体要在路径阶段处理，mediaUrl 之后就
+// 变成绝对地址了，认不出是不是 /uploads/。
+const heroRaw = theme.style.hero_image || heroPost?.cover_url || theme.post.default_cover || '';
+const heroCover = mediaUrl(
+  isVideoUrl(heroRaw) ? loopFriendlyVideo(heroRaw) : heroRaw,
+);
 const heroTitle = theme.basic.site_title;
 // `banner_description` wins over the site subtitle (docs/SPEC.md §6.5).
 const heroSubtitle =
@@ -135,11 +139,10 @@ const jsonLd = {
           src={heroCover}
           autoplay
           muted
-          loop={theme.style.hero_video_pingpong ? undefined : true}
+          loop
           playsinline
-          preload="metadata"
+          preload="auto"
           data-hero-video
-          data-pingpong={theme.style.hero_video_pingpong ? 'true' : undefined}
           aria-hidden="true"
         />
       ) : heroCover ? (
@@ -401,81 +404,4 @@ const jsonLd = {
     </div>
   </div>
 
-<script is:inline>
-  /**
-   * 封面视频往返播放（2026-12-15）。
-   *
-   * <video> 没有原生「倒放」：playbackRate 不接受负数。唯一的办法是把
-   * currentTime 逐帧往回推 —— 靠 requestAnimationFrame 每帧减一点。
-   *
-   * 代价要说清楚：倒放本质是**连续 seek**，CPU 和 IO 都比正放贵，
-   * 长视频（几分钟以上）会明显卡顿。所以这个选项默认关闭，
-   * 由用户在主题里显式打开，且只建议配几秒钟的短循环片段。
-   */
-  (() => {
-    const video = document.querySelector('[data-hero-video][data-pingpong="true"]');
-    if (!video) return;
-
-    // 倒放的「帧步长」：16ms 一帧约等于 60fps。
-    // 用 performance.now 算真实间隔，标签页切到后台再回来也不会跳帧。
-    let rafId = 0;
-    let lastTs = 0;
-    let direction = 1;
-
-    const stopRaf = () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      rafId = 0;
-      lastTs = 0;
-    };
-
-    const stepBack = (ts) => {
-      if (!lastTs) lastTs = ts;
-      const dt = Math.min((ts - lastTs) / 1000, 0.1); // 单帧最多退 100ms，防跳
-      lastTs = ts;
-
-      const next = video.currentTime - dt;
-      if (next <= 0) {
-        video.currentTime = 0;
-        direction = 1;
-        stopRaf();
-        // 回到起点立刻正放
-        void video.play().catch(() => {});
-        return;
-      }
-      video.currentTime = next;
-      rafId = requestAnimationFrame(stepBack);
-    };
-
-    const startBackward = () => {
-      stopRaf();
-      video.pause();
-      direction = -1;
-      rafId = requestAnimationFrame(stepBack);
-    };
-
-    video.addEventListener('ended', () => {
-      if (direction === 1) startBackward();
-    });
-
-    // 正放时把 loop 关掉（模板里已按开关处理），
-    // 这里再兜一层：万一浏览器忽略了 loop 属性也不会来回抖。
-    video.loop = false;
-
-    // 自动播放可能被浏览器拦（比如省电模式），失败了就停在第一帧，
-    // 不抛错、不弹提示 —— 封面是装饰，不该打扰阅读。
-    void video.play().catch(() => {});
-
-    // 页面被隐藏时停掉 rAF，省电
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        stopRaf();
-        video.pause();
-      } else if (direction === 1) {
-        void video.play().catch(() => {});
-      } else {
-        rafId = requestAnimationFrame(stepBack);
-      }
-    });
-  })();
-</script>
 </BaseLayout>
