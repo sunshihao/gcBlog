@@ -88,11 +88,21 @@ export async function serveUpload(context: RouteContext): Promise<Response> {
       // 非法编码：按原样查找
     }
   }
-  if (!relative || relative.includes('..') || path.basename(relative) !== relative) {
+  // 防目录穿越（2026-12-15 修）。
+  //
+  // 原来用 `relative.includes('..')` 一刀切，**误杀合法文件名**：
+  // 用户上传的 `...tone....mp4` 里含连续两个点，直接被判 404，
+  // 表现是「视频上传成功但打不开」。
+  //
+  // 正确做法是看解析后的真实路径有没有跑出 uploadDir，
+  // 而不是看字符串里有没有 `..`。
+  if (!relative || relative.includes('/') || relative.includes('\\')) {
     throw notFound()
   }
-
   const filePath = path.join(uploadDir, relative)
+  if (path.dirname(path.resolve(filePath)) !== path.resolve(uploadDir)) {
+    throw notFound()
+  }
   const type = contentTypeFor(relative)
   const cacheHeaders = {
     'Content-Type': type,

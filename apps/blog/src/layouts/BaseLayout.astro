@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isImagePattern, texturePatternUrl, textureRegionMask, textureTileSize } from '@gascity/shared';
 import { fetchCategories } from '../lib/api';
-import { mediaUrl, publicApiBase, siteUrl } from '../lib/site';
+import { isVideoUrl, mediaUrl, publicApiBase, siteUrl } from '../lib/site';
 import { getTheme } from '../lib/theme';
 import type { NavItemId } from '../lib/theme';
 import '../styles/global.css';
@@ -546,9 +546,15 @@ const htmlStyle = [
     {showBgImage && (
       <div
         class:list={['site-bg', { 'site-bg--blur': theme.style.bg_blur }]}
-        style={`--site-bg-image:url(${JSON.stringify(bgImage)})`}
+        style={isVideoUrl(bgImage) ? undefined : `--site-bg-image:url(${JSON.stringify(bgImage)})`}
         aria-hidden="true"
-      />
+      >
+        {isVideoUrl(bgImage) && (
+          // 背景填的是视频（2026-12-15）：静音循环，
+          // 铺满整个视口当作动态壁纸。
+          <video class="site-bg__video" src={bgImage} autoplay muted loop playsinline preload="metadata" />
+        )}
+      </div>
     )}
     <a class="skip-link" href="#main">跳到正文</a>
 

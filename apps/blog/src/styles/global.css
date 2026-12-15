@@ -6560,3 +6560,29 @@ body.noise-overlay::after {
     padding: 0.9rem 0.95rem 1rem;
   }
 }
+
+/* ---------- 主题附件支持视频（2026-12-15） ---------- */
+
+/* 站点背景视频：铺满 fixed 容器，和背景图一样被 --blur 处理 */
+.site-bg__video {
+  position: absolute;
+  inset: -32px;
+  width: calc(100% + 64px);
+  height: calc(100% + 64px);
+  object-fit: cover;
+  display: block;
+}
+
+.site-bg--blur .site-bg__video {
+  filter: blur(16px);
+}
+
+/* 首页封面视频：和封面图同样的定位与裁切（父级是 absolute inset:0） */
+.home-hero__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}

@@ -181,7 +181,14 @@ const URL_UNSAFE = /[\u0000-\u001f\u007f/\\:*?"<>|]/g
 
 /** 清洗上传文件名：去掉路径与控制字符，保留 Unicode 字符。 */
 export function sanitizeFileName(input: string): string {
-  const base = path.basename(input || '').replace(URL_UNSAFE, '-').replace(/^\.+/, '')
+  const base = path
+    .basename(input || '')
+    .replace(URL_UNSAFE, '-')
+    // 连续点折叠成一个（2026-12-15）：AI 出图工具常生成
+    // `...tone....mp4` 这种名字，多个点既难看也容易撞上
+    // 路径校验的边界情况
+    .replace(/\.{2,}/g, '.')
+    .replace(/^\.+/, '')
   const trimmed = base.replace(/[. ]+$/g, '').trim()
   if (!trimmed) return 'file'
   if (trimmed.length <= 150) return trimmed

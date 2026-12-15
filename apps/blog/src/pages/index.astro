@@ -11,7 +11,7 @@ import {
   fetchTags,
   isPinned,
 } from '../lib/api';
-import { mediaUrl, siteUrl } from '../lib/site';
+import { isVideoUrl, mediaUrl, siteUrl } from '../lib/site';
 import { tagColorIndex } from '../lib/tag-colors';
 import { getTheme } from '../lib/theme';
 
@@ -126,7 +126,21 @@ const jsonLd = {
     aria-labelledby="hero-title"
   >
     <div class="home-hero__media banner__media" aria-hidden="true">
-      {heroCover ? (
+      {heroCover && isVideoUrl(heroCover) ? (
+        // 封面填的是视频（2026-12-15）：自动静音循环播放。
+        // muted + playsinline 是自动播放的硬性前提，缺一个浏览器就拒绝；
+        // poster 留空，让第一帧自己出现。
+        <video
+          class="home-hero__video"
+          src={heroCover}
+          autoplay
+          muted
+          loop
+          playsinline
+          preload="metadata"
+          aria-hidden="true"
+        />
+      ) : heroCover ? (
         <img src={heroCover} alt="" decoding="async" />
       ) : (
         <svg class="home-hero__art" viewBox="0 0 1440 810" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
