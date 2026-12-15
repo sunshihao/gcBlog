@@ -89,9 +89,25 @@ function sendFile(res, file, code = 200) {
   const cache = ext === '.html' ? 'no-cache'
     : (file.includes('/_astro/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
   const stream = fs.createReadStream(file);
-  stream.on('error', () => { res.writeHead(500); res.end('500'); });
-  res.writeHead(code, { 'content-type': type, 'cache-control': cache });
-  stream.pipe(res);
+  // 先等文件真的打开了再写头（2026-12-15）。
+  //
+  // 原来先挂 error 处理再 writeHead，文件不存在时 error 异步触发，
+  // 此时头已经发出 → writeHead 抛 ERR_HTTP_HEADERS_SENT，
+  // **整个网关进程直接崩掉**，博客和 admin 一起 502。
+  // 静态站少一个文件是常态（比如 404.html 本身缺失），
+  // 不能让它拖垮服务。
+  stream.once('open', () => {
+    res.writeHead(code, { 'content-type': type, 'cache-control': cache });
+    stream.pipe(res);
+  });
+  stream.once('error', () => {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' });
+    res.end('500');
+  });
 }
 
 // ---- 8090: 博客 + API ----
