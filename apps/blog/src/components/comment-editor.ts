@@ -199,10 +199,119 @@ function toggleLinePrefix(textarea: HTMLTextAreaElement, prefix: string): void {
   dispatchInput(textarea);
 }
 
+/**
+ * Build the emoji picker and wire it to the textarea (2026-12-15).
+ *
+ * 面板是**按需创建**的：点了表情按钮才插入 DOM。首屏有多个回复框，
+ * 一次全建出来会让 DOM 变重、也拖慢首屏。
+ *
+ * 插入用 setRangeText，保留 undo 栈；插完把焦点还给输入框并把光标
+ * 移到 emoji 之后，这样连点几个表情是连着的。
+ */
+function initEmojiPicker(field: HTMLElement, textarea: HTMLTextAreaElement): void {
+  const toolbar = field.querySelector<HTMLElement>('.md-toolbar');
+  if (!toolbar || toolbar.querySelector('[data-md-emoji-toggle]')) return;
+
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'md-toolbar__btn';
+  toggle.dataset.mdEmojiToggle = '';
+  toggle.setAttribute('aria-label', '插入表情');
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.title = '插入表情';
+  toggle.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<circle cx="12" cy="12" r="9"></circle>' +
+    '<path d="M8.5 14.5a4 4 0 0 0 7 0"></path>' +
+    '<path d="M9 9.5h.01M15 9.5h.01"></path></svg>';
+
+  const panel = document.createElement('div');
+  panel.className = 'md-emoji';
+  panel.hidden = true;
+  panel.dataset.mdEmojiPanel = '';
+
+  for (const group of EMOJI_GROUPS) {
+    const title = document.createElement('p');
+    title.className = 'md-emoji__label';
+    title.textContent = group.label;
+    panel.append(title);
+
+    const row = document.createElement('div');
+    row.className = 'md-emoji__row';
+    for (const emoji of group.items) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'md-emoji__btn';
+      button.textContent = emoji;
+      button.title = emoji;
+      button.setAttribute('aria-label', `插入表情 ${emoji}`);
+      row.append(button);
+    }
+    panel.append(row);
+  }
+
+  // 表情按钮放在工具栏末尾、预览按钮之前，符合「先排版后修饰」的直觉
+  const previewBtn = toolbar.querySelector('[data-md-preview]');
+  if (previewBtn) toolbar.insertBefore(toggle, previewBtn);
+  else toolbar.append(toggle);
+
+  field.append(panel);
+
+  const setOpen = (open: boolean): void => {
+    panel.hidden = !open;
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+
+  toggle.addEventListener('click', (event) => {
+    event.preventDefault();
+    // 必须停在这里：document 上那个「点外面收起」的监听同一次点击
+    // 也会跑到，不停传播的话刚打开就被立刻关上（实测踩到）。
+    event.stopPropagation();
+    setOpen(panel.hidden);
+  });
+
+  panel.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const button = (event.target as Element).closest<HTMLButtonElement>('.md-emoji__btn');
+    if (!button) return;
+    event.preventDefault();
+    const emoji = button.textContent ?? '';
+    if (!emoji) return;
+
+    textarea.focus();
+    const start = textarea.selectionStart ?? textarea.value.length;
+    const end = textarea.selectionEnd ?? start;
+    textarea.setRangeText(emoji, start, end, 'end');
+    dispatchInput(textarea);
+  });
+
+  // 点面板外面收起 —— 面板会盖住下面的内容
+  document.addEventListener('click', (event) => {
+    if (panel.hidden) return;
+    const target = event.target as Node;
+    if (panel.contains(target) || toggle.contains(target)) return;
+    setOpen(false);
+  });
+
+  // Esc 收起，和回复框的 Esc 行为保持一致
+  field.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !panel.hidden) {
+      event.stopPropagation();
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+}
+
 function initEditor(form: HTMLFormElement): void {
   const field = form.querySelector<HTMLElement>('[data-md-editor]');
   const textarea = field?.querySelector<HTMLTextAreaElement>('textarea[name="body"]');
   if (!field || !textarea) return;
+  // 幂等：分页/回复渲染会重建 DOM，同一个表单可能被挂两次。
+  // 重复绑定会让一次点击插入两个 emoji、预览切换跳两次。
+  if (field.dataset.mdReady === 'true') return;
+  field.dataset.mdReady = 'true';
 
   const toolbar = field.querySelector<HTMLElement>('.md-toolbar');
   const previewButton = field.querySelector<HTMLButtonElement>('[data-md-preview]');
@@ -291,12 +400,26 @@ function initEditor(form: HTMLFormElement): void {
     }, 0);
   });
 
+  initEmojiPicker(field, textarea);
+
   syncCount();
 }
 
-/** Wire every Markdown field on the page. Safe to call once per page. */
+/** Wire every Markdown field on the page. Safe to call repeatedly. */
 export function initMarkdownEditors(): void {
   for (const form of document.querySelectorAll('form')) {
     if (form.querySelector('[data-md-editor]')) initEditor(form);
   }
+}
+
+/**
+ * Wire one form's Markdown field (2026-12-15).
+ *
+ * 留言板的回复框是**动态渲染**的：翻页、提交后 renderEntries() 会整体
+ * 重建 DOM，新节点没被 initMarkdownEditors() 见过。渲染完调一次这个，
+ * 回复框才有工具栏和表情。
+ */
+export function initMarkdownEditor(root: ParentNode): void {
+  const form = root instanceof HTMLFormElement ? root : root.querySelector('form');
+  if (form && form.querySelector('[data-md-editor]')) initEditor(form);
 }

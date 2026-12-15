@@ -4116,6 +4116,8 @@ body.sidebar-open {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+  /* 表情面板绝对定位的包含块 */
+  position: relative;
 }
 
 .md-field__label {
@@ -4344,17 +4346,20 @@ body.sidebar-open {
 .gb-item {
   display: grid;
   grid-template-columns: 2.5rem minmax(0, 1fr);
-  gap: 0 0.85rem;
-  padding: 1.15rem 0;
-  /* 色块分区，不用边框（2026-12-11） */
-  border-radius: 8px;
-  /*background: var(--surface-solid);*/
+  gap: 0 0.9rem;
+  /* 每条留言自成一张卡（2026-12-15 重做）。
+     之前 background 被注释掉、左右 padding 为 0，条目直接贴在容器上，
+     长列表里几条留言黏成一坨，分不清边界。 */
+  padding: 1.1rem 1.25rem;
+  border-radius: 10px;
+  background: var(--surface);
   transition: background-color 0.18s ease;
 }
 
-/*.gb-item:hover {*/
-  /*background: color-mix(in srgb, var(--surface-solid) 88%, var(--surface-hover, rgba(127,127,127,.2)));*/
-/*}*/
+.gb-item:hover {
+  /* 极轻微的提亮：只要让鼠标下的那条「浮」一点，不要跳 */
+  background: color-mix(in srgb, var(--surface) 86%, var(--surface-hover, rgba(127, 127, 127, 0.18)));
+}
 
 /* 方形头像：和回复一致，4px 圆角 */
 .gb-item__avatar {
@@ -5788,11 +5793,25 @@ body.noise-overlay::after {
    2026-12-11：原来 0.22rem padding 的细线小胶囊，静态下像标签不像按钮。
    改成有实底的按钮，hover 有明确反馈。 */
 
+/* -------------------------------------------------- 留言操作栏
+   2026-12-15 重做：用户反馈「点赞/点踩/回复三个按钮拥挤、不好看」。
+
+   原来每个按钮都是「1px 描边 + 底色 + 4px 圆角」的小方块，三个并排
+   就成了三个碎块：视觉噪音大，而且高度不一致（27/27/24px），
+   基线对不齐，看着更乱。
+
+   现在改成一组**静默的图标按钮**：
+   - 去掉描边和常驻底色，默认只有文字/图标
+   - 统一高度（1.75rem）和水平内边距，基线自然对齐
+   - hover 才浮出淡底，焦点用 outline 而非描边
+   - 已投票态用「柔色底 + 同色文字」表达，不用硬边框
+   - 投票数字用等宽数字，避免 1→2 时按钮宽度跳动 */
+
 .gb-item__actions {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  margin-top: 0.85rem;
+  gap: 0.1rem;
+  margin-top: 0.7rem;
   flex-wrap: wrap;
 }
 
@@ -5801,45 +5820,61 @@ body.noise-overlay::after {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.32rem;
-  padding: 0.32rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--surface-hover, rgba(127,127,127,.1)) 70%, transparent);
-  /* 用 --faint 而不是 --muted：深色下 muted 太灰，按钮像禁用 */
-  color: var(--text);
+  gap: 0.3rem;
+  min-height: 1.75rem;
+  padding: 0 0.55rem;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
   font: inherit;
-  font-size: 0.8rem;
-  font-weight: 550;
+  font-size: 0.78rem;
+  font-weight: 500;
   line-height: 1;
   cursor: pointer;
-  transition: color .15s ease, border-color .15s ease, background-color .15s ease;
+  transition: color .14s ease, background-color .14s ease;
+}
+
+/* 数字等宽：1→2→3 时按钮不抖 */
+.gb-vote {
+  font-variant-numeric: tabular-nums;
 }
 
 .gb-vote:hover,
 .gb-reply-toggle:hover {
-  color: var(--text-strong);
-  border-color: var(--border);
+  color: var(--text);
   background: var(--surface-hover, rgba(127, 127, 127, 0.12));
 }
 
 .gb-vote:active,
 .gb-reply-toggle:active {
-  transform: translateY(1px);
+  background: var(--surface-hover, rgba(127, 127, 127, 0.18));
+}
+
+.gb-vote:focus-visible,
+.gb-reply-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .gb-vote svg {
-  width: 0.9rem;
-  height: 0.9rem;
+  width: 0.92rem;
+  height: 0.92rem;
   flex: none;
 }
 
-/* 小号：用在回复条目里 */
+/* 「回复」单独往右挪一点，和两个投票拉开层次 */
+.gb-reply-toggle {
+  margin-left: 0.4rem;
+}
+
+/* 小号：回复条目里，同等样式整体缩一档 */
 .gb-vote--sm,
 .gb-reply-toggle--sm {
-  padding: 0.2rem 0.5rem;
+  min-height: 1.55rem;
+  padding: 0 0.4rem;
   font-size: 0.74rem;
-  gap: 0.25rem;
+  gap: 0.24rem;
 }
 
 .gb-vote--sm svg {
@@ -5847,26 +5882,38 @@ body.noise-overlay::after {
   height: 0.8rem;
 }
 
-/* 已投票：高亮。点赞用 accent，点踩用暖红，区分方向。 */
+.gb-reply-toggle--sm {
+  margin-left: 0.25rem;
+}
+
+/* 已投票：柔色底 + 同色文字，不用边框。
+   点赞用主题绿，点踩用暖红，方向一眼可分。 */
 .gb-vote[aria-pressed='true'] {
   color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-soft, rgba(137, 168, 118, 0.16));
-  font-weight: 650;
+  /* 10% 而不是 16%：整排按钮里两块彩底会把视线从留言正文抢走 */
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  font-weight: 600;
+}
+
+.gb-vote[aria-pressed='true']:hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .gb-vote--down[aria-pressed='true'] {
-  color: #d9534f;
-  border-color: #d9534f;
-  background: rgba(217, 83, 79, 0.14);
+  color: #cf8b87;
+  background: rgba(217, 83, 79, 0.09);
 }
 
-/* 回复条目里的操作栏：贴正文下方，不要抢 */
+.gb-vote--down[aria-pressed='true']:hover {
+  background: rgba(217, 83, 79, 0.16);
+}
+
+/* 回复条目里的操作栏：贴正文下方，同一套视觉语言 */
 .gb-reply__actions {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
-  margin-top: 0.45rem;
+  gap: 0.1rem;
+  margin-top: 0.4rem;
   flex-wrap: wrap;
 }
 
@@ -5887,7 +5934,7 @@ body.noise-overlay::after {
   --reply-gap: 0.55rem;
   position: relative;
   margin: 0.85rem 0 0;
-  padding: 0.55rem 0.85rem;
+  padding: 0.8rem 1.1rem;
   list-style: none;
 
   /* 纯色块分区：**不用边框**（2026-12-11 用户要求）。
@@ -5896,9 +5943,10 @@ body.noise-overlay::after {
   /* 回复区色块相对父卡片「暗一档」（2026-12-11）。
      深色主题里「越亮 = 越靠前」，回复是内层，必须比主卡片暗，
      否则视觉重心会跑到回复上（试过调亮，反而更乱）。 */
-  background: var(--bg-deep);
-  border-radius: 4px;
-  /* 左侧留点缩进，暗示从属关系 */
+  /* 2026-12-15：原先是 --bg-deep（近黑），整块像代码块，压得主留言透不过气。
+     改成「同色系再深一档」的半透明底，只靠明度差分层，不用边框。 */
+  background: color-mix(in srgb, var(--surface-solid) 42%, transparent);
+  border-radius: 6px;
 }
 
 /* 竖线：辅助性的头像串联线，压在色块上，存在感刻意为弱 */
@@ -5921,9 +5969,11 @@ body.noise-overlay::after {
   padding: 0.6rem 0;
 }
 
-/* 条目分隔：色块内不画线，靠上下留白分开（2026-12-11） */
+/* 条目分隔：2026-12-15 加回极淡的分隔线。
+   纯靠留白在 3 条以上时会糊成一片，一条 1px 的线足够。 */
 .gb-reply + .gb-reply {
   margin-top: 0.15rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
 }
 
 /* 头像是实心圆，压在竖线上把线断开 */
@@ -6060,7 +6110,7 @@ body.noise-overlay::after {
   padding: 0.16rem 0.55rem;
   border-radius: 4px;
   /* 描边而非实底：绿色实底会跟「提交」主按钮抢注意力 */
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  /*border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);*/
   background: transparent;
   color: var(--accent);
   font-size: 0.78rem;
@@ -6304,4 +6354,178 @@ body.noise-overlay::after {
   color: var(--faint);
   font-size: 0.7rem;
   line-height: 1.5;
+}
+
+/* ---------- 表情面板（2026-12-15） ---------- */
+
+/* 挂在工具栏下方，浮在内容之上，不推开布局 */
+.md-emoji {
+  position: absolute;
+  z-index: 30;
+  top: 2.3rem;
+  right: 0;
+  width: min(19rem, calc(100vw - 3rem));
+  max-height: 15rem;
+  overflow-y: auto;
+  padding: 0.6rem 0.7rem;
+  border-radius: 8px;
+  background: var(--surface, #1b1d24);
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+}
+
+.md-emoji[hidden] {
+  display: none !important;
+}
+
+.md-emoji__label {
+  margin: 0.35rem 0 0.2rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.md-emoji__label:first-child {
+  margin-top: 0;
+}
+
+.md-emoji__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(1.9rem, 1fr));
+  gap: 0.1rem;
+}
+
+.md-emoji__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 1.12rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.12s ease, transform 0.12s ease;
+}
+
+.md-emoji__btn:hover {
+  background: var(--surface-hover, rgba(255, 255, 255, 0.08));
+  transform: scale(1.16);
+}
+
+.md-emoji__btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ---------- 回复弹窗（2026-12-15） ---------- */
+/*
+ * 从「每条留言内联展开」改成页面级 <dialog>。
+ * 用户反馈内联表单在长列表里位置飘、操作习惯不好。
+ *
+ * 用原生 <dialog>：焦点陷阱、Esc 关闭、::backdrop 都是浏览器原生的，
+ * 不用自己实现一套（手写 focus trap 很容易漏掉 Shift+Tab）。
+ */
+
+.gb-modal {
+  /* 原生 dialog 默认有 border / padding，这里全部重置 */
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  max-width: min(42rem, calc(100vw - 2rem));
+  width: 100%;
+  /* 垂直居中偏上，避免弹窗贴底 */
+  margin: auto;
+  color: inherit;
+}
+
+.gb-modal::backdrop {
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(2px);
+}
+
+.gb-modal__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.05rem 1.15rem 1.15rem;
+  border-radius: 10px;
+  background: var(--surface, #1b1d24);
+  border: 1px solid var(--border);
+  box-shadow: 0 22px 56px rgba(0, 0, 0, 0.55);
+  max-height: calc(100vh - 4rem);
+  overflow-y: auto;
+}
+
+.gb-modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.gb-modal__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.gb-modal__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* 32×32 的按钮 + 负 margin 把热区扩到 ~40px，手指也好点 */
+  width: 2rem;
+  height: 2rem;
+  margin: -0.35rem -0.35rem -0.35rem 0;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.gb-modal__close:hover {
+  background: var(--surface-hover, rgba(255, 255, 255, 0.08));
+  color: var(--text);
+}
+
+.gb-modal__close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.gb-modal__close svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+/* 弹窗里的表单不再需要外框 —— 弹窗本身已经是容器 */
+.gb-modal .gb-reply-form {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* 弹窗内的编辑器给足高度，写长回复不用一直滚 */
+.gb-modal .md-field textarea {
+  min-height: 8.5rem;
+}
+
+@media (max-width: 600px) {
+  .gb-modal {
+    max-width: calc(100vw - 1rem);
+  }
+
+  .gb-modal__panel {
+    max-height: calc(100vh - 1.5rem);
+    padding: 0.9rem 0.95rem 1rem;
+  }
 }

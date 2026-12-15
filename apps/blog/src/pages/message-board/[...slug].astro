@@ -164,6 +164,7 @@ const tokens = pagerTokens(currentPage, totalPages);
         data-api-base={publicApiBase}
         data-page-size={PAGE_SIZE}
         data-total={firstPage.total}
+        data-reply-total={firstPage.reply_total ?? 0}
       >
         <article class="card article-card message-board">
           <header class="article-header">
@@ -219,7 +220,7 @@ const tokens = pagerTokens(currentPage, totalPages);
               全部留言
             </h2>
             <span class="message-board__count">
-              <span data-gb-count>共 {firstPage.total} 条留言</span>
+              <span data-gb-count>共 {firstPage.total} 条留言{firstPage.reply_total ? ` · ${firstPage.reply_total} 条回复` : ''}</span>
               <span class="message-board__page" data-gb-pageinfo hidden={totalPages <= 1}>· 第 {currentPage} / {totalPages} 页</span>
             </span>
           </div>
@@ -320,28 +321,6 @@ const tokens = pagerTokens(currentPage, totalPages);
                     )}
 
 
-                    <form class="gb-reply-form" data-gb-reply-form hidden novalidate>
-                      <div class="gb-reply-form__bar">
-                        <span class="gb-reply-form__target" data-gb-reply-target hidden></span>
-                        <button class="gb-reply-form__close" type="button" data-gb-reply-cancel aria-label="关闭回复框" title="关闭">
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                            <path d="M18 6 6 18M6 6l12 12"></path>
-                          </svg>
-                        </button>
-                      </div>
-                      <div class="gb-reply-form__head">
-                        <input name="author" type="text" required maxlength="30" autocomplete="nickname"
-                          placeholder="昵称" aria-label="昵称" />
-                      </div>
-                      <textarea name="body" rows="2" required maxlength="2000" placeholder="写下你的回复…"></textarea>
-                      <input name="website" type="text" tabindex="-1" autocomplete="off" class="comment-form__hp" aria-hidden="true" />
-                      <div class="gb-reply-form__footer">
-                        <span class="gb-reply-form__status" data-gb-reply-status role="status" aria-live="polite"></span>
-                        <div class="gb-reply-form__buttons">
-                          <button class="button button--sm" type="submit">提交</button>
-                        </div>
-                      </div>
-                    </form>
                   </div>
                 </li>
               ))}
@@ -406,28 +385,6 @@ const tokens = pagerTokens(currentPage, totalPages);
                   <button class="gb-reply-toggle" type="button" data-gb-reply-toggle>回复</button>
                 </div>
                 <ul class="gb-replies" data-gb-replies></ul>
-                <form class="gb-reply-form" data-gb-reply-form hidden novalidate>
-                  <div class="gb-reply-form__bar">
-                    <span class="gb-reply-form__target" data-gb-reply-target hidden></span>
-                    <button class="gb-reply-form__close" type="button" data-gb-reply-cancel aria-label="关闭回复框" title="关闭">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                        <path d="M18 6 6 18M6 6l12 12"></path>
-                      </svg>
-                    </button>
-                  </div>
-                  <div class="gb-reply-form__head">
-                    <input name="author" type="text" required maxlength="30" autocomplete="nickname"
-                      placeholder="昵称" aria-label="昵称" />
-                  </div>
-                  <textarea name="body" rows="2" required maxlength="2000" placeholder="写下你的回复…"></textarea>
-                  <input name="website" type="text" tabindex="-1" autocomplete="off" class="comment-form__hp" aria-hidden="true" />
-                  <div class="gb-reply-form__footer">
-                    <span class="gb-reply-form__status" data-gb-reply-status role="status" aria-live="polite"></span>
-                    <div class="gb-reply-form__buttons">
-                      <button class="button button--sm" type="submit">提交</button>
-                    </div>
-                  </div>
-                </form>
               </div>
             </li>
           </template>
@@ -439,6 +396,49 @@ const tokens = pagerTokens(currentPage, totalPages);
       <PageRail />
     </div>
   </div>
+
+  {/*
+    回复弹窗（2026-12-15）。
+
+    原来是每个条目内部展开一个内联表单 —— 用户反馈「放底下操作习惯不好」：
+    回复位在长列表里，展开后要往下找，翻页后位置又变；而且每个条目都塞一份
+    Markdown 编辑器 + 表情面板，DOM 很重。
+
+    改成页面级单例弹窗：
+    - 点「回复」/「回复 @某人」→ 打开弹窗，记住目标 entry / reply
+    - 提交后关闭弹窗，在原条目上飘一条「已提交，待审核」
+    - Esc、点遮罩、点 × 都能关
+  */}
+  <dialog class="gb-modal" data-gb-reply-modal aria-labelledby="gb-modal-title">
+    <div class="gb-modal__panel">
+      <header class="gb-modal__head">
+        <h2 class="gb-modal__title" id="gb-modal-title">
+          <span data-gb-modal-title>回复留言</span>
+        </h2>
+        <button class="gb-modal__close" type="button" data-gb-reply-cancel aria-label="关闭回复框" title="关闭（Esc）">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"></path>
+          </svg>
+        </button>
+      </header>
+
+      <form class="gb-reply-form" data-gb-reply-form novalidate>
+        <span class="gb-reply-form__target" data-gb-reply-target hidden></span>
+        <div class="gb-reply-form__head">
+          <input name="author" type="text" required maxlength="30" autocomplete="nickname"
+            placeholder="昵称" aria-label="昵称" />
+        </div>
+        <MarkdownEditor id="gb-reply-body" maxlength={2000} rows={4} required />
+        <input name="website" type="text" tabindex="-1" autocomplete="off" class="comment-form__hp" aria-hidden="true" />
+        <div class="gb-reply-form__footer">
+          <span class="gb-reply-form__status" data-gb-reply-status role="status" aria-live="polite"></span>
+          <div class="gb-reply-form__buttons">
+            <button class="button button--sm" type="submit">提交</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </dialog>
 
   <script>
     import { initMarkdownEditors, renderRichBody } from '../../components/comment-editor';
@@ -472,6 +472,10 @@ const tokens = pagerTokens(currentPage, totalPages);
 
     if (root && list && stage && template) {
       const pageSize = Math.max(1, Number(root.dataset.pageSize) || 20);
+      // 全站回复总数（顶层留言之外的），标题里用。
+      // 从 data 属性读 —— firstPage 是 Astro 构建期变量，客户端脚本里
+      // 根本不存在，直接引用会抛 ReferenceError 把整个初始化打崩（踩过）。
+      let replyTotal = Number(root.dataset.replyTotal) || 0;
       let total = Math.max(0, Number(root.dataset.total) || 0);
       let currentPage = 1;
       let busy = false;
@@ -638,6 +642,7 @@ const tokens = pagerTokens(currentPage, totalPages);
         const body = node.querySelector<HTMLElement>('[data-gb-body]');
         if (body) renderRichBody(body, entry.body_html, entry.body);
 
+
         // 回复列表（单层，2026-12-11）
         const repliesEl = node.querySelector<HTMLElement>('[data-gb-replies]');
         if (repliesEl) {
@@ -683,7 +688,9 @@ const tokens = pagerTokens(currentPage, totalPages);
         list!.replaceChildren();
         for (const entry of items) {
           const node = fillItem(entry);
-          if (node) list!.append(node);
+          if (node) {
+            list!.append(node);
+          }
         }
         if (emptyEl) emptyEl.hidden = items.length > 0;
         refreshTimes();
@@ -751,7 +758,13 @@ const tokens = pagerTokens(currentPage, totalPages);
 
       function syncHeading(page: number, totalPages: number): void {
         currentPage = page;
-        if (countEl) countEl.textContent = `共 ${total} 条留言`;
+        if (countEl) {
+          // 回复数单独算：标题原来只报顶层留言数，下面挂着回复时
+          // 数字看着像漏统计（2026-12-15）。
+          countEl.textContent = replyTotal > 0
+            ? `共 ${total} 条留言 · ${replyTotal} 条回复`
+            : `共 ${total} 条留言`;
+        }
         if (pageInfoEl) {
           pageInfoEl.hidden = totalPages <= 1;
           pageInfoEl.textContent = `· 第 ${page} / ${totalPages} 页`;
@@ -780,9 +793,11 @@ const tokens = pagerTokens(currentPage, totalPages);
           const payload = (await response.json()) as {
             items?: GuestbookEntry[];
             total?: number;
+            reply_total?: number;
           };
           const items = Array.isArray(payload.items) ? payload.items : [];
           total = Number.isFinite(payload.total) ? Number(payload.total) : items.length;
+          if (Number.isFinite(payload.reply_total)) replyTotal = Number(payload.reply_total);
           const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
           if (targetPage > totalPages) {
@@ -893,135 +908,170 @@ const tokens = pagerTokens(currentPage, totalPages);
           return;
         }
 
-        // ---- 回复某条回复：展开同一条留言下的表单，并记住要 @ 谁 ----
+        // ---- 打开回复弹窗：回复某条回复（2026-12-15）----
         const rToggle = target.closest<HTMLButtonElement>('[data-gb-rreply-to]');
         if (rToggle) {
           const item = rToggle.closest<HTMLElement>('.gb-item');
-          const form = item?.querySelector<HTMLFormElement>('[data-gb-reply-form]');
-          if (!form) return;
-          form.hidden = false;
-          // 单层回复：reply_to_id 只用于显示「回复 @某某」，不产生嵌套
-          form.dataset.replyToId = rToggle.dataset.gbRreplyTo ?? '';
-          form.dataset.replyToAuthor = rToggle.dataset.gbRreplyAuthor ?? '';
-          const hint = form.querySelector<HTMLElement>('[data-gb-reply-target]');
-          if (hint) {
-            const who = form.dataset.replyToAuthor ?? '';
-            hint.replaceChildren();
-            if (who) {
-              hint.append(document.createTextNode('回复'));
-              const at = document.createElement('b');
-              at.textContent = `@${who}`;
-              hint.append(at);
-              hint.hidden = false;
-            } else {
-              hint.hidden = true;
-            }
-          }
-          form.querySelector<HTMLInputElement>('input[name="author"]')?.focus();
+          const entryId = Number(
+            item?.querySelector<HTMLElement>('[data-gb-actions]')?.dataset.entryId,
+          );
+          if (!item || !Number.isFinite(entryId)) return;
+          openReplyModal(entryId, item, {
+            id: rToggle.dataset.gbRreplyTo ?? '',
+            author: rToggle.dataset.gbRreplyAuthor ?? '',
+          });
           return;
         }
 
-        // ---- 展开/收起回复表单 ----
+        // ---- 打开回复弹窗：回复主留言 ----
         const toggle = target.closest<HTMLButtonElement>('[data-gb-reply-toggle]');
         if (toggle) {
           const item = toggle.closest<HTMLElement>('.gb-item');
-          const form = item?.querySelector<HTMLFormElement>('[data-gb-reply-form]');
-          if (!form) return;
-          const willShow = form.hidden;
-          form.hidden = !willShow;
-          if (willShow) {
-            // 从主留言的「回复」按钮进来：清掉可能残留的回复目标
-            delete form.dataset.replyToId;
-            delete form.dataset.replyToAuthor;
-            const hint = form.querySelector<HTMLElement>('[data-gb-reply-target]');
-            if (hint) {
-              hint.replaceChildren();
-              hint.hidden = true;
-            }
-            form.querySelector<HTMLInputElement>('input[name="author"]')?.focus();
-          }
-          return;
-        }
-
-        // ---- 取消回复 ----
-        const cancel = target.closest<HTMLButtonElement>('[data-gb-reply-cancel]');
-        if (cancel) {
-          const form = cancel.closest<HTMLFormElement>('[data-gb-reply-form]');
-          if (form) {
-            form.hidden = true;
-            form.reset();
-            delete form.dataset.replyToId;
-            delete form.dataset.replyToAuthor;
-            const t = form.querySelector<HTMLElement>('[data-gb-reply-target]');
-            if (t) {
-              t.replaceChildren();
-              t.hidden = true;
-            }
-            const status = form.querySelector<HTMLElement>('[data-gb-reply-status]');
-            if (status) status.textContent = '';
-          }
+          const entryId = Number(
+            item?.querySelector<HTMLElement>('[data-gb-actions]')?.dataset.entryId,
+          );
+          if (!item || !Number.isFinite(entryId)) return;
+          openReplyModal(entryId, item, null);
           return;
         }
       });
 
-      // Esc 关闭当前打开的回复框（2026-12-11）
-      document.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') return;
-        const form = document.querySelector<HTMLFormElement>('[data-gb-reply-form]:not([hidden])');
-        if (!form) return;
-        event.preventDefault();
-        form.hidden = true;
-        form.reset();
-        delete form.dataset.replyToId;
-        delete form.dataset.replyToAuthor;
-        const t = form.querySelector<HTMLElement>('[data-gb-reply-target]');
-        if (t) {
-          t.replaceChildren();
-          t.hidden = true;
+      // ---------------------------------------------------------------
+      // 回复弹窗（2026-12-15）
+      //
+      // 从「每个条目内联展开」改成页面级单例 <dialog>：
+      // 内联表单在长列表里位置飘、翻页后跑丢，而且每条都塞一份编辑器很重。
+      // ---------------------------------------------------------------
+      // 必须在 document 上查：弹窗放在 .page-shell 这一层，不在
+      // [data-gb]（.page-shell__main）里面。用 root 查会拿到 null，
+      // 表现是「点回复没反应」而且不报错（2026-12-15 踩到）。
+      const modal = document.querySelector<HTMLDialogElement>('[data-gb-reply-modal]');
+      const modalForm = modal?.querySelector<HTMLFormElement>('[data-gb-reply-form]');
+      const modalTitle = modal?.querySelector<HTMLElement>('[data-gb-modal-title]');
+      const modalTarget = modal?.querySelector<HTMLElement>('[data-gb-reply-target]');
+      const modalStatus = modal?.querySelector<HTMLElement>('[data-gb-reply-status]');
+      const modalAuthor = modal?.querySelector<HTMLInputElement>('input[name="author"]');
+
+      /** 当前弹窗针对哪条留言；提交时用。0 表示没打开。 */
+      let modalEntryId = 0;
+      /** 提交成功后，「已提交，待审核」飘在哪条留言上。 */
+      let modalAnchor: HTMLElement | null = null;
+
+      function setModalStatus(text: string, tone?: 'ok' | 'error'): void {
+        if (!modalStatus) return;
+        modalStatus.textContent = text;
+        if (tone) modalStatus.dataset.tone = tone;
+        else delete modalStatus.dataset.tone;
+      }
+
+      function closeReplyModal(): void {
+        if (!modal) return;
+        modalEntryId = 0;
+        modalAnchor = null;
+        if (modalForm) {
+          modalForm.reset();
+          delete modalForm.dataset.replyToId;
+          delete modalForm.dataset.replyToAuthor;
+          // 编辑器是 markdown 模式时预览面板可能还开着，重置回编辑态
+          const preview = modalForm.querySelector<HTMLElement>('[data-md-preview-panel]');
+          const textarea = modalForm.querySelector<HTMLTextAreaElement>('textarea[name="body"]');
+          const previewBtn = modalForm.querySelector<HTMLButtonElement>('[data-md-preview]');
+          if (preview && !preview.hidden) {
+            preview.hidden = true;
+            if (textarea) textarea.hidden = false;
+            if (previewBtn) previewBtn.setAttribute('aria-pressed', 'false');
+          }
         }
-        const status = form.querySelector<HTMLElement>('[data-gb-reply-status]');
-        if (status) status.textContent = '';
+        setModalStatus('');
+        if (modalTarget) {
+          modalTarget.replaceChildren();
+          modalTarget.hidden = true;
+        }
+        if (modal.open) modal.close();
+      }
+
+      function openReplyModal(
+        entryId: number,
+        anchor: HTMLElement,
+        replyTo: { id?: string; author: string } | null,
+      ): void {
+        if (!modal || !modalForm) return;
+        modalEntryId = entryId;
+        modalAnchor = anchor;
+
+        if (modalTitle) {
+          modalTitle.textContent = replyTo?.author ? `回复 @${replyTo.author}` : '回复留言';
+        }
+
+        if (modalTarget) {
+          modalTarget.replaceChildren();
+          if (replyTo?.author) {
+            modalTarget.append(document.createTextNode('正在回复'));
+            const at = document.createElement('b');
+            at.textContent = ` @${replyTo.author}`;
+            modalTarget.append(at);
+            modalTarget.hidden = false;
+          } else {
+            modalTarget.hidden = true;
+          }
+        }
+
+        // 单层回复：reply_to_id 只用来在展示时标「回复 @某某」，不产生嵌套
+        if (replyTo?.id) modalForm.dataset.replyToId = replyTo.id;
+        else delete modalForm.dataset.replyToId;
+        if (replyTo?.author) modalForm.dataset.replyToAuthor = replyTo.author;
+        else delete modalForm.dataset.replyToAuthor;
+
+        setModalStatus('');
+
+        // showModal 会自己处理焦点陷阱和 Esc；首次调用前可能已经 open
+        if (!modal.open) modal.showModal();
+        modalAuthor?.focus();
+      }
+
+      // 关闭：× 按钮
+      modal?.querySelector('[data-gb-reply-cancel]')?.addEventListener('click', () => {
+        closeReplyModal();
       });
 
-      // 回复表单提交（委托 submit）
-      list.addEventListener('submit', async (event) => {
-        const form = event.target as HTMLFormElement;
-        if (!form.matches('[data-gb-reply-form]')) return;
+      // 点遮罩关闭：<dialog> 的点击目标是它自己时说明点在了 backdrop 上
+      modal?.addEventListener('click', (event) => {
+        if (event.target === modal) closeReplyModal();
+      });
+
+      // Esc：<dialog> 原生支持，但 close 事件要把状态清干净
+      modal?.addEventListener('close', () => {
+        modalEntryId = 0;
+        modalAnchor = null;
+      });
+
+      // 回复提交
+      modalForm?.addEventListener('submit', async (event) => {
         event.preventDefault();
-
-        const actions = form.closest('.gb-item')?.querySelector<HTMLElement>('[data-gb-actions]');
-        const entryId = Number(actions?.dataset.entryId);
-        if (!actions || !Number.isFinite(entryId)) return;
-
-        const status = form.querySelector<HTMLElement>('[data-gb-reply-status]');
-        const setStatus = (text: string, tone?: 'ok' | 'error'): void => {
-          if (!status) return;
-          status.textContent = text;
-          if (tone) status.dataset.tone = tone;
-          else delete status.dataset.tone;
-        };
+        const form = modalForm;
+        const entryId = modalEntryId;
+        if (!Number.isFinite(entryId) || entryId <= 0) return;
 
         const data = new FormData(form);
         const author = String(data.get('author') ?? '').trim();
         const body = String(data.get('body') ?? '').trim();
         const website = String(data.get('website') ?? '').trim();
 
+        // 蜜罐被填：当成功处理，不发请求
         if (website !== '') {
-          // 蜜罐被填：当成功处理，不发请求
-          form.hidden = true;
-          form.reset();
-          setStatus('');
+          closeReplyModal();
           return;
         }
-        if (!author) return setStatus('请填写昵称。', 'error');
-        if (body.length < 2) return setStatus('回复至少 2 个字。', 'error');
+        if (!author) return setModalStatus('请填写昵称。', 'error');
+        if (body.length < 2) return setModalStatus('回复至少 2 个字。', 'error');
 
         const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
         if (submitBtn) {
           submitBtn.disabled = true;
           submitBtn.textContent = '提交中…';
         }
-        setStatus('正在提交…');
+        setModalStatus('正在提交…');
+
         try {
           const response = await fetch(`${apiBase}/api/guestbook/${entryId}/replies`, {
             method: 'POST',
@@ -1029,44 +1079,38 @@ const tokens = pagerTokens(currentPage, totalPages);
             body: JSON.stringify({
               author,
               body,
-              ...(form.dataset.replyToId
-                ? { reply_to_id: Number(form.dataset.replyToId) }
-                : {}),
+              ...(form.dataset.replyToId ? { reply_to_id: Number(form.dataset.replyToId) } : {}),
             }),
           });
+
           if (response.status === 201) {
-            form.reset();
-            form.hidden = true;
-            delete form.dataset.replyToId;
-            delete form.dataset.replyToAuthor;
-            const targetHint = form.querySelector<HTMLElement>('[data-gb-reply-target]');
-            if (targetHint) {
-              targetHint.replaceChildren();
-              targetHint.hidden = true;
+            const anchor = modalAnchor;
+            closeReplyModal();
+            // 提示飘在**原来那条留言**上，而不是弹窗里 —— 弹窗已经关了。
+            // 不改按钮文字：2026-12-11 踩过，覆写 textContent 会抹掉「回复」入口。
+            const actions = anchor?.querySelector<HTMLElement>('[data-gb-actions]');
+            if (actions) {
+              let tip = actions.querySelector<HTMLElement>('[data-gb-reply-tip]');
+              if (!tip) {
+                tip = document.createElement('span');
+                tip.className = 'gb-reply-tip';
+                tip.dataset.gbReplyTip = '';
+                actions.append(tip);
+              }
+              tip.textContent = '已提交，待审核';
+              window.setTimeout(() => tip?.remove(), 5000);
             }
-            // 提示放在按钮旁边，**不改按钮文字** —— 2026-12-11 实测：
-            // 直接覆写 toggle.textContent 会把「回复」入口永久抹掉。
-            setStatus('');
-            let tip = actions.querySelector<HTMLElement>('[data-gb-reply-tip]');
-            if (!tip) {
-              tip = document.createElement('span');
-              tip.className = 'gb-reply-tip';
-              tip.dataset.gbReplyTip = '';
-              actions.append(tip);
-            }
-            tip.textContent = '已提交，待审核';
-            window.setTimeout(() => tip?.remove(), 5000);
           } else if (response.status === 429) {
-            setStatus('太频繁了，请稍后再试。', 'error');
+            setModalStatus('太频繁了，请稍后再试。', 'error');
           } else {
-            setStatus(`提交失败（${response.status}），请稍后再试。`, 'error');
+            setModalStatus(`提交失败（${response.status}），请稍后再试。`, 'error');
           }
         } catch {
-          setStatus('提交失败，请检查网络。', 'error');
+          setModalStatus('提交失败，请检查网络。', 'error');
         } finally {
           if (submitBtn) {
             submitBtn.disabled = false;
-            submitBtn.textContent = '提交回复';
+            submitBtn.textContent = '提交';
           }
         }
       });

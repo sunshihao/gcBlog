@@ -77,7 +77,15 @@ export function getGuestbook(context: RouteContext): Response {
         my_vote: myReplyVote(r.id, visitorHash),
       })),
     }))
-    return json({ items: enriched, total, page, limit })
+    // 回复总数（2026-12-15）：标题原来只显示「共 N 条留言」，但那只是
+    // 顶层留言数 —— 下面明明挂着 3 条回复，数字看起来像漏统计。
+    // 多一条 COUNT 换一个说得清的数字。
+    const replyTotal = (
+      getDb()
+        .prepare("SELECT COUNT(*) AS n FROM guestbook_replies WHERE status = 'approved'")
+        .get() as { n: number }
+    ).n
+    return json({ items: enriched, total, page, limit, reply_total: replyTotal })
   }
 
   requireAuth(context.request)
