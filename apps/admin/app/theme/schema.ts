@@ -331,7 +331,14 @@ export const THEME_GROUPS: ThemeGroup[] = [
         label: '首页封面图',
         type: 'attachment',
         default: '',
-        help: '首页 hero 背景图；留空使用默认样式。',
+        help: '首页 hero 背景图或视频；留空使用默认样式。',
+      },
+      {
+        key: 'hero_video_pingpong',
+        label: '封面视频往返播放',
+        type: 'switch',
+        default: false,
+        help: '封面填的是视频时生效：播完倒放回开头，再正向播放，循环往复。',
       },
       {
         key: 'hero_full',
