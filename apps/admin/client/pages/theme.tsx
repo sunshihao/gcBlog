@@ -17,6 +17,12 @@ import { ErrorBox, Spinner, Toast } from '../components.tsx'
 import { cursorPreview } from '../cursor-presets.ts'
 import { MediaPicker } from '../media-picker.tsx'
 
+/** 这个附件地址是不是视频——决定预览用 <video> 还是 <img>。 */
+function isVideoPath(value: string): boolean {
+  const path = value.split(/[?#]/)[0].toLowerCase()
+  return /\.(mp4|webm|ogv|mov)$/.test(path)
+}
+
 type ThemeValues = Record<string, ThemeValue>
 
 interface WidgetStatus {
@@ -275,13 +281,21 @@ export function ThemePage() {
     setNotice('')
     setSaveWarnings([])
     try {
-      const result = await api<{ updated: number; warnings?: string[] }>('/api/theme', {
+      const result = await api<{ updated: number; warnings?: string[]; rebuild?: string }>('/api/theme', {
         method: 'PUT',
         json: { values: changed },
       })
       setSaved(snapshot)
       setSaveWarnings(result.warnings ?? [])
-      setNotice(`已保存 ${result.updated} 项修改`)
+      // 主题是构建期生效的，服务端保存后会自动踢一次重建，
+      // 这里必须说清楚「还在重建」，否则用户回前台看不到变化以为没生效。
+      setNotice(
+        result.rebuild === 'started'
+          ? `已保存 ${result.updated} 项修改，正在重建站点…`
+          : result.rebuild === 'already_running'
+            ? `已保存 ${result.updated} 项修改（已有重建在跑，稍后自动带上）`
+            : `已保存 ${result.updated} 项修改`,
+      )
       // 保存会改变部件可用性（公告文案、音乐开关、文章/分类/标签数），
       // 重新读取 GET /api/theme 刷新状态点；失败不影响保存结果。
       try {
@@ -1398,14 +1412,21 @@ function renderControl(
           </div>
           {url ? (
             <span className="attachment-preview">
-              <img
-                key={url}
-                src={url}
-                alt={`${field.label}预览`}
-                onError={(event) => {
-                  event.currentTarget.style.display = 'none'
-                }}
-              />
+              {/* 附件字段既能放图也能放视频（2026-12-15）。
+                  以前一律用 <img>：填视频时加载失败、onError 把预览隐藏，
+                  用户看到空白，以为没设置成功。按扩展名分流。 */}
+              {isVideoPath(url) ? (
+                <video key={url} src={url} muted loop playsInline preload="metadata" />
+              ) : (
+                <img
+                  key={url}
+                  src={url}
+                  alt={`${field.label}预览`}
+                  onError={(event) => {
+                    event.currentTarget.style.display = 'none'
+                  }}
+                />
+              )}
             </span>
           ) : null}
         </div>

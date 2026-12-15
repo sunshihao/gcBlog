@@ -197,6 +197,18 @@ function startRebuild(): void {
   })
 }
 
+/**
+ * 别的地方（比如保存主题）想触发一次重建时用这个。
+ *
+ * 不 wait、不抛错：调用方只关心「有没有真的开始」。
+ * 已经在跑就返回 already_running，避免并发起两个 build 抢 dist。
+ */
+export function requestRebuild(): 'started' | 'already_running' {
+  if (state.running) return 'already_running'
+  startRebuild()
+  return 'started'
+}
+
 /** POST /api/rebuild */
 export async function postRebuild(context: RouteContext): Promise<Response> {
   requireAuth(context.request)

@@ -3,6 +3,7 @@ import type { RouteContext } from '../context.ts'
 import { assertResetAllowed } from '../guards.ts'
 import { ApiError, json, readJsonObject, readOptionalJsonObject, validationError } from '../http.ts'
 import { getThemePayload, resetTheme, saveThemeValues } from '../repo/theme.ts'
+import { requestRebuild } from './rebuild.ts'
 import { themeSchemaGroups } from '../theme/schema.ts'
 import { rejectUnknownKeys } from '../validate.ts'
 
@@ -29,7 +30,14 @@ export async function putTheme(context: RouteContext): Promise<Response> {
     throw validationError({ values: 'expected_object' })
   }
 
-  return json(saveThemeValues(values as Record<string, unknown>))
+  const result = saveThemeValues(values as Record<string, unknown>)
+
+  // 主题是**构建期**生效的：静态页里烘焙的是构建那一刻的值。
+  // 以前保存完不重建，用户改完回前台发现没反应，以为没生效（踩过）。
+  // 这里保存成功就直接踢一次后台重建；已经跑着就复用，不排队。
+  const rebuild = requestRebuild()
+
+  return json({ ...result, rebuild })
 }
 
 /**

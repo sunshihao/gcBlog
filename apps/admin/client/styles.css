@@ -2211,7 +2211,8 @@ textarea {
   flex: 1 1 16rem;
 }
 
-.attachment-preview img {
+.attachment-preview img,
+.attachment-preview video {
   max-width: 160px;
   max-height: 72px;
   object-fit: cover;
