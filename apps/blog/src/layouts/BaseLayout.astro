@@ -7,6 +7,7 @@ import { fetchCategories } from '../lib/api';
 import { isVideoUrl, mediaUrl, publicApiBase, siteUrl } from '../lib/site';
 import { getTheme } from '../lib/theme';
 import type { NavItemId } from '../lib/theme';
+import { emitTextureCss } from '../lib/texture-css';
 import '../styles/global.css';
 import '../styles/nav-order.css';
 import '../styles/sidebar-flat.css';
@@ -374,6 +375,11 @@ const textureStyle = (() => {
   return css.join('\n');
 })();
 
+// 上面这段纹理 CSS 约 314KB（4 层 SVG data-URI），原先内联进每个页面，
+// 在 `no-cache` 的 HTML 里等于每次翻页都重下。改成哈希命名的静态文件后
+// 只有首访付一次，站内所有页面共用。写盘失败则 textureHref 为 null，退回内联。
+const textureHref = emitTextureCss(textureStyle);
+
 // "已运行 N 天" — computed at build time from the configured birthday.
 let daysOnline: number | null = null;
 if (theme.basic.site_birthday) {
@@ -529,7 +535,11 @@ const htmlStyle = [
       <Fragment set:html={theme.custom.head_extra_html} />
     )}
     {textureStyle && (
-      <style is:inline set:html={textureStyle}></style>
+      textureHref ? (
+        <link rel="stylesheet" href={textureHref} />
+      ) : (
+        <style is:inline set:html={textureStyle}></style>
+      )
     )}
   </head>
   <body

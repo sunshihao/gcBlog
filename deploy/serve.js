@@ -87,7 +87,9 @@ function sendFile(res, file, code = 200) {
   const ext = path.extname(file).toLowerCase();
   const type = MIME[ext] || 'application/octet-stream';
   const cache = ext === '.html' ? 'no-cache'
-    : (file.includes('/_astro/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
+    // `_tex/` 是构建期按内容哈希命名的纹理样式（texture-<hash>.css），
+    // 内容变则文件名变，可以放心 immutable，否则每个页面都要重下 99KB gzip。
+    : (file.includes('/_astro/') || file.includes('/_tex/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
   const stream = fs.createReadStream(file);
   // 先等文件真的打开了再写头（2026-12-15）。
   //

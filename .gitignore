@@ -32,3 +32,6 @@ apps/admin/data/
 # 本地 SQLite 快照（deploy/backup.sh 与 gcblog-snapshot.sh 产物）
 backups/
 artifacts/dryrun-*.md
+
+# 构建期生成的纹理样式（按内容哈希命名，apps/blog/src/lib/texture-css.ts）
+apps/blog/public/_tex/
