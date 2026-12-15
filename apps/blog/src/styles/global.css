@@ -4343,22 +4343,27 @@ body.sidebar-open {
 
 /* ---------- 留言卡片 ---------- */
 
+/* -------------------------------------------------- 留言条目
+   2026-12-15 二次调整：用户反馈「暗色大色块有些冲突」。
+
+   起因是分层没拉开：外层 .card、条目 .gb-item 都是 rgba(40,44,52,.6)，
+   两者同色 → 条目等于没边界；而回复区比它们更暗 → 一块深色陷进去，
+   看着像挖了个洞，和周围的白/灰文字打架。
+
+   现在只用一个容器（外层 card），条目靠**留白 + 细分隔线**区分，
+   不再各自铺一层同色底 —— 同色叠同色等于没叠，只会让深色更堆叠。 */
+
 .gb-item {
   display: grid;
   grid-template-columns: 2.5rem minmax(0, 1fr);
   gap: 0 0.9rem;
-  /* 每条留言自成一张卡（2026-12-15 重做）。
-     之前 background 被注释掉、左右 padding 为 0，条目直接贴在容器上，
-     长列表里几条留言黏成一坨，分不清边界。 */
-  padding: 1.1rem 1.25rem;
-  border-radius: 10px;
-  background: var(--surface);
+  padding: 1.3rem 0;
   transition: background-color 0.18s ease;
 }
 
-.gb-item:hover {
-  /* 极轻微的提亮：只要让鼠标下的那条「浮」一点，不要跳 */
-  background: color-mix(in srgb, var(--surface) 86%, var(--surface-hover, rgba(127, 127, 127, 0.18)));
+/* 多条留言之间：一条极淡的分隔线，比色块轻得多 */
+.gb-item + .gb-item {
+  border-top: 1px solid color-mix(in srgb, var(--border) 40%, transparent);
 }
 
 /* 方形头像：和回复一致，4px 圆角 */
@@ -5899,13 +5904,17 @@ body.noise-overlay::after {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
+/* 点踩激活：**不再铺红色底**。
+   整个界面是冷色（深蓝/灰/绿），一块暗红在列表里会被第一眼抓到，
+   像是错误或警告状态 —— 但「我点了个踩」不是警告，不需要报警色。
+   现在只把图标和数字染成低饱和的暖灰红，底色和点赞一样淡。 */
 .gb-vote--down[aria-pressed='true'] {
-  color: #cf8b87;
-  background: rgba(217, 83, 79, 0.09);
+  color: #c98d89;
+  background: rgba(201, 141, 137, 0.08);
 }
 
 .gb-vote--down[aria-pressed='true']:hover {
-  background: rgba(217, 83, 79, 0.16);
+  background: rgba(201, 141, 137, 0.14);
 }
 
 /* 回复条目里的操作栏：贴正文下方，同一套视觉语言 */
@@ -5945,7 +5954,9 @@ body.noise-overlay::after {
      否则视觉重心会跑到回复上（试过调亮，反而更乱）。 */
   /* 2026-12-15：原先是 --bg-deep（近黑），整块像代码块，压得主留言透不过气。
      改成「同色系再深一档」的半透明底，只靠明度差分层，不用边框。 */
-  background: color-mix(in srgb, var(--surface-solid) 42%, transparent);
+  /* 2026-12-15：不再用比父层更暗的底（会像挖了个洞）。
+     改成同色系极淡的一层 + 左侧一条色条，层级靠「浅色块 + 缩进」表达。 */
+  background: color-mix(in srgb, var(--surface-solid) 22%, transparent);
   border-radius: 6px;
 }
 
@@ -5957,7 +5968,7 @@ body.noise-overlay::after {
   bottom: 1.05rem;
   left: calc(0.85rem + var(--reply-avatar) / 2);
   width: 1px;
-  background: var(--border);
+  background: color-mix(in srgb, var(--border) 78%, transparent);
   pointer-events: none;
 }
 
@@ -5973,7 +5984,7 @@ body.noise-overlay::after {
    纯靠留白在 3 条以上时会糊成一片，一条 1px 的线足够。 */
 .gb-reply + .gb-reply {
   margin-top: 0.15rem;
-  border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
 }
 
 /* 头像是实心圆，压在竖线上把线断开 */
