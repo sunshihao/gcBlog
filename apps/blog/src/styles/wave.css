@@ -64,15 +64,6 @@
   stop-color: var(--bg);
 }
 
-/* Daylight: white ground needs a firmer, straighter accent — the cool-shift
-   above is only there to stop the night ground from going muddy. */
-:root[data-theme="light"] .site-waves__stop--hi {
-  stop-color: color-mix(in srgb, var(--accent) 30%, var(--bg));
-}
-:root[data-theme="light"] .site-waves__stop--mid {
-  stop-color: color-mix(in srgb, var(--accent) 14%, var(--bg));
-}
-
 /* The four layers: 0.7 / 0.5 / 0.3 / 1 with 7s / 10s / 13s / 20s periods.
    Negative delays desynchronise the layers from the first frame. */
 .site-waves__parallax > use:nth-child(1) {
@@ -115,6 +106,46 @@
 
 /* Accessibility: the motion is decorative only, so stop it entirely when
    the visitor asks for reduced motion — the wave shape stays visible. */
+/* ------------------------------------------------------------------
+   Daylight: the wave is the page ground carving into the hero image.
+   2026-12-15 三次修订，每一步都是被用户打回来的：
+
+   1. 原来 accent 30% 混白 + 整体 opacity(0.5) —— 永远是灰的。
+      白色只有 50% 透过深色封面图，物理上就是灰，调色相没用。
+   2. 改成不透明纯白 —— 灰没了，但四层塌成一块，没有层次。
+   3. 现在：每层一个自己的不透明淡色阶。
+      层是实色不是半透明，所以不会透出底图（不灰）；
+      四层深浅不同，所以还有层次（不塌）。
+
+   wave_opacity 的语义也跟着变了：不再控制整体透明度，而是控制
+   这套色阶的浓度 —— 0 = 纯白（层与层同色，等于没层次），
+   1 = 最深的一层压到 64% tint。默认 0.5 对应 32/22/12/0。
+   ------------------------------------------------------------------ */
+
+:root[data-theme="light"] .site-waves {
+  opacity: 1;
+}
+
+/* 四层从后到前依次变浅，最前面一层就是 --bg，和下方内容无缝。 */
+:root[data-theme="light"] .site-waves__parallax > use:nth-child(1) {
+  fill: color-mix(in srgb, var(--gc-wave-tint) calc(var(--site-wave-opacity, 1) * 64%), var(--bg));
+  fill-opacity: 1;
+}
+:root[data-theme="light"] .site-waves__parallax > use:nth-child(2) {
+  fill: color-mix(in srgb, var(--gc-wave-tint) calc(var(--site-wave-opacity, 1) * 44%), var(--bg));
+  fill-opacity: 1;
+}
+:root[data-theme="light"] .site-waves__parallax > use:nth-child(3) {
+  fill: color-mix(in srgb, var(--gc-wave-tint) calc(var(--site-wave-opacity, 1) * 24%), var(--bg));
+  fill-opacity: 1;
+}
+:root[data-theme="light"] .site-waves__parallax > use:nth-child(4) {
+  fill: var(--bg);
+  fill-opacity: 1;
+}
+
+/* 浅色下渐变不再参与绘制（每层都是实色），清掉 stop 覆盖避免误读。 */
+
 @media (prefers-reduced-motion: reduce) {
   .site-waves__parallax > use {
     animation: none;
