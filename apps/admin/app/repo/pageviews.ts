@@ -114,7 +114,7 @@ export interface PageviewRow {
  * 排序用 visitors 降序再 views 降序 —— 一个人刷 100 次不该压过 50 个人
  * 各看一次，后者的「访问」意义更强。
  */
-export function listPageviews(days: number | null, limit = 30): PageviewRow[] {
+export function listPageviews(days: number | null, limit = 30, offset = 0): PageviewRow[] {
   const db = getDb()
   const where = days === null ? '' : `WHERE day >= date('now', '-${Number(days) - 1} days')`
   return db
@@ -126,10 +126,10 @@ export function listPageviews(days: number | null, limit = 30): PageviewRow[] {
          FROM pageviews
          ${where}
         GROUP BY path
-        ORDER BY visitors DESC, views DESC
-        LIMIT ?`,
+        ORDER BY visitors DESC, views DESC, path ASC
+        LIMIT ? OFFSET ?`,
     )
-    .all(limit) as PageviewRow[]
+    .all(limit, Math.max(0, offset)) as PageviewRow[]
 }
 
 export interface SiteTotals {

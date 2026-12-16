@@ -38,6 +38,10 @@ interface StatsResponse {
   window: number | 'all'
   totals: Totals
   pages: PageRow[]
+  /** 页面排行分页（2026-12-15） */
+  pagesTotal?: number
+  pagesPage?: number
+  pagesLimit?: number
   regions?: RegionRow[]
   /** 地区分组总数 / 当前页 / 每页条数（分页用，2026-12-15） */
   regionsTotal?: number
@@ -56,6 +60,9 @@ const WINDOWS: Array<{ value: string; label: string }> = [
 ]
 
 const formatter = new Intl.NumberFormat('zh-CN')
+
+/** 页面排行与地区分布每页条数（2026-12-15） */
+const PAGE_SIZE = 20
 
 function formatDay(day: string): string {
   // 2026-12-14 → 12-14
@@ -115,6 +122,7 @@ export function StatsPage() {
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
   const [regionPage, setRegionPage] = useState(1)
+  const [pagesPage, setPagesPage] = useState(1)
 
   useEffect(() => {
     let alive = true
@@ -122,7 +130,7 @@ export function StatsPage() {
     setError('')
 
     api<StatsResponse>(
-      `/api/stats/pages?window=${windowKey}&limit=100&regionPage=${regionPage}`,
+      `/api/stats/pages?window=${windowKey}&limit=${PAGE_SIZE}&page=${pagesPage}&regionPage=${regionPage}`,
     )
       .then((result) => {
         if (alive) setData(result)
@@ -137,7 +145,7 @@ export function StatsPage() {
     return () => {
       alive = false
     }
-  }, [windowKey, version, regionPage])
+  }, [windowKey, version, regionPage, pagesPage])
 
   const regionTotalPages = data
     ? Math.max(
@@ -148,10 +156,21 @@ export function StatsPage() {
       )
     : 1
 
+  const pagesTotalPages = data
+    ? Math.max(
+        1,
+        Math.ceil((data.pagesTotal ?? data.pages.length ?? 0) / (data.pagesLimit ?? PAGE_SIZE)),
+      )
+    : 1
+
   // 数据变少（换窗口 / 列表缩短）时把页码收回来，避免停在空页上
   useEffect(() => {
     if (data && regionPage > regionTotalPages) setRegionPage(regionTotalPages)
   }, [data, regionPage, regionTotalPages])
+
+  useEffect(() => {
+    if (data && pagesPage > pagesTotalPages) setPagesPage(pagesTotalPages)
+  }, [data, pagesPage, pagesTotalPages])
 
   return (
     <div className="page">
@@ -179,6 +198,7 @@ export function StatsPage() {
               onClick={() => {
                 setWindowKey(item.value)
                 setRegionPage(1)
+                setPagesPage(1)
               }}
             >
               {item.label}
@@ -224,7 +244,14 @@ export function StatsPage() {
           )}
 
           <section className="stats-section">
-            <h2 className="stats-section__title">页面排行</h2>
+            <h2 className="stats-section__title">
+              页面排行
+              {data.pagesTotal ? (
+                <span className="stats-section__note">
+                  共 {formatter.format(data.pagesTotal)} 个页面
+                </span>
+              ) : null}
+            </h2>
             {data.pages.length === 0 ? (
               <div className="empty-state">
                 <strong>还没有访问记录</strong>
@@ -243,25 +270,55 @@ export function StatsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.pages.map((row, index) => (
-                      <tr key={row.path}>
-                        <td className="muted">{index + 1}</td>
-                        <td>
-                          <span className="cell-strong">{pathLabel(row.path)}</span>
-                          <div className="muted" style={{ fontSize: '0.78rem' }}>
-                            {row.path}
-                          </div>
-                        </td>
-                        <td className="numeric-cell">{formatter.format(row.views)}</td>
-                        <td className="numeric-cell">{formatter.format(row.visitors)}</td>
-                        <td className="muted" style={{ fontSize: '0.82rem' }}>
-                          {row.last_seen ? row.last_seen.slice(0, 16).replace('T', ' ') : '—'}
-                        </td>
-                      </tr>
-                    ))}
+                    {data.pages.map((row, index) => {
+                      // 行号跨页连续
+                      const rowNo =
+                        ((data.pagesPage ?? pagesPage) - 1) * (data.pagesLimit ?? PAGE_SIZE) +
+                        index +
+                        1
+                      return (
+                        <tr key={row.path}>
+                          <td className="muted">{rowNo}</td>
+                          <td>
+                            <span className="cell-strong">{pathLabel(row.path)}</span>
+                            <div className="muted" style={{ fontSize: '0.78rem' }}>
+                              {row.path}
+                            </div>
+                          </td>
+                          <td className="numeric-cell">{formatter.format(row.views)}</td>
+                          <td className="numeric-cell">{formatter.format(row.visitors)}</td>
+                          <td className="muted" style={{ fontSize: '0.82rem' }}>
+                            {row.last_seen ? row.last_seen.slice(0, 16).replace('T', ' ') : '—'}
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
+            )}
+            {pagesTotalPages > 1 && (
+              <nav className="pagination" aria-label="页面排行分页">
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  disabled={pagesPage <= 1}
+                  onClick={() => setPagesPage((value) => Math.max(1, value - 1))}
+                >
+                  ← 上一页
+                </button>
+                <span className="muted">
+                  第 {pagesPage} / {pagesTotalPages} 页
+                </span>
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  disabled={pagesPage >= pagesTotalPages}
+                  onClick={() => setPagesPage((value) => value + 1)}
+                >
+                  下一页 →
+                </button>
+              </nav>
             )}
           </section>
           {(data.regionsTotal ?? data.regions?.length ?? 0) > 0 && (

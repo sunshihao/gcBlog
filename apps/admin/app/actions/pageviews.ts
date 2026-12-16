@@ -92,6 +92,10 @@ export function getPageStats(context: RouteContext): Response {
   const rawLimit = context.url.searchParams.get('limit')
   const limit = rawLimit === null ? 30 : Math.min(200, Math.max(1, Number(rawLimit) || 30))
 
+  // 页面排行分页（2026-12-15）：原来只有 limit、没有 total，前端写死 limit=100，
+  // 超过 100 个页面就被截断且无提示。现在按 page 翻页，总数取自 totals.pages。
+  const rawPage = Number(context.url.searchParams.get('page') || 1)
+  const page = Number.isFinite(rawPage) ? Math.max(1, Math.floor(rawPage)) : 1
   const rawSeries = context.url.searchParams.get('series')
   const seriesDays = rawSeries === null
     ? Math.min(90, days ?? 30)
@@ -106,11 +110,15 @@ export function getPageStats(context: RouteContext): Response {
     ? Math.min(100, Math.max(5, Math.floor(rawRegionLimit)))
     : 20
   const regionsTotal = countRegions(days)
+  const totals = siteTotals(days)
 
   return json({
     window: days === null ? 'all' : days,
-    totals: siteTotals(days),
-    pages: listPageviews(days, limit),
+    totals,
+    pages: listPageviews(days, limit, (page - 1) * limit),
+    pagesTotal: totals.pages,
+    pagesPage: page,
+    pagesLimit: limit,
     regions: listRegions(days, regionLimit, (regionPage - 1) * regionLimit),
     regionsTotal,
     regionsPage: regionPage,
