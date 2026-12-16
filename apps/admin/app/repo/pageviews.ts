@@ -206,7 +206,7 @@ export interface RegionRow {
  * 地区为空的记录（内网 IP、未覆盖段）单独归到「未知」，不丢弃 ——
  * 丢弃会让 PV 合计对不上，用户会以为统计漏了。
  */
-export function listRegions(days: number | null, limit = 20): RegionRow[] {
+export function listRegions(days: number | null, limit = 20, offset = 0): RegionRow[] {
   const where = days === null ? '' : `WHERE day >= date('now', '-${Number(days) - 1} days')`
   const rows = getDb()
     .prepare(
@@ -225,11 +225,28 @@ export function listRegions(days: number | null, limit = 20): RegionRow[] {
          FROM pageviews
          ${where}
         GROUP BY region
-        ORDER BY visitors DESC, views DESC
-        LIMIT ?`,
+        ORDER BY views DESC, visitors DESC
+        LIMIT ? OFFSET ?`,
     )
-    .all(limit) as RegionRow[]
+    .all(limit, Math.max(0, offset)) as RegionRow[]
   return rows
+}
+
+/** 地区分组的行数，给分页算总页数用（与 listRegions 的分组口径一致）。 */
+export function countRegions(days: number | null): number {
+  const where = days === null ? '' : `WHERE day >= date('now', '-${Number(days) - 1} days')`
+  const row = getDb()
+    .prepare(
+      `SELECT COUNT(DISTINCT CASE
+                WHEN province IS NOT NULL AND province != '' THEN province
+                WHEN country  IS NOT NULL AND country  != '' THEN country
+                ELSE '未知'
+              END) AS n
+         FROM pageviews
+         ${where}`,
+    )
+    .get() as { n: number } | undefined
+  return row?.n ?? 0
 }
 
 /** 地区覆盖率：有多少访问记录带上了地区，用于判断 IP 是否拿到了。 */

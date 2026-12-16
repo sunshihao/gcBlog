@@ -5,6 +5,7 @@ import { ApiError, json, readJsonObject, validationError } from '../http.ts'
 import { rejectUnknownKeys } from '../validate.ts'
 import { lookupGeo } from '../repo/geo.ts'
 import {
+  countRegions,
   dailySeries,
   geoCoverage,
   listPageviews,
@@ -96,11 +97,24 @@ export function getPageStats(context: RouteContext): Response {
     ? Math.min(90, days ?? 30)
     : Math.min(90, Math.max(1, Number(rawSeries) || 7))
 
+  // 地区分布分页（2026-12-15）：原来固定只取 20 条，超出部分被静默丢弃，
+  // 占比合计永远到不了 100%，页面上也没有任何提示。现在按页取并把总数带回去。
+  const rawRegionPage = Number(context.url.searchParams.get('regionPage') || 1)
+  const regionPage = Number.isFinite(rawRegionPage) ? Math.max(1, Math.floor(rawRegionPage)) : 1
+  const rawRegionLimit = Number(context.url.searchParams.get('regionLimit') || 20)
+  const regionLimit = Number.isFinite(rawRegionLimit)
+    ? Math.min(100, Math.max(5, Math.floor(rawRegionLimit)))
+    : 20
+  const regionsTotal = countRegions(days)
+
   return json({
     window: days === null ? 'all' : days,
     totals: siteTotals(days),
     pages: listPageviews(days, limit),
-    regions: listRegions(days, 20),
+    regions: listRegions(days, regionLimit, (regionPage - 1) * regionLimit),
+    regionsTotal,
+    regionsPage: regionPage,
+    regionsLimit: regionLimit,
     geo: geoCoverage(days),
     series: dailySeries(seriesDays),
   })

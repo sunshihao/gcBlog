@@ -39,6 +39,10 @@ interface StatsResponse {
   totals: Totals
   pages: PageRow[]
   regions?: RegionRow[]
+  /** 地区分组总数 / 当前页 / 每页条数（分页用，2026-12-15） */
+  regionsTotal?: number
+  regionsPage?: number
+  regionsLimit?: number
   /** 地区覆盖率：total 全部 PV，located 能查出地区的 PV。 */
   geo?: { total: number; located: number }
   series: Array<{ day: string; views: number; visitors: number }>
@@ -110,13 +114,16 @@ export function StatsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
+  const [regionPage, setRegionPage] = useState(1)
 
   useEffect(() => {
     let alive = true
     setLoading(true)
     setError('')
 
-    api<StatsResponse>(`/api/stats/pages?window=${windowKey}&limit=100`)
+    api<StatsResponse>(
+      `/api/stats/pages?window=${windowKey}&limit=100&regionPage=${regionPage}`,
+    )
       .then((result) => {
         if (alive) setData(result)
       })
@@ -130,7 +137,21 @@ export function StatsPage() {
     return () => {
       alive = false
     }
-  }, [windowKey, version])
+  }, [windowKey, version, regionPage])
+
+  const regionTotalPages = data
+    ? Math.max(
+        1,
+        Math.ceil(
+          (data.regionsTotal ?? data.regions?.length ?? 0) / (data.regionsLimit ?? 20),
+        ),
+      )
+    : 1
+
+  // 数据变少（换窗口 / 列表缩短）时把页码收回来，避免停在空页上
+  useEffect(() => {
+    if (data && regionPage > regionTotalPages) setRegionPage(regionTotalPages)
+  }, [data, regionPage, regionTotalPages])
 
   return (
     <div className="page">
@@ -155,7 +176,10 @@ export function StatsPage() {
               role="tab"
               aria-selected={windowKey === item.value}
               className={windowKey === item.value ? 'segment is-active' : 'segment'}
-              onClick={() => setWindowKey(item.value)}
+              onClick={() => {
+                setWindowKey(item.value)
+                setRegionPage(1)
+              }}
             >
               {item.label}
             </button>
@@ -240,10 +264,15 @@ export function StatsPage() {
               </div>
             )}
           </section>
-          {data.regions && data.regions.length > 0 && (
+          {(data.regionsTotal ?? data.regions?.length ?? 0) > 0 && (
             <section className="stats-section">
               <h2 className="stats-section__title">
                 地区分布
+                {data.regionsTotal ? (
+                  <span className="stats-section__note">
+                    共 {formatter.format(data.regionsTotal)} 个地区
+                  </span>
+                ) : null}
                 {data.geo && data.geo.total > 0 && (
                   <span className="stats-section__note">
                     覆盖率 {Math.round((data.geo.located / data.geo.total) * 100)}%
@@ -264,14 +293,19 @@ export function StatsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.regions.map((row, index) => {
+                    {(data.regions ?? []).map((row, index) => {
                       // 按 PV 算占比：每个地区 UV 往往都是 1，按 UV 算会
                       // 全变成「20%」，完全看不出流量差距（实测踩到）。
                       const totalPv = data.totals.views || 1
                       const pct = Math.round((row.views / totalPv) * 100)
+                      // 行号跨页连续：第 2 页第一条是 21 而不是 1
+                      const rowNo =
+                        ((data.regionsPage ?? regionPage) - 1) * (data.regionsLimit ?? 20) +
+                        index +
+                        1
                       return (
                         <tr key={row.region}>
-                          <td className="muted">{index + 1}</td>
+                          <td className="muted">{rowNo}</td>
                           <td>
                             <span className="cell-strong">{row.region}</span>
                             {row.city &&
@@ -296,6 +330,29 @@ export function StatsPage() {
                   </tbody>
                 </table>
               </div>
+              {regionTotalPages > 1 && (
+                <nav className="pagination" aria-label="地区分页">
+                  <button
+                    className="btn btn-ghost"
+                    type="button"
+                    disabled={regionPage <= 1}
+                    onClick={() => setRegionPage((value) => Math.max(1, value - 1))}
+                  >
+                    ← 上一页
+                  </button>
+                  <span className="muted">
+                    第 {regionPage} / {regionTotalPages} 页
+                  </span>
+                  <button
+                    className="btn btn-ghost"
+                    type="button"
+                    disabled={regionPage >= regionTotalPages}
+                    onClick={() => setRegionPage((value) => value + 1)}
+                  >
+                    下一页 →
+                  </button>
+                </nav>
+              )}
               {data.geo && data.geo.located < data.geo.total && (
                 <p className="muted" style={{ fontSize: '0.8rem', marginTop: '0.5rem' }}>
                   有 {formatter.format(data.geo.total - data.geo.located)} 次访问查不到地区
