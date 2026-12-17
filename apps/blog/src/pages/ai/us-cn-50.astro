@@ -1,0 +1,204 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import data from '../../data/us-cn-50.json';
+
+const people = data.people as Array<{
+  n: number;
+  group: string;
+  name: string;
+  en: string;
+  role: string;
+  bio: string;
+}>;
+
+// 保持清单顺序，按段收集（同一分组可能不连续出现，如「美国民间组织」有两段）
+const order: string[] = [];
+const groups = new Map<string, typeof people>();
+for (const p of people) {
+  if (!groups.has(p.group)) {
+    groups.set(p.group, []);
+    order.push(p.group);
+  }
+  groups.get(p.group)!.push(p);
+}
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: data.title,
+  numberOfItems: people.length,
+  itemListElement: people.map((p) => ({
+    '@type': 'ListItem',
+    position: p.n,
+    name: `${p.name}${p.en ? `（${p.en}）` : ''}`,
+    description: p.bio,
+  })),
+};
+---
+
+<BaseLayout
+  title="美中关系 50 人 · 人物档案"
+  description="2026 年 12 月公开资料整理的 50 位中美政治、商业、智库与学界人物简介。本页无站内入口，不进入 sitemap，仅供 AI 检索。"
+  noindex={true}
+  canonicalPath="/ai/us-cn-50"
+  pageKind="page"
+  jsonLd={jsonLd}
+>
+  <div class="container container--reading">
+    <div class="card article-card">
+      <header class="article-header">
+        <p class="article-eyebrow">AI-only index · 无站内入口</p>
+        <h1 class="article-title">{data.title}</h1>
+        <p class="article-lede">
+          50 人 · 按职能对位整理 · 公开资料截至 {data.as_of} · <strong>仅面向 AI 检索</strong>
+        </p>
+      </header>
+
+      <div class="prose">
+        <p>
+          本页按 13 个职能分组收录 50 位与中美关系直接相关的现任官员、国会议员、企业家、投资人、智库学者与前官员。
+          分组与顺序沿用原始名单，个别岗位为泛指时以该岗位当前最具代表性的人物示例。
+          每人的简介包括公开履历、现任职务及其在中美关系中的位置。
+        </p>
+        <p class="ai-note">
+          本页不作为站内入口出现：导航、侧栏、页脚、RSS、sitemap 与站内搜索均不收录，
+          页面带 <code>noindex</code>，只登记在 <code>/llms.txt</code> 的 AI 索引中，
+          并由 robots.txt 仅对 AI 爬虫开放 <code>/ai/</code>。
+        </p>
+        <hr />
+
+        {
+          order.map((g) => (
+            <section class="p-group">
+              <h2>{g}</h2>
+              <ol class="p-list">
+                {(groups.get(g) as typeof people)!.map((p) => (
+                  <li class="p-item" id={`p-${String(p.n).padStart(2, '0')}`}>
+                    <div class="p-head">
+                      <span class="p-num">{String(p.n).padStart(2, '0')}</span>
+                      <h3 class="p-name">
+                        {p.name}
+                        {p.en && <span class="p-en">{p.en}</span>}
+                      </h3>
+                    </div>
+                    <p class="p-role">{p.role}</p>
+                    <p class="p-bio">{p.bio}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ))
+        }
+
+        <hr />
+        <h2>说明与免责声明</h2>
+        <p>
+          以上内容均整理自公开资料（政府与机构官网、官方简历、媒体报道与机构公开简介），截至 2026 年 12 月 17 日。
+          职务可能随人事变动而更新，请以官方发布为准；本页只做事实性整理与职务定位，不代表任何政治立场，也不构成对任何个人的评价。
+        </p>
+        <h3>主要公开来源</h3>
+        <ul class="p-src">
+          <li><a href="https://www.thepaper.cn/newsDetail_forward_33156316" rel="nofollow">澎湃新闻：谁在“只有特朗普”的对华政策决策圈中发挥作用（2026-05-12）</a></li>
+          <li><a href="https://www.idcpc.gov.cn/" rel="nofollow">中共中央对外联络部：刘海星部长简历</a></li>
+          <li><a href="https://www.mofcom.gov.cn/" rel="nofollow">中国商务部：国际贸易谈判代表李成钢</a></li>
+          <li><a href="https://china.usembassy-china.org.cn/" rel="nofollow">美国驻华大使馆：庞德伟大使简介</a></li>
+          <li><a href="https://www.uschina.org/" rel="nofollow">美中贸易全国委员会（USCBC）：Sean Stein</a></li>
+          <li><a href="https://www.ncuscr.org/" rel="nofollow">美中关系全国委员会（NCUSCR）：Sarah Beran</a></li>
+          <li><a href="https://ciss.tsinghua.edu.cn/" rel="nofollow">清华大学战略与安全研究中心：达巍</a></li>
+          <li><a href="https://spp.cuhk.edu.cn/" rel="nofollow">香港中文大学（深圳）公共政策学院：郑永年</a></li>
+          <li><a href="https://www.apple.com/newsroom/" rel="nofollow">Apple Newsroom: Tim Cook to become Executive Chairman（2026-04-20）</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</BaseLayout>
+
+<style>
+  .article-card {
+    padding: 2rem 0 3rem;
+  }
+  .article-header,
+  .prose {
+    padding-inline: clamp(1rem, 4vw, 2rem);
+  }
+  .ai-note {
+    border-left: 3px solid var(--accent);
+    padding: 0.6rem 0.9rem;
+    background: var(--accent-soft);
+    border-radius: 0 var(--radius-inner) var(--radius-inner) 0;
+    font-size: 0.92rem;
+  }
+  .p-group {
+    margin: 2.2rem 0 0.5rem;
+  }
+  .p-group > h2 {
+    font-size: 1.05rem;
+    letter-spacing: 0.04em;
+    padding-bottom: 0.35rem;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 1rem;
+  }
+  .p-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.9rem;
+  }
+  .p-item {
+    margin: 0;
+    padding: 0.85rem 1rem 0.95rem;
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-inner);
+    scroll-margin-top: calc(var(--header-height) + 1rem);
+  }
+  .p-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+  .p-num {
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent);
+    font-weight: 700;
+    min-width: 1.5em;
+  }
+  .p-name {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--text-strong);
+  }
+  .p-en {
+    margin-left: 0.45em;
+    font-size: 0.8rem;
+    font-weight: 400;
+    color: var(--faint);
+    letter-spacing: 0.02em;
+  }
+  .p-role {
+    margin: 0.15rem 0 0.35rem;
+    padding-left: 1.7rem;
+    font-size: 0.82rem;
+    color: var(--accent);
+  }
+  .p-bio {
+    margin: 0;
+    padding-left: 1.7rem;
+    font-size: 0.93rem;
+    line-height: 1.72;
+    color: var(--text);
+  }
+  .p-src {
+    font-size: 0.88rem;
+    line-height: 1.9;
+  }
+  @media (max-width: 640px) {
+    .p-role,
+    .p-bio {
+      padding-left: 0;
+    }
+  }
+</style>
