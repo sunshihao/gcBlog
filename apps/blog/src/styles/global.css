@@ -18,45 +18,45 @@
 
   /* Ground & surfaces (Dream2.0 `.night`) */
   --bg: #372E2D;
-  --bg-deep: #2B2423;
-  /* 以 #372E2D 为主色：卡片 = 主色 + 5% 暖白，不再单开一套棕灰 */
-  --surface: rgba(219, 215, 211, 0.05);
-  --surface-hover: rgba(219, 215, 211, 0.08);
-  --surface-solid: #3F3635;
-  --surface-panel: rgba(55, 46, 45, 0.94);
+  --bg-deep: #2E2726;
+  /* 暗色板（侘寂暖土系）仅用 5 个基色：#372E2D 底 · #84764B 深金 · #B7B183 灰绿金
+     · #BCB3A6 亚麻灰 · #DBD7D3 暖米白。所有面/线/字都由它们混出来 */
+  --surface: rgba(183, 177, 131, 0.08);
+  --surface-hover: rgba(183, 177, 131, 0.13);
+  --surface-solid: #3D342F;
+  --surface-panel: rgba(46, 39, 38, 0.94);
 
   /* Lines */
-  --border: #5A4E4A;
-  --border-subtle: rgba(90, 78, 74, 0.55);
-  --border-strong: #6E6157;
+  --border: #52463A;
+  --border-subtle: rgba(132, 118, 75, 0.42);
+  --border-strong: #615440;
 
   /* Type (Dream2.0 `.night`: --main / --title) */
   --text: #DBD7D3;
-  --text-strong: #F1EDE9;
+  --text-strong: #E8E5E2;
   --muted: #BCB3A6;
-  --faint: #978C7F;
+  --faint: #898078;
   --on-accent: #372E2D;
 
   /* Accent — dark mode follows `accent_night` (SPEC §6.5), then accent_color. */
-  --accent: var(--accent-night-config, var(--accent-config, #89a876));
-  --accent-hover: color-mix(in srgb, var(--accent) 72%, #EDE8E2);
-  --accent-soft: rgba(183, 177, 131, 0.14);
+  --accent: var(--accent-night-config, var(--accent-config, #B7B183));
+  --accent-hover: color-mix(in srgb, var(--accent) 78%, #DBD7D3);
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
-  --accent-strong-soft: color-mix(in srgb, var(--accent) 24%, transparent);
+  --accent-strong-soft: color-mix(in srgb, var(--accent) 26%, transparent);
 
   /* Code */
-  --code-bg: #2E2726;
-  --code-inline: #CFC7A0;
-  --table-head-bg: #2E2624;
-  --diff-add: #8FA86A;
-  --diff-del: #D07A6C;
-  --hl-comment: #9B8F82;
-  --hl-keyword: #D8A284;
-  --hl-string: #C6BE88;
-  --hl-number: #DFBC78;
-  --hl-title: #CDBBA4;
-  --hl-attr: #A6B29E;
-  --hl-builtin: #DFBC78;
+  --code-bg: #322928;
+  --code-inline: #C4BE9F;
+  --table-head-bg: #3C322F;
+  --diff-add: #A3B38C;
+  --diff-del: #C5806F;
+  --hl-comment: #8A8172;
+  --hl-keyword: #C99C7E;
+  --hl-string: #B7B183;
+  --hl-number: #D3BC8C;
+  --hl-title: #D7CBB4;
+  --hl-attr: #A6AE93;
+  --hl-builtin: #D3BC8C;
 
   /* Type stacks — nothing loaded, Dream Font's own source is PingFang SC */
   --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
@@ -81,7 +81,7 @@
   --radius-inner: 4px;
   --radius-img: 5px;
   --radius-pill: 999px;
-  --shadow-card: 1px 1px 3px 1px #1E1817;
+  --shadow-card: 1px 1px 3px 1px #221C1B;
 
   /* Round 2 type scale — 15.5 / 22 / 18 / 16 at the 17px default; the
      whole ladder follows `style.font_size` through `--font-scale`. */
@@ -93,13 +93,13 @@
   --type-list-title: calc(18px * var(--font-scale));
   --type-list-title-sm: calc(16px * var(--font-scale));
 
-  /* Stable tag palette (theme `tag_colors`); tuned for #080c28. */
-  --tag-c0: #A9B4C4;
-  --tag-c1: #C3B5CE;
-  --tag-c2: #D8A39B;
-  --tag-c3: #D6BE86;
-  --tag-c4: #9CBFAE;
-  --tag-c5: #C4C08C;
+  /* Stable tag palette (theme `tag_colors`); tuned for #372E2D. */
+  --tag-c0: #B7B183;
+  --tag-c1: #C9A87E;
+  --tag-c2: #A3AC93;
+  --tag-c3: #D2BC92;
+  --tag-c4: #9FB0A6;
+  --tag-c5: #C2B7A2;
 }
 
 /* Font family presets (theme `font_family`, SPEC §6.5). */
@@ -952,13 +952,13 @@ body.has-hero main {
    `url(#hero-scroll-arrow)`): near-white over the night banner, dark grey
    where the daylight theme fades the hero into white. */
 .hero-scroll-arrow__stop--start {
-  stop-color: #ffffff;
+  stop-color: #DBD7D3;
 }
 .hero-scroll-arrow__stop--mid {
-  stop-color: #e6e9f0;
+  stop-color: #B4ADA6;
 }
 .hero-scroll-arrow__stop--end {
-  stop-color: #9aa3b5;
+  stop-color: #817A78;
 }
 
 :root[data-theme="light"] .hero-scroll-arrow__stop--start {
@@ -1358,7 +1358,7 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
     ),
     radial-gradient(90% 120% at 80% 0%, var(--accent-soft), transparent 55%),
     radial-gradient(90% 120% at 10% 100%, rgba(132, 118, 75, 0.22), transparent 60%),
-    linear-gradient(145deg, #4A3E3A 0%, #3D3331 55%, #372E2D 100%);
+    linear-gradient(145deg, #463C33 0%, #3F3530 55%, #372E2D 100%);
 }
 
 :root[data-theme="light"] .post-item__cover-art {
@@ -1939,7 +1939,7 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   background-image:
     radial-gradient(90% 130% at 18% 0%, var(--accent-soft), transparent 62%),
     radial-gradient(90% 130% at 100% 100%, rgba(132, 118, 75, 0.22), transparent 60%),
-    linear-gradient(145deg, #4A3E3A 0%, #3D3331 60%, #372E2D 100%);
+    linear-gradient(145deg, #463C33 0%, #3F3530 60%, #372E2D 100%);
 }
 
 :root[data-theme="light"] .profile-hero--plain {
