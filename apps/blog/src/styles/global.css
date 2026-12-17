@@ -17,45 +17,46 @@
   color-scheme: dark;
 
   /* Ground & surfaces (Dream2.0 `.night`) */
-  --bg: #080c28;
-  --bg-deep: #060a20;
-  --surface: rgba(40,44,52,.6);
-  --surface-hover: rgba(40,44,52,.8);
-  --surface-solid: #14161d;
-  --surface-panel: rgba(30, 33, 41, 0.9);
+  --bg: #372E2D;
+  --bg-deep: #2B2423;
+  /* 以 #372E2D 为主色：卡片 = 主色 + 5% 暖白，不再单开一套棕灰 */
+  --surface: rgba(219, 215, 211, 0.05);
+  --surface-hover: rgba(219, 215, 211, 0.08);
+  --surface-solid: #3F3635;
+  --surface-panel: rgba(55, 46, 45, 0.94);
 
   /* Lines */
-  --border: #414243;
-  --border-subtle: rgba(65, 66, 67, 0.55);
-  --border-strong: #5a5c63;
+  --border: #5A4E4A;
+  --border-subtle: rgba(90, 78, 74, 0.55);
+  --border-strong: #6E6157;
 
   /* Type (Dream2.0 `.night`: --main / --title) */
-  --text: #d6d6d6;
-  --text-strong: #e9e9e9;
-  --muted: #a6a8ad;
-  --faint: #8e9196;
-  --on-accent: #080c28;
+  --text: #DBD7D3;
+  --text-strong: #F1EDE9;
+  --muted: #BCB3A6;
+  --faint: #978C7F;
+  --on-accent: #372E2D;
 
   /* Accent — dark mode follows `accent_night` (SPEC §6.5), then accent_color. */
   --accent: var(--accent-night-config, var(--accent-config, #89a876));
-  --accent-hover: color-mix(in srgb, var(--accent) 72%, #ffffff);
-  --accent-soft: rgba(137, 168, 118, 0.14);
+  --accent-hover: color-mix(in srgb, var(--accent) 72%, #EDE8E2);
+  --accent-soft: rgba(183, 177, 131, 0.14);
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --accent-strong-soft: color-mix(in srgb, var(--accent) 24%, transparent);
 
   /* Code */
-  --code-bg: #10131c;
-  --code-inline: #b9d3a2;
-  --table-head-bg: #1b1b1a;
-  --diff-add: #3fb950;
-  --diff-del: #f85149;
-  --hl-comment: #7f87a4;
-  --hl-keyword: #e58f7c;
-  --hl-string: #a8c98a;
-  --hl-number: #e6c06f;
-  --hl-title: #c3aef0;
-  --hl-attr: #8fc4e8;
-  --hl-builtin: #e6c06f;
+  --code-bg: #2E2726;
+  --code-inline: #CFC7A0;
+  --table-head-bg: #2E2624;
+  --diff-add: #8FA86A;
+  --diff-del: #D07A6C;
+  --hl-comment: #9B8F82;
+  --hl-keyword: #D8A284;
+  --hl-string: #C6BE88;
+  --hl-number: #DFBC78;
+  --hl-title: #CDBBA4;
+  --hl-attr: #A6B29E;
+  --hl-builtin: #DFBC78;
 
   /* Type stacks — nothing loaded, Dream Font's own source is PingFang SC */
   --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
@@ -80,7 +81,7 @@
   --radius-inner: 4px;
   --radius-img: 5px;
   --radius-pill: 999px;
-  --shadow-card: 1px 1px 3px 1px #1b1b1b;
+  --shadow-card: 1px 1px 3px 1px #1E1817;
 
   /* Round 2 type scale — 15.5 / 22 / 18 / 16 at the 17px default; the
      whole ladder follows `style.font_size` through `--font-scale`. */
@@ -93,12 +94,12 @@
   --type-list-title-sm: calc(16px * var(--font-scale));
 
   /* Stable tag palette (theme `tag_colors`); tuned for #080c28. */
-  --tag-c0: #9cc0f0;
-  --tag-c1: #c3b3f0;
-  --tag-c2: #f0a8a8;
-  --tag-c3: #f0d08f;
-  --tag-c4: #8fd9c8;
-  --tag-c5: #d3d68f;
+  --tag-c0: #A9B4C4;
+  --tag-c1: #C3B5CE;
+  --tag-c2: #D8A39B;
+  --tag-c3: #D6BE86;
+  --tag-c4: #9CBFAE;
+  --tag-c5: #C4C08C;
 }
 
 /* Font family presets (theme `font_family`, SPEC §6.5). */
@@ -219,8 +220,8 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(55rem 34rem at 88% -8%, rgba(93, 147, 219, 0.1), transparent 62%),
-    radial-gradient(44rem 30rem at -8% 32%, rgba(137, 168, 118, 0.06), transparent 60%),
+    radial-gradient(55rem 34rem at 88% -8%, rgba(132, 118, 75, 0.14), transparent 62%),
+    radial-gradient(44rem 30rem at -8% 32%, rgba(183, 177, 131, 0.07), transparent 60%),
     var(--bg);
 }
 
@@ -255,7 +256,7 @@ body::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: rgba(8, 12, 40, 0.7);
+  background: rgba(55, 46, 45, 0.7);
 }
 
 :root[data-theme="light"] .site-bg::after {
@@ -418,7 +419,7 @@ body.has-hero main {
   inset: 0 0 auto;
   z-index: 100;
   height: var(--header-height);
-  background: rgba(8, 12, 40, 0.8);
+  background: rgba(55, 46, 45, 0.8);
   border-bottom: 1px solid var(--border-subtle);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -716,7 +717,7 @@ body.has-hero main {
     right: 0;
     z-index: 99;
     padding: 0.4rem var(--gutter) 0.9rem;
-    background: rgba(8, 12, 40, 0.97);
+    background: rgba(55, 46, 45, 0.97);
     border-bottom: 1px solid var(--border-subtle);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
@@ -832,12 +833,12 @@ body.has-hero main {
   inset: 0;
   z-index: 1;
   background:
-    radial-gradient(120% 90% at 50% 30%, rgba(8, 12, 40, 0.1) 0%, rgba(8, 12, 40, 0.52) 78%),
+    radial-gradient(120% 90% at 50% 30%, rgba(55, 46, 45, 0.1) 0%, rgba(55, 46, 45, 0.52) 78%),
     linear-gradient(
       180deg,
-      rgba(8, 12, 40, 0.66) 0%,
-      rgba(8, 12, 40, 0.26) 32%,
-      rgba(8, 12, 40, 0.46) 68%,
+      rgba(55, 46, 45, 0.66) 0%,
+      rgba(55, 46, 45, 0.26) 32%,
+      rgba(55, 46, 45, 0.46) 68%,
       var(--bg) 100%
     );
 }
@@ -845,17 +846,17 @@ body.has-hero main {
 /* The cover stays a night scene in the daylight variant, fading to the
    page ground so the photo edge keeps its contrast. */
 :root[data-theme="light"] .home-hero {
-  background: #080c28;
+  background: #372E2D;
 }
 
 :root[data-theme="light"] .home-hero__scrim {
   background:
-    radial-gradient(120% 90% at 50% 30%, rgba(8, 12, 40, 0.08) 0%, rgba(8, 12, 40, 0.5) 78%),
+    radial-gradient(120% 90% at 50% 30%, rgba(55, 46, 45, 0.08) 0%, rgba(55, 46, 45, 0.5) 78%),
     linear-gradient(
       180deg,
-      rgba(8, 12, 40, 0.64) 0%,
-      rgba(8, 12, 40, 0.24) 34%,
-      rgba(8, 12, 40, 0.48) 72%,
+      rgba(55, 46, 45, 0.64) 0%,
+      rgba(55, 46, 45, 0.24) 34%,
+      rgba(55, 46, 45, 0.48) 72%,
       #ffffff 100%
     );
 }
@@ -906,14 +907,14 @@ body.has-hero main {
   border: 1px solid rgba(255, 255, 255, 0.34);
   border-radius: 50%;
   color: rgba(255, 255, 255, 0.86);
-  background: rgba(8, 12, 40, 0.22);
+  background: rgba(55, 46, 45, 0.22);
   transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .banner-social:hover {
   color: #fff;
   border-color: rgba(255, 255, 255, 0.72);
-  background: rgba(8, 12, 40, 0.42);
+  background: rgba(55, 46, 45, 0.42);
 }
 
 .banner-social svg {
@@ -1356,8 +1357,8 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
       transparent 1px 44px
     ),
     radial-gradient(90% 120% at 80% 0%, var(--accent-soft), transparent 55%),
-    radial-gradient(90% 120% at 10% 100%, rgba(93, 147, 219, 0.18), transparent 60%),
-    linear-gradient(145deg, #10152f 0%, #0a0f27 55%, #080c28 100%);
+    radial-gradient(90% 120% at 10% 100%, rgba(132, 118, 75, 0.22), transparent 60%),
+    linear-gradient(145deg, #4A3E3A 0%, #3D3331 55%, #372E2D 100%);
 }
 
 :root[data-theme="light"] .post-item__cover-art {
@@ -1927,7 +1928,7 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
 .profile-hero {
   height: 5.6rem;
   background-image:
-    linear-gradient(180deg, rgba(8, 12, 40, 0.12) 25%, var(--surface) 100%),
+    linear-gradient(180deg, rgba(55, 46, 45, 0.12) 25%, var(--surface) 100%),
     var(--profile-avatar, none);
   background-position: center, center 30%;
   background-size: cover, cover;
@@ -1937,8 +1938,8 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
 .profile-hero--plain {
   background-image:
     radial-gradient(90% 130% at 18% 0%, var(--accent-soft), transparent 62%),
-    radial-gradient(90% 130% at 100% 100%, rgba(93, 147, 219, 0.18), transparent 60%),
-    linear-gradient(145deg, #10152f 0%, #0a0f27 60%, #080c28 100%);
+    radial-gradient(90% 130% at 100% 100%, rgba(132, 118, 75, 0.22), transparent 60%),
+    linear-gradient(145deg, #4A3E3A 0%, #3D3331 60%, #372E2D 100%);
 }
 
 :root[data-theme="light"] .profile-hero--plain {
