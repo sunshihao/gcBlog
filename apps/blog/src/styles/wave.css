@@ -54,10 +54,10 @@
   --gc-wave-tint: color-mix(in srgb, var(--accent) 45%, #6fb3c9);
 }
 
-/* 2026-12-17 暗色改暖棕系（#372E2D 底 / #B7B183 强调）：冷青混进暖棕会发闷发灰，
-   暗色下改成「强调色 + 深金 #84764B」的暖色混法；浅色主题保持原样。 */
+/* 暗色暖可可系（#2C2118 底 / #972824 砖红 / #AFBDBA 灰蓝）：波浪 = 砖红 + 灰褐 #786755，
+   冷青混进暖棕会发闷发灰；浅色主题保持原样。 */
 :root:not([data-theme="light"]) {
-  --gc-wave-tint: color-mix(in srgb, var(--accent) 55%, #84764B);
+  --gc-wave-tint: color-mix(in srgb, var(--accent-ink) 45%, var(--accent) 20%, #786755);
 }
 
 .site-waves__stop--hi {
