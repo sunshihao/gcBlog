@@ -54,12 +54,6 @@
   --gc-wave-tint: color-mix(in srgb, var(--accent) 45%, #6fb3c9);
 }
 
-/* 暗色暖可可系（#2C2118 底 / #972824 砖红 / #AFBDBA 灰蓝）：波浪 = 砖红 + 灰褐 #786755，
-   冷青混进暖棕会发闷发灰；浅色主题保持原样。 */
-:root:not([data-theme="light"]) {
-  --gc-wave-tint: color-mix(in srgb, var(--accent-ink) 45%, var(--accent) 20%, #786755);
-}
-
 .site-waves__stop--hi {
   stop-color: color-mix(in srgb, var(--gc-wave-tint) 24%, var(--bg));
 }
