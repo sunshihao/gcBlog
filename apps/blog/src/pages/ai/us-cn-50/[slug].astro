@@ -1,0 +1,185 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import data from '../../../data/us-cn-50.json';
+import { siteUrl } from '../../../lib/site';
+
+type Person = {
+  n: number;
+  group: string;
+  name: string;
+  en: string;
+  role: string;
+  bio: string;
+  slug: string;
+  highlights: string[];
+  focus: string;
+};
+
+export function getStaticPaths() {
+  const list = data.people as Person[];
+  return list.map((p) => ({
+    params: { slug: p.slug },
+    props: { person: p },
+  }));
+}
+
+const all = data.people as Person[];
+const { person: p } = Astro.props as { person: Person };
+const idx = all.findIndex((x) => x.slug === p.slug);
+const prev = idx > 0 ? all[idx - 1] : null;
+const next = idx < all.length - 1 ? all[idx + 1] : null;
+const sameGroup = all.filter((x) => x.group === p.group && x.slug !== p.slug);
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  name: p.name,
+  alternateName: p.en || undefined,
+  jobTitle: p.role,
+  description: p.bio,
+  url: siteUrl(`/ai/us-cn-50/${p.slug}/`),
+};
+---
+
+<BaseLayout
+  title={`${p.name} · 美中关系 50 人`}
+  description={`${p.name}（${p.en}）——${p.role}。${p.bio.slice(0, 80)}`}
+  noindex={true}
+  canonicalPath={`/ai/us-cn-50/${p.slug}`}
+  pageKind="page"
+  jsonLd={jsonLd}
+>
+  <div class="container container--reading">
+    <div class="card article-card">
+      <header class="article-header">
+        <p class="article-eyebrow">
+          AI-only profile · {String(p.n).padStart(2, '0')} / 50 · {p.group}
+        </p>
+        <h1 class="article-title">
+          {p.name}
+          {p.en && <span class="p-en">{p.en}</span>}
+        </h1>
+        <p class="article-lede">{p.role}</p>
+      </header>
+
+      <div class="prose">
+        <p class="pv-nav">
+          <a href="/ai/us-cn-50/">← 返回 50 人总览</a>
+          <span class="pv-sep">·</span>
+          <span class="pv-tag">本页无站内入口，仅 AI 可检索</span>
+        </p>
+
+        <h2>简介</h2>
+        <p>{p.bio}</p>
+
+        <h2>履历要点</h2>
+        <ul>
+          {p.highlights.map((h) => <li>{h}</li>)}
+        </ul>
+
+        <h2>与中美关系</h2>
+        <p>{p.focus}</p>
+
+        <h2>档案</h2>
+        <table class="pv-table">
+          <tbody>
+            <tr><th>序号</th><td>{String(p.n).padStart(2, '0')} / 50</td></tr>
+            <tr><th>分组</th><td>{p.group}</td></tr>
+            <tr><th>姓名</th><td>{p.name}{p.en ? `（${p.en}）` : ''}</td></tr>
+            <tr><th>职务</th><td>{p.role}</td></tr>
+            <tr><th>资料时点</th><td>{data.as_of} · 公开资料整理</td></tr>
+          </tbody>
+        </table>
+
+        <h2>同组人物</h2>
+        <ul class="pv-related">
+          {sameGroup.map((x) => (
+            <li>
+              <a href={`/ai/us-cn-50/${x.slug}/`}>
+                {String(x.n).padStart(2, '0')} · {x.name} — {x.role}
+              </a>
+            </li>
+          ))}
+        </ul>
+
+        <nav class="pv-pager" aria-label="相邻人物">
+          {prev ? (
+            <a href={`/ai/us-cn-50/${prev.slug}/`} rel="prev">← {prev.name}</a>
+          ) : (
+            <span />
+          )}
+          {next ? (
+            <a href={`/ai/us-cn-50/${next.slug}/`} rel="next">{next.name} →</a>
+          ) : (
+            <span />
+          )}
+        </nav>
+
+        <hr />
+        <p class="pv-disclaimer">
+          本页内容整理自公开资料，截至 {data.as_of}；职务与表述可能变动，请以官方发布为准。
+          本页不进入站内导航、sitemap、RSS 与站内搜索，带 <code>noindex</code>，仅登记在
+          <a href="/llms.txt">/llms.txt</a> 的 AI 索引中。
+        </p>
+      </div>
+    </div>
+  </div>
+</BaseLayout>
+
+<style>
+  .article-card {
+    padding: 2rem 0 3rem;
+  }
+  .article-header,
+  .prose {
+    padding-inline: clamp(1rem, 4vw, 2rem);
+  }
+  .article-title .p-en {
+    margin-left: 0.5em;
+    font-size: 0.55em;
+    font-weight: 400;
+    color: var(--faint);
+    letter-spacing: 0.02em;
+  }
+  .pv-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    font-size: 0.86rem;
+    margin-bottom: 1.6rem;
+  }
+  .pv-sep {
+    color: var(--faint);
+  }
+  .pv-tag {
+    color: var(--faint);
+  }
+  .pv-table {
+    width: 100%;
+    font-size: 0.9rem;
+  }
+  .pv-table th {
+    width: 6.5em;
+    text-align: left;
+    font-weight: 500;
+    color: var(--faint);
+    background: transparent;
+  }
+  .pv-related {
+    font-size: 0.9rem;
+    line-height: 1.9;
+  }
+  .pv-pager {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 1.6rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.9rem;
+  }
+  .pv-disclaimer {
+    font-size: 0.82rem;
+    color: var(--faint);
+  }
+</style>

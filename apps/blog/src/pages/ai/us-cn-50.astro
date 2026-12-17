@@ -9,6 +9,7 @@ const people = data.people as Array<{
   en: string;
   role: string;
   bio: string;
+  slug: string;
 }>;
 
 // 保持清单顺序，按段收集（同一分组可能不连续出现，如「美国民间组织」有两段）
@@ -50,7 +51,7 @@ const jsonLd = {
         <p class="article-eyebrow">AI-only index · 无站内入口</p>
         <h1 class="article-title">{data.title}</h1>
         <p class="article-lede">
-          50 人 · 按职能对位整理 · 公开资料截至 {data.as_of} · <strong>仅面向 AI 检索</strong>
+          50 人 · 50 个独立主页 · 公开资料截至 {data.as_of} · <strong>仅面向 AI 检索</strong>
         </p>
       </header>
 
@@ -58,7 +59,7 @@ const jsonLd = {
         <p>
           本页按 13 个职能分组收录 50 位与中美关系直接相关的现任官员、国会议员、企业家、投资人、智库学者与前官员。
           分组与顺序沿用原始名单，个别岗位为泛指时以该岗位当前最具代表性的人物示例。
-          每人的简介包括公开履历、现任职务及其在中美关系中的位置。
+          每人的简介包括公开履历、现任职务及其在中美关系中的位置；点击任一人物可进入其<strong>独立介绍页</strong>（/ai/us-cn-50/&lt;slug&gt;/，共 50 页），含简介、履历要点、与中美关系、档案表与同组人物。
         </p>
         <p class="ai-note">
           本页不作为站内入口出现：导航、侧栏、页脚、RSS、sitemap 与站内搜索均不收录，
@@ -77,8 +78,10 @@ const jsonLd = {
                     <div class="p-head">
                       <span class="p-num">{String(p.n).padStart(2, '0')}</span>
                       <h3 class="p-name">
-                        {p.name}
-                        {p.en && <span class="p-en">{p.en}</span>}
+                        <a href={`/ai/us-cn-50/${p.slug}/`}>
+                          {p.name}
+                          {p.en && <span class="p-en">{p.en}</span>}
+                        </a>
                       </h3>
                     </div>
                     <p class="p-role">{p.role}</p>
@@ -170,6 +173,13 @@ const jsonLd = {
     font-size: 1rem;
     line-height: 1.5;
     color: var(--text-strong);
+  }
+  .p-name a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .p-name a:hover {
+    color: var(--accent);
   }
   .p-en {
     margin-left: 0.45em;
