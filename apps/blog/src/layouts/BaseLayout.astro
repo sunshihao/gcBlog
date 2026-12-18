@@ -1517,8 +1517,33 @@ const htmlStyle = [
         // 但这里先去掉可以减少无谓的传输。
         const path = window.location.pathname || '/';
 
+        // 2026-12-17：访客身份辅助信号（用于区分人类 / AI / 爬虫）
+        //   cid —— localStorage 随机 uuid（非指纹，清缓存即换新），用来区分「回访的人」
+        //   ref —— 来源页，用于看渠道（AI 平台 / 搜索 / 站内）
+        //   wd  —— navigator.webdriver（无头浏览器为 true）
+        let cid = '';
         try {
-          const body = JSON.stringify({ path });
+          cid = localStorage.getItem('gc_cid') || '';
+          if (!cid) {
+            cid =
+              (window.crypto && typeof window.crypto.randomUUID === 'function'
+                ? window.crypto.randomUUID()
+                : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+            localStorage.setItem('gc_cid', cid);
+          }
+        } catch {
+          /* 隐私模式 / 禁用存储：不带 cid */
+        }
+        let ref = '';
+        try {
+          ref = document.referrer ? String(document.referrer).slice(0, 300) : '';
+        } catch {
+          /* 静默 */
+        }
+        const payload = { path, cid, ref, wd: navigator.webdriver ? 1 : 0 };
+
+        try {
+          const body = JSON.stringify(payload);
           // sendBeacon 在页面即将卸载时也能送达；不支持时退回 fetch
           if (navigator.sendBeacon) {
             const blob = new Blob([body], { type: 'application/json' });

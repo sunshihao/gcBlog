@@ -6,6 +6,7 @@
  */
 
 export * from './texture.ts'
+export * from './ua.ts'
 export * from './texture-cn.ts'
 export * from './texture-render.ts'
 

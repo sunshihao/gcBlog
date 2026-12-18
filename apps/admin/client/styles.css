@@ -3951,3 +3951,86 @@ p.muted.comments-pending-hint {
   font-size: 0.76rem;
   padding: 0.1rem 0.45rem;
 }
+
+/* ---------- 访客身份 / AI 识别（stats.tsx，2026-12-17） ---------- */
+
+.badge-blue {
+  background: rgba(70, 130, 220, 0.16);
+  color: #2f6fce;
+  border: 1px solid rgba(70, 130, 220, 0.35);
+}
+
+:root[data-theme='dark'] .badge-blue,
+html[data-theme='dark'] .badge-blue {
+  color: #8fbaff;
+  background: rgba(70, 130, 220, 0.22);
+  border-color: rgba(70, 130, 220, 0.45);
+}
+
+.trend__stack {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column-reverse;
+  border-radius: 2px 2px 0 0;
+  overflow: hidden;
+  gap: 0;
+}
+
+.trend__seg {
+  width: 100%;
+  flex: none;
+  transition: opacity 0.12s ease;
+}
+
+.trend__seg--human { background: #5b8bd9; }
+.trend__seg--ai { background: #9b6bd6; }
+.trend__seg--bot { background: #8a8f98; opacity: 0.85; }
+.trend__seg--unknown { background: #c9a227; opacity: 0.85; }
+
+.trend__col:hover .trend__seg { opacity: 0.92; }
+
+.trend__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.trend__legend > span { display: inline-flex; align-items: center; gap: 0.35rem; }
+
+.trend__dot {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 2px;
+}
+
+.trend__dot--human { background: #5b8bd9; }
+.trend__dot--ai { background: #9b6bd6; }
+.trend__dot--bot { background: #8a8f98; }
+.trend__dot--unknown { background: #c9a227; }
+
+.mix-bar {
+  display: flex;
+  height: 0.5rem;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+  min-width: 5rem;
+  max-width: 8rem;
+  margin-bottom: 0.2rem;
+}
+
+.mix-bar__seg { display: block; height: 100%; }
+.mix-bar__seg--human { background: #5b8bd9; }
+.mix-bar__seg--ai { background: #9b6bd6; }
+.mix-bar__seg--bot { background: #8a8f98; opacity: 0.7; }
+
+/* 表格里的徽章/名称不折行（列放宽后由 table-wrap 横向滚动兜底） */
+.data-table .badge,
+.data-table .cell-strong {
+  white-space: nowrap;
+}

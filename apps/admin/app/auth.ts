@@ -115,7 +115,12 @@ export function clientIp(request: Request): string {
 }
 
 export function hashVisitor(request: Request): string {
+  return hashVisitorIp(clientIp(request))
+}
+
+/** 按给定 IP 算同一个访客哈希（边缘命中上报用，IP 来自 serve.js 透传）。 */
+export function hashVisitorIp(ip: string): string {
   return createHash('sha256')
-    .update(`${clientIp(request)}:${visitorSalt()}`, 'utf8')
+    .update(`${ip}:${visitorSalt()}`, 'utf8')
     .digest('hex')
 }

@@ -8,9 +8,9 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const ROOT = '/root/gcBlog';
+const ROOT = process.env.GCBLOG_ROOT || '/root/gcBlog';
 const DIST = path.join(ROOT, 'apps/blog/dist');
-const ADMIN = { host: '127.0.0.1', port: 3000 };
+const ADMIN = { host: '127.0.0.1', port: Number(process.env.GCBLOG_ADMIN_PORT) || 3000 };
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -66,6 +66,102 @@ function proxy(req, res) {
   req.pipe(up);
 }
 
+// ---------------------------------------------------------------------------
+// 访客身份：边缘命中采集（2026-12-17）
+//
+// 为什么在网关做：AI 爬虫（GPTBot / ClaudeBot / CCBot …）抓 HTML 时不执行 JS，
+// 浏览器信标永远看不到它们。这里把「不像正常浏览器」的 HTML/feed 请求批量发给
+// admin（/api/internal/hits），由 admin 统一分类、hash IP、查 geo、写 edge_hits。
+// 人类请求不在这里记 —— 前端 JS 信标已经有；网关只做候选过滤，避免给 admin
+// 送一堆人类页面访问。
+// ---------------------------------------------------------------------------
+const INTERNAL_TOKEN = process.env.GC_INTERNAL_TOKEN || '';
+const HIT_FLUSH_MS = Math.max(1000, Number(process.env.GC_HIT_FLUSH_MS) || 20000);
+const HIT_MAX_BATCH = Number(process.env.GC_HIT_MAX_BATCH) || 300;
+const pendingHits = [];
+let hitFlushing = false;
+
+/** 明显像正常浏览器（且不带 bot 关键字）的 UA，不需要送 admin。 */
+const BROWSER_LIKE_UA = /^Mozilla\/5\.0\b/;
+const BOTISH_UA = /(bot|spider|crawl|slurp|headless|playwright|puppeteer|selenium|webdriver|phantom|curl|wget|python|httpx|aiohttp|go-http|okhttp|java\/|axios|node-fetch|undici|scrapy|powershell|libwww|httpclient|monitor|uptime|pingdom|statuscake|hetrix|site24x7|preview|feedly|inoreader|newsblur|miniflux|freshrss|rss|gpt|claude|anthropic|perplexity|openai|ccbot|bytespider|cohere|diffbot|omgili|imagesift|webz|mistral|meta-external|ai2bot|youbot|applebot|petal|sogou|baiduspider|yandex|duckduck|semrush|ahrefs|mj12|dotbot|blexbot|dataforseo|screaming frog|yisou|googleother|google-inspection|adsbot|mediapartners)/i;
+
+function isBotCandidate(ua) {
+  if (!ua) return true;
+  return !(BROWSER_LIKE_UA.test(ua) && !BOTISH_UA.test(ua));
+}
+
+/** 只有文本型页面/订阅源值得记；静态资源、视频、图片跳过。 */
+function isTrackablePath(p) {
+  if (!p) return false;
+  if (p.startsWith('/api/') || p.startsWith('/uploads/')) return false;
+  if (p.includes('/_astro/') || p.includes('/_tex/')) return false;
+  const ext = path.extname(p).toLowerCase();
+  return ext === '' || ext === '.html' || ext === '.xml' || ext === '.txt';
+}
+
+function recordEdgeHit(req, res) {
+  const method = req.method || 'GET';
+  if (method !== 'GET' && method !== 'HEAD') return;
+  const rawUrl = req.url || '/';
+  const p = rawUrl.split('?')[0] || '/';
+  if (!isTrackablePath(p)) return;
+  const ua = (req.headers['user-agent'] || '').toString();
+  if (!isBotCandidate(ua)) return;
+
+  const started = Date.now();
+  res.once('finish', () => {
+    try {
+      const len = Number(res.getHeader('content-length'));
+      pendingHits.push({
+        path: p,
+        ua: ua.slice(0, 512),
+        ip: clientIp(req),
+        status: res.statusCode,
+        bytes: Number.isFinite(len) ? len : 0,
+        ms: Date.now() - started,
+        t: Date.now(),
+      });
+      if (pendingHits.length >= HIT_MAX_BATCH) flushHits();
+    } catch {
+      /* 统计失败不影响响应 */
+    }
+  });
+}
+
+function flushHits() {
+  if (hitFlushing || pendingHits.length === 0) return;
+  hitFlushing = true;
+  const batch = pendingHits.splice(0, HIT_MAX_BATCH);
+  try {
+    const payload = JSON.stringify({ hits: batch });
+    const headers = {
+      'content-type': 'application/json',
+      'content-length': Buffer.byteLength(payload),
+    };
+    if (INTERNAL_TOKEN) headers['x-internal-token'] = INTERNAL_TOKEN;
+    const up = http.request(
+      { host: ADMIN.host, port: ADMIN.port, path: '/api/internal/hits', method: 'POST', headers },
+      (r) => {
+        r.resume();
+        r.on('end', () => {
+          hitFlushing = false;
+          if (pendingHits.length >= HIT_MAX_BATCH) flushHits();
+        });
+      },
+    );
+    up.on('error', () => {
+      // admin 暂时不可用：这批丢掉，不重试（避免雪崩），下一轮继续
+      hitFlushing = false;
+    });
+    up.end(payload);
+  } catch {
+    hitFlushing = false;
+  }
+}
+
+const hitTimer = setInterval(flushHits, HIT_FLUSH_MS);
+hitTimer.unref();
+
 function serveStatic(req, res) {
   let p = decodeURIComponent((req.url || '/').split('?')[0]);
   if (p.endsWith('/')) p += 'index.html';
@@ -116,6 +212,7 @@ function sendFile(res, file, code = 200) {
 http.createServer((req, res) => {
   const u = req.url || '/';
   if (u.startsWith('/api/') || u.startsWith('/uploads/')) return proxy(req, res);
+  recordEdgeHit(req, res);
   serveStatic(req, res);
 }).listen(8090, '0.0.0.0', () => console.log('[gcblog] blog  :8090 → dist + /api,/uploads → :3000'));
 
