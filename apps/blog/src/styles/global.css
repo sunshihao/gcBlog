@@ -6379,12 +6379,63 @@ body.noise-overlay::after {
   font-variant-numeric: tabular-nums;
 }
 
-/* 热门部件的口径说明：避免「10 次浏览排第三」被当成 bug（时间衰减） */
-.widget__note {
-  margin: 0.55rem 0 0;
+/* 热门部件的口径说明（2026-12-18）：从标题下方常驻的一行小字改成标题旁的
+   ⓘ 图标，悬浮/键盘聚焦时弹出提示，避免说明文字一直占位。 */
+.widget__title {
+  position: relative;
+}
+
+.widget__hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.15rem;
+  height: 1.15rem;
   color: var(--faint);
+  cursor: help;
+  flex: none;
+  border-radius: 50%;
+  outline-offset: 2px;
+}
+
+.widget__hint:hover,
+.widget__hint:focus,
+.widget__hint:focus-visible {
+  color: var(--text);
+}
+
+.widget__hint-tip {
+  position: absolute;
+  left: 1rem;
+  right: auto;
+  top: calc(100% - 0.35rem);
+  width: max-content;
+  max-width: min(18rem, calc(100% - 2rem));
+  white-space: normal;
+  z-index: 40;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-solid);
+  color: var(--text);
   font-size: 0.7rem;
+  font-weight: 400;
   line-height: 1.5;
+  letter-spacing: 0;
+  box-shadow: var(--shadow-card);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-2px);
+  transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s;
+  pointer-events: none;
+}
+
+.widget__hint:hover .widget__hint-tip,
+.widget__hint:focus .widget__hint-tip,
+.widget__hint:focus-visible .widget__hint-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
 }
 
 /* ---------- 表情面板（2026-12-15） ---------- */

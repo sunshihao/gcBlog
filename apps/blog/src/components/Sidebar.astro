@@ -417,21 +417,42 @@ const hasAbout = Boolean(
 
         {widget === 'hot' && hot.length > 0 && (
           <section class="widget" aria-labelledby="widget-hot">
-            <h2 class="widget__title" id="widget-hot" title="按浏览量、点赞、评论与发布时间综合计算，新文章更容易上榜">热门文章</h2>
+            <h2 class="widget__title" id="widget-hot">
+              <span>热门文章</span>
+              <span
+                class="widget__hint"
+                tabindex="0"
+                role="note"
+                aria-label="按浏览量、点赞、评论与发布时间综合计算，新文章更容易上榜"
+              >
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <path d="M12 11v5"></path>
+                  <circle cx="12" cy="7.5" r="0.9" fill="currentColor" stroke="none"></circle>
+                </svg>
+                <span class="widget__hint-tip" aria-hidden="true">
+                  按浏览量、点赞、评论与发布时间综合计算，新文章更容易上榜
+                </span>
+              </span>
+            </h2>
             <ol class="widget__list widget__list--hot">
               {hot.map((entry, index) => (
                 <li>
                   <a href={`/posts/${entry.post.slug}`}>
                     <span class="widget__rank" aria-hidden="true">{index + 1}</span>
                     <span class="widget__list-title">{entry.post.title}</span>
-                    <span class="widget__heat" title={`热度 ${entry.score}`}>
+                    <span
+                      class="widget__heat"
+                      title={`热度 ${entry.score}`}
+                      data-hot-views
+                      data-post-id={entry.post.id}
+                    >
                       {entry.views} 次浏览
                     </span>
                   </a>
                 </li>
               ))}
             </ol>
-            <p class="widget__note">按浏览、点赞、评论与发布时间综合排序</p>
           </section>
         )}
 
@@ -614,18 +635,22 @@ const hasAbout = Boolean(
 </script>
 
 <script is:inline>
-  // 侧栏「浏览」实时刷新（2026-12-18 用户要求）：构建期烘焙的总浏览数是死数，
-  // 页面刷新时从 /api/site-stats 取最新值覆盖。只刷新资料卡这一处；
-  // 文章页的两个 Sidebar 实例共用同一段逻辑（用全局标记防重复绑）。
+  // 侧栏实时数字（2026-12-18 用户要求）：
+  //   1) 资料卡「浏览」总数 —— 构建期是死数，刷新时从 /api/site-stats 取
+  //   2) 热门文章每条「N 次浏览」—— 从 /api/heat 取实时 views_total
+  // 文章页左右两个 Sidebar 实例共用同一段逻辑（全局标记防重复绑）。
   (function () {
-    if (window.__gcSiteViewsBound) return;
-    var nodes = document.querySelectorAll('[data-site-views]');
-    if (nodes.length === 0) return;
-    window.__gcSiteViewsBound = true;
+    if (window.__gcSidebarStatsBound) return;
+    var siteNodes = document.querySelectorAll('[data-site-views]');
+    var hotNodes = document.querySelectorAll('[data-hot-views]');
+    if (siteNodes.length === 0 && hotNodes.length === 0) return;
+    window.__gcSidebarStatsBound = true;
     var base = (document.documentElement.dataset.apiBase || '').replace(/\/$/, '');
     if (!base) return;
     var fmt = new Intl.NumberFormat('zh-CN');
-    function refresh() {
+
+    function refreshSiteViews() {
+      if (siteNodes.length === 0) return;
       fetch(base + '/api/site-stats', { headers: { accept: 'application/json' } })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (data) {
@@ -637,10 +662,35 @@ const hasAbout = Boolean(
         })
         .catch(function () { /* 数字旧一点不影响阅读 */ });
     }
-    refresh();
+
+    function refreshHotViews() {
+      if (hotNodes.length === 0) return;
+      fetch(base + '/api/heat?limit=20', { headers: { accept: 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          var items = data && Array.isArray(data.items) ? data.items : [];
+          var byId = {};
+          for (var i = 0; i < items.length; i += 1) byId[items[i].post_id] = items[i];
+          var els = document.querySelectorAll('[data-hot-views]');
+          for (var j = 0; j < els.length; j += 1) {
+            var row = byId[Number(els[j].dataset.postId)];
+            if (row && typeof row.views_total === 'number') {
+              els[j].textContent = fmt.format(row.views_total) + ' 次浏览';
+            }
+          }
+        })
+        .catch(function () { /* 静默 */ });
+    }
+
+    function refreshAll() {
+      refreshSiteViews();
+      refreshHotViews();
+    }
+
+    refreshAll();
     // 前进/后退从 bfcache 恢复时脚本不会重跑，再拉一次
     window.addEventListener('pageshow', function (event) {
-      if (event.persisted) refresh();
+      if (event.persisted) refreshAll();
     });
   })();
 </script>

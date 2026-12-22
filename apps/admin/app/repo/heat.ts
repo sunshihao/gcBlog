@@ -160,9 +160,19 @@ export interface HeatRow {
 
 /** 读热度表（按分数降序）。`limit` 省略表示全部。 */
 export function listHeatScores(limit?: number): HeatRow[] {
-  const sql = `SELECT post_id, score, views_7d, views_30d, views_total, likes, comments, computed_at
-                 FROM heat_scores
-                ORDER BY score DESC${limit === undefined ? '' : ' LIMIT ?'}`
+  // 2026-12-18：排序仍按 heat_scores 快照（score 只在重算时变），但返回的
+  // views_total / likes / comments 换成实时聚合值 —— 侧栏「热门文章」在页面
+  // 刷新时靠这个接口刷新「N 次浏览」，不能拿上次重算时的旧数字。
+  const sql = `SELECT h.post_id,
+                      h.score,
+                      h.views_7d,
+                      h.views_30d,
+                      COALESCE((SELECT SUM(v.count) FROM views v WHERE v.post_id = h.post_id), 0) AS views_total,
+                      (SELECT COUNT(*) FROM reactions r WHERE r.post_id = h.post_id AND r.kind = 'like') AS likes,
+                      (SELECT COUNT(*) FROM comments c WHERE c.post_id = h.post_id AND c.status = 'approved') AS comments,
+                      h.computed_at
+                 FROM heat_scores h
+                ORDER BY h.score DESC${limit === undefined ? '' : ' LIMIT ?'}`
   const stmt = getDb().prepare(sql)
   return (limit === undefined ? stmt.all() : stmt.all(limit)) as HeatRow[]
 }
