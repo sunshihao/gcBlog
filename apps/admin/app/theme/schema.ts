@@ -351,7 +351,7 @@ export const THEME_GROUPS: ThemeGroup[] = [
         key: 'accent_night',
         label: '暗色强调色',
         type: 'color',
-        default: '#e76f3c',
+        default: '#dda15e',
         help: '暗色模式下链接、按钮等强调元素的颜色。',
       },
       {
@@ -808,7 +808,7 @@ export const THEME_GROUPS: ThemeGroup[] = [
         key: 'bg_color_dark',
         label: '暗色底色',
         type: 'color',
-        default: '#0a1120',
+        default: '#0e122d',
         help: '暗色主题下的页面底色；「按主题区分」关闭时不生效。',
       },
       {

@@ -360,7 +360,7 @@ function defaults(): ThemeConfig {
       hero_image: '',
       hero_full: true,
       noise_overlay: true,
-      accent_night: '#e76f3c',
+      accent_night: '#dda15e',
       font_family: 'system',
       bg_image: '',
       bg_blur: true,

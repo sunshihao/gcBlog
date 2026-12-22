@@ -7,7 +7,7 @@
  * custom properties, so all colours are baked in. The site is dark-first, so
  * each preset's dark palette lives on `:root` and the light palette overrides
  * it under `:root[data-theme="light"]`. Accent-flavoured pointers (dot, neon,
- * crosshair) use static mixes of the default accents (#89a876 light / #E76F3C dark) instead of reading the configured accent at runtime.
+ * crosshair) use static mixes of the default accents (#89a876 light / #DDA15E dark) instead of reading the configured accent at runtime.
  *
  * Custom pointers only load on devices with a hover-capable fine pointer;
  * touch screens and reduced-motion users keep the native cursor. Click
@@ -20,11 +20,11 @@
 :root {
   /* Dark palette — the default identity. */
   --cursor-minimal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M2 2 L2 24 L7.5 18.5 L11.5 28 L15.5 26.2 L11.8 17 L19 17 Z' fill='%230b1220' stroke='%23e5e7eb' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E");
-  --cursor-dot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='5' fill='%23E76F3C' stroke='%230b1220' stroke-width='1.5'/%3E%3C/svg%3E");
+  --cursor-dot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='5' fill='%23DDA15E' stroke='%230b1220' stroke-width='1.5'/%3E%3C/svg%3E");
   --cursor-cartoon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M2 2 L2 24 L7.5 18.5 L11.5 28 L15.5 26.2 L11.8 17 L19 17 Z' fill='%23e8a33d' stroke='%23fff3d6' stroke-width='2.5' stroke-linejoin='round' stroke-linecap='round'/%3E%3Cellipse cx='5.2' cy='7.5' rx='1.3' ry='1.9' fill='%23fff8e7' opacity='.9'/%3E%3C/svg%3E");
-  --cursor-neon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M2 2 L2 24 L7.5 18.5 L11.5 28 L15.5 26.2 L11.8 17 L19 17 Z' fill='none' stroke='rgba(231,111,60,.5)' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath d='M2 2 L2 24 L7.5 18.5 L11.5 28 L15.5 26.2 L11.8 17 L19 17 Z' fill='%2310131c' stroke='%23E76F3C' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cursor-neon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M2 2 L2 24 L7.5 18.5 L11.5 28 L15.5 26.2 L11.8 17 L19 17 Z' fill='none' stroke='rgba(221,161,94,.5)' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath d='M2 2 L2 24 L7.5 18.5 L11.5 28 L15.5 26.2 L11.8 17 L19 17 Z' fill='%2310131c' stroke='%23DDA15E' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E");
   --cursor-pixel: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 16 16'%3E%3Cpath d='M1 1 V12 L4 9 L6 14 L8 13 L6 9 H9 Z' fill='%230b1220' stroke='%23e2e8f0' stroke-width='1' shape-rendering='crispEdges'/%3E%3C/svg%3E");
-  --cursor-crosshair: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg fill='none' stroke='%23E76F3C' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='16' cy='16' r='6'/%3E%3Cpath d='M16 2v7M16 23v7M2 16h7M23 16h7'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='1.6' fill='%23E76F3C'/%3E%3C/svg%3E");
+  --cursor-crosshair: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg fill='none' stroke='%23DDA15E' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='16' cy='16' r='6'/%3E%3Cpath d='M16 2v7M16 23v7M2 16h7M23 16h7'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='1.6' fill='%23DDA15E'/%3E%3C/svg%3E");
 }
 
 :root[data-theme="light"] {
