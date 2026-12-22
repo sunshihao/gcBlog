@@ -52,3 +52,22 @@ export function incrementView(
     )
     .run(postId, day, visitorHash)
 }
+
+
+/**
+ * 全站累计文章浏览量（只算已发布文章）。
+ *
+ * 侧栏资料卡的「浏览」构建期是烘焙值；页面刷新时前端用 /api/site-stats
+ * 取这个实时数字覆盖它（2026-12-18）。
+ */
+export function totalViewCount(): number {
+  const row = getDb()
+    .prepare(
+      `SELECT COALESCE(SUM(v.count), 0) AS total
+         FROM views v
+         JOIN posts p ON p.id = v.post_id
+        WHERE p.status = 'published'`,
+    )
+    .get() as { total: number }
+  return row.total
+}

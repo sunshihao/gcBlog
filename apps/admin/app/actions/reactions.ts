@@ -1,7 +1,7 @@
 import { hashVisitor } from '../auth.ts'
 import type { RouteContext } from '../context.ts'
 import { json, notFound, readJsonObject, validationError } from '../http.ts'
-import { addReaction, incrementView } from '../repo/reactions.ts'
+import { addReaction, incrementView, totalViewCount } from '../repo/reactions.ts'
 import { getPostBySlug, likeCount, uniqueVisitorCount, viewCount } from '../repo/posts.ts'
 
 function publishedPostOr404(slug: string) {
@@ -69,4 +69,14 @@ export function postView(context: RouteContext): Response {
   const post = publishedPostOr404(context.params.slug ?? '')
   incrementView(post.id, hashVisitor(context.request))
   return json(countsOf(post.id))
+}
+
+
+/**
+ * GET /api/site-stats —— 公开的站点级实时数字（供侧栏刷新用）。
+ *
+ * 目前只有 views：全站文章累计 PV。响应很小，不拖正文。
+ */
+export function getSiteStats(_context: RouteContext): Response {
+  return json({ views: totalViewCount() })
 }

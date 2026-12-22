@@ -38,7 +38,7 @@ import {
   postPosts,
 } from './actions/posts.ts'
 import { getMusicMeta } from './actions/music.ts'
-import { getPostCounts, postReaction, postView } from './actions/reactions.ts'
+import { getPostCounts, getSiteStats, postReaction, postView } from './actions/reactions.ts'
 import { getHeat, postHeatRecompute } from './actions/heat.ts'
 import {
   getPageStats,
@@ -93,6 +93,7 @@ router.post('/api/posts/:slug/comments', postComment)
 router.post('/api/posts/:slug/reactions', postReaction)
 router.post('/api/posts/:slug/views', postView)
 router.get('/api/posts/:slug/counts', getPostCounts)
+router.get('/api/site-stats', getSiteStats)
 router.post('/api/pageviews', postPageview)
 router.post('/api/internal/hits', postInternalHits)
 router.get('/api/stats/pages', getPageStats)

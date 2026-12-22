@@ -294,7 +294,12 @@ const hasAbout = Boolean(
                 <div class="widget-profile__stats">
                   {profileStats.map((stat) => (
                     <div class="widget-profile__stat">
-                      <span class="widget-profile__stat-value">{stat.value}</span>
+                      <span
+                        class="widget-profile__stat-value"
+                        data-site-views={stat.key === 'views' ? '' : undefined}
+                      >
+                        {stat.value}
+                      </span>
                       <span class="widget-profile__stat-label">{stat.label}</span>
                     </div>
                   ))}
@@ -604,6 +609,38 @@ const hasAbout = Boolean(
           setOpen(root, toggle, backdrop, false);
         }
       }
+    });
+  })();
+</script>
+
+<script is:inline>
+  // 侧栏「浏览」实时刷新（2026-12-18 用户要求）：构建期烘焙的总浏览数是死数，
+  // 页面刷新时从 /api/site-stats 取最新值覆盖。只刷新资料卡这一处；
+  // 文章页的两个 Sidebar 实例共用同一段逻辑（用全局标记防重复绑）。
+  (function () {
+    if (window.__gcSiteViewsBound) return;
+    var nodes = document.querySelectorAll('[data-site-views]');
+    if (nodes.length === 0) return;
+    window.__gcSiteViewsBound = true;
+    var base = (document.documentElement.dataset.apiBase || '').replace(/\/$/, '');
+    if (!base) return;
+    var fmt = new Intl.NumberFormat('zh-CN');
+    function refresh() {
+      fetch(base + '/api/site-stats', { headers: { accept: 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (!data || typeof data.views !== 'number') return;
+          var els = document.querySelectorAll('[data-site-views]');
+          for (var i = 0; i < els.length; i += 1) {
+            els[i].textContent = fmt.format(data.views);
+          }
+        })
+        .catch(function () { /* 数字旧一点不影响阅读 */ });
+    }
+    refresh();
+    // 前进/后退从 bfcache 恢复时脚本不会重跑，再拉一次
+    window.addEventListener('pageshow', function (event) {
+      if (event.persisted) refresh();
     });
   })();
 </script>
