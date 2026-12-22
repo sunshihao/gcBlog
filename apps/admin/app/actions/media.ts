@@ -40,6 +40,11 @@ import {
   type MediaPatch,
 } from '../repo/media.ts'
 import {
+  removeThemeMediaReferences,
+  themeUsingMedia,
+} from '../repo/theme.ts'
+import { requestRebuild } from './rebuild.ts'
+import {
   integerValue,
   rejectUnknownKeys,
   requiredString,
@@ -238,8 +243,9 @@ export async function deleteMediaAction(context: RouteContext): Promise<Response
     (context.url.searchParams.get('force') ?? '').toLowerCase(),
   )
   const references = postsUsingMedia(row.url)
-  if (references.length > 0 && !force) {
-    throw new ApiError(409, 'in_use', { posts: references })
+  const themeReferences = themeUsingMedia(row.url)
+  if ((references.length > 0 || themeReferences.length > 0) && !force) {
+    throw new ApiError(409, 'in_use', { posts: references, theme: themeReferences })
   }
 
   const fileName = mediaNameFromUrl(row.url)
@@ -251,6 +257,12 @@ export async function deleteMediaAction(context: RouteContext): Promise<Response
     }
   }
   deleteMediaRow(id)
+  // 强制删除被主题引用的媒体时清掉主题里的引用并触发前台重建，
+  // 否则主题配置会留着指向已删除文件的 URL（403/404）。
+  if (themeReferences.length > 0) {
+    removeThemeMediaReferences(row.url)
+    requestRebuild()
+  }
   return new Response(null, { status: 204 })
 }
 

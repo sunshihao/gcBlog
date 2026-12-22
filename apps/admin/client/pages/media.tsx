@@ -332,6 +332,8 @@ export function MediaPage() {
     const refused: number[] = []
     /** 409 details.posts 来的「图片 → 文章标题」，确认弹窗里列出。 */
     const inUsePosts = new Map<number, MediaReference[]>()
+    /** 409 details.theme 来的主题设置引用（封面/Logo/头像等）。 */
+    const inUseTheme = new Map<number, Array<{ key: string; label: string; group: string }>>()
     setBusy('delete')
     setError('')
 
@@ -341,8 +343,11 @@ export function MediaPage() {
       } catch (err) {
         if (err instanceof ApiError && err.code === 'in_use') {
           refused.push(id)
-          const details = err.details as { posts?: MediaReference[] } | undefined
+          const details = err.details as
+            | { posts?: MediaReference[]; theme?: Array<{ key: string; label: string; group: string }> }
+            | undefined
           if (details?.posts) inUsePosts.set(id, details.posts)
+          if (details?.theme) inUseTheme.set(id, details.theme)
         } else {
           setError(errorMessage(err))
           setBusy('')
@@ -355,9 +360,15 @@ export function MediaPage() {
       const lines = refused.map((id) => {
         const name = byId.get(id)?.original_name ?? `#${id}`
         const titles = (inUsePosts.get(id) ?? []).map((post) => `《${post.title}》`)
-        return titles.length > 0 ? `${name}（${titles.join('、')}）` : name
+        const theme = (inUseTheme.get(id) ?? []).map((ref) => `${ref.group ? `${ref.group}·` : ''}${ref.label}`)
+        const parts = [...titles, ...(theme.length ? [`主题：${theme.join('、')}`] : [])]
+        return parts.length > 0 ? `${name}（${parts.join('；')}）` : name
       })
-      if (window.confirm(`${refused.length} 个文件正被文章引用：\n${lines.join('\n')}\n\n仍要强制删除？`)) {
+      if (
+        window.confirm(
+          `${refused.length} 个文件正被文章或主题设置引用：\n${lines.join('\n')}\n\n仍要强制删除？强制删除会同时清空主题里对这些媒体的引用并触发重建。`,
+        )
+      ) {
         for (const id of refused) {
           try {
             await api(`/api/media/${id}?force=1`, { method: 'DELETE' })
@@ -365,9 +376,9 @@ export function MediaPage() {
             setError(errorMessage(err))
           }
         }
-        setNotice(`已强制删除 ${refused.length} 个被引用的文件`)
+        setNotice(`已强制删除 ${refused.length} 个被引用的文件（主题引用已清空）`)
       } else {
-        setNotice('已跳过被文章引用的文件')
+        setNotice('已跳过被文章或主题引用的文件')
       }
     } else {
       setNotice(`已删除 ${ids.length} 个文件`)

@@ -101,6 +101,78 @@ function mergedTheme(): { values: Record<string, ThemeValue>; updatedAt: string 
 }
 
 /** GET /api/theme：合并默认值后的完整配置 + 侧栏部件状态。 */
+function mediaUrlVariants(url: string): Set<string> {
+  const variants = new Set<string>([url])
+  try {
+    const decoded = decodeURIComponent(url)
+    variants.add(decoded)
+    variants.add(encodeURI(decoded))
+  } catch {
+    // 非法编码：只按原样比较
+  }
+  return variants
+}
+
+export interface ThemeMediaReference {
+  key: string
+  label: string
+  group: string
+}
+
+function themeMediaFieldsMatching(url: string): ThemeField[] {
+  const variants = mediaUrlVariants(url)
+  const rows = getDb()
+    .prepare('SELECT key, value FROM theme_config')
+    .all() as Array<{ key: string; value: string }>
+  const matched: ThemeField[] = []
+  for (const row of rows) {
+    const field = THEME_FIELD_BY_KEY.get(row.key)
+    if (!field) continue
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(row.value)
+    } catch {
+      continue
+    }
+    if (typeof parsed === 'string' && variants.has(parsed)) matched.push(field)
+  }
+  return matched
+}
+
+/**
+ * 哪些主题设置字段引用了这个媒体 URL（2026-12-22）。
+ * 主题与文章一样保存的是 URL 字符串，媒体库删除/改名不会自动改主题配置；
+ * 删除媒体时用这个检查给出 in_use，避免把主题里的封面/Logo/头像变成 404。
+ */
+export function themeUsingMedia(url: string): ThemeMediaReference[] {
+  return themeMediaFieldsMatching(url).map((field) => ({
+    key: field.key,
+    label: field.label,
+    group:
+      THEME_GROUPS.find((group) => group.fields.some((item) => item.key === field.key))
+        ?.label ?? '',
+  }))
+}
+
+/** 强制删除被主题引用的媒体后，把这些主题字段恢复默认（清空引用）并 bump 版本。 */
+export function removeThemeMediaReferences(url: string): ThemeMediaReference[] {
+  const fields = themeMediaFieldsMatching(url)
+  if (fields.length === 0) return []
+  const db = getDb()
+  const remove = db.prepare('DELETE FROM theme_config WHERE key = ?')
+  db.transaction(() => {
+    for (const field of fields) remove.run(field.key)
+    bumpThemeVersion()
+  })()
+  return fields.map((field) => ({
+    key: field.key,
+    label: field.label,
+    group:
+      THEME_GROUPS.find((group) => group.fields.some((item) => item.key === field.key))
+        ?.label ?? '',
+  }))
+}
+
 export function getThemePayload(): ThemePayload {
   const { values, updatedAt } = mergedTheme()
   return {
