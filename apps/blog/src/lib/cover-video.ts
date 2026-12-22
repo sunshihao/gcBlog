@@ -66,6 +66,13 @@ export interface CoverVideoAssets {
   mobileSrc: string;
   /** 首帧截图；拿不到就是 null（页面退回没有 poster）。 */
   poster: string | null;
+  /**
+   * 高分辨率原片（2026-12-22）：同一目录下按命名约定查找
+   * `原名#2k.mp4` / `原名#4k.mp4`，存在才给出 URL，否则 null。
+   * 2K 及以上显示器由前端按物理分辨率选用，找不到就回退 src。
+   */
+  src2k: string | null;
+  src4k: string | null;
 }
 
 let ffmpegAvailable: boolean | null = null;
@@ -120,7 +127,13 @@ function runFfmpeg(args: string[]): boolean {
 
 /** 按 `/uploads/xxx.mp4` 生成/复用三件套；不适用时全部回退原地址。 */
 export function coverVideoAssets(value: string): CoverVideoAssets {
-  const fallback: CoverVideoAssets = { src: value, mobileSrc: value, poster: null };
+  const fallback: CoverVideoAssets = {
+    src: value,
+    mobileSrc: value,
+    poster: null,
+    src2k: null,
+    src4k: null,
+  };
 
   if (!/^\/uploads\//i.test(value)) return fallback;
   if (!uploadsDir) return fallback;
@@ -133,6 +146,18 @@ export function coverVideoAssets(value: string): CoverVideoAssets {
 
   const source = path.join(uploadsDir, rel);
   if (!existsSync(source)) return fallback;
+
+  // 高分辨率版本：`原名#2k.mp4` / `原名#4k.mp4`（# 在扩展名之前）。
+  // 只按这个约定找，找不到就是 null，前端回退原片（不主动重编码，
+  // 2K/4K 原片本来就是给大屏用的，再压成 1280 就失去意义了）。
+  const relExt = path.extname(rel);
+  const relBase = rel.slice(0, rel.length - relExt.length);
+  const hiResUrl = (tag: string): string | null => {
+    const name = `${relBase}${tag}${relExt}`;
+    return existsSync(path.join(uploadsDir, name)) ? `/uploads/${encodeURIComponent(name)}` : null;
+  };
+  const src2k = hiResUrl('#2k');
+  const src4k = hiResUrl('#4k');
 
   const names = variantsOf(rel);
   const toUrl = (name: string) => `/uploads/${encodeURIComponent(name)}`;
@@ -149,7 +174,7 @@ export function coverVideoAssets(value: string): CoverVideoAssets {
     if (!hasFfmpeg()) {
       // 没有 ffmpeg 就整体回退：只做一半会让页面指向不存在的文件
       console.warn('[cover-video] 没装 ffmpeg，封面视频跳过优化（更重、循环有停顿）');
-      return fallback;
+      return { ...fallback, src2k, src4k };
     }
 
     // 桌面：不超过 1280 宽（小图不放大），24fps 够用，CRF 27
@@ -222,5 +247,7 @@ export function coverVideoAssets(value: string): CoverVideoAssets {
     src: toUrl(names.desktop),
     mobileSrc: toUrl(names.mobile),
     poster: existsSync(posterPath) ? toUrl(names.poster) : null,
+    src2k,
+    src4k,
   };
 }

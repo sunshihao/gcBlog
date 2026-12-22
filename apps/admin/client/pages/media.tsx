@@ -422,6 +422,11 @@ export function MediaPage() {
             文档 pdf / doc / docx / xls / xlsx / ppt / pptx / txt / md / csv / zip（≤20MB）。
             拖拽文件到右侧即可上传。
           </p>
+          <p className="muted">
+            视频清晰度命名规则：原片 <code>name.mp4</code>；2K 版命名为{' '}
+            <code>name#2k.mp4</code>，4K 版命名为 <code>name#4k.mp4</code>
+            （原名后加 #2k / #4k，扩展名前）。首页封面在 2K 及以上显示器会自动尝试使用对应版本，找不到则回退原片。
+          </p>
         </div>
         <label className="btn btn-primary file-button">
           {uploading ? '上传中…' : '+ 上传文件'}

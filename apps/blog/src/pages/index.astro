@@ -53,6 +53,8 @@ const heroAssets = heroIsVideo ? coverVideoAssets(heroRaw) : null;
 const heroCover = mediaUrl(heroIsVideo ? heroAssets!.src : heroRaw);
 const heroPoster = mediaUrl(heroAssets?.poster ?? null);
 const heroMobileSrc = mediaUrl(heroAssets?.mobileSrc ?? null);
+const heroSrc2k = mediaUrl(heroAssets?.src2k ?? null);
+const heroSrc4k = mediaUrl(heroAssets?.src4k ?? null);
 const heroTitle = theme.basic.site_title;
 // `banner_description` wins over the site subtitle (docs/SPEC.md §6.5).
 const heroSubtitle =
@@ -131,6 +133,8 @@ const jsonLd = {
           data-hero-video
           data-src={heroCover}
           data-src-sm={heroMobileSrc ?? heroCover}
+          data-src-2k={heroSrc2k ?? undefined}
+          data-src-4k={heroSrc4k ?? undefined}
           aria-hidden="true"
         />
       ) : heroCover ? (
@@ -357,11 +361,14 @@ const jsonLd = {
 
 <script is:inline>
   /**
-   * 封面视频选源（2026-12-15）。
+   * 封面视频选源（2026-12-15；2026-12-22 加 2K/4K）。
    *
    * poster 已经让首屏立刻有画面，这里只负责挑一档清晰度再去加载：
-   * 窄屏或用户开了省流量，就走 800 宽的版本（约 1/3 体积）。
-   * <video> 的 <source> 不支持 media 查询，所以只能脚本挑。
+   * - 窄屏 / 省流量：800 宽版本；
+   * - 2K 及以上显示器（按物理像素 screen * dpr 判断）：优先 `#2k.mp4`；
+   * - 4K 显示器：优先 `#4k.mp4`，没有再用 `#2k.mp4`；
+   * - 找不到高分辨率文件（构建期未生成对应 data-src-*）就回退原片。
+   * 任何一档加载失败（error 事件）都顺链回退，直到原片。
    */
   (() => {
     const video = document.querySelector('[data-hero-video]');
@@ -373,10 +380,45 @@ const jsonLd = {
       meta.saveData === true ||
       /^(slow-)?2g$/.test(meta.effectiveType || '');
 
-    video.src = (useSmall ? video.dataset.srcSm : video.dataset.src) || video.dataset.src;
-    // 自动播放可能被浏览器拦（省电模式等），失败了就停在 poster 上，
-    // 不抛错也不提示 —— 封面是装饰，不该打扰阅读。
-    void video.play().catch(() => {});
+    const dpr = window.devicePixelRatio || 1;
+    const screenW = (window.screen && window.screen.width) || window.innerWidth || 0;
+    const screenH = (window.screen && window.screen.height) || window.innerHeight || 0;
+    const physW = Math.round(screenW * dpr);
+    const physH = Math.round(screenH * dpr);
+    const is4k = physW >= 3840 || physH >= 2160;
+    const is2k = physW >= 2560 || physH >= 1440;
+
+    // 注意：`data-src-2k` 的 dataset 键是 `src-2k`（连字符后是数字不会
+    // 转驼峰），不能用 dataset.src2k —— 直接 getAttribute 最稳。
+    const src2k = video.getAttribute('data-src-2k') || '';
+    const src4k = video.getAttribute('data-src-4k') || '';
+    const base = video.dataset.src || video.dataset.srcSm || '';
+    const chain = [];
+    if (useSmall && video.dataset.srcSm) chain.push(video.dataset.srcSm);
+    if (!useSmall) {
+      if (is4k && src4k) chain.push(src4k);
+      if ((is4k || is2k) && src2k) chain.push(src2k);
+      if (base) chain.push(base);
+    } else if (base) {
+      chain.push(base);
+    }
+    const sources = chain.filter((s, i) => s && chain.indexOf(s) === i);
+    if (sources.length === 0) return;
+
+    let index = 0;
+    const load = () => {
+      video.src = sources[index];
+      // 自动播放可能被浏览器拦（省电模式等），失败了就停在 poster 上，
+      // 不抛错也不提示 —— 封面是装饰，不该打扰阅读。
+      void video.play().catch(() => {});
+    };
+    video.addEventListener('error', () => {
+      if (index + 1 < sources.length) {
+        index += 1;
+        load();
+      }
+    });
+    load();
   })();
 </script>
 </BaseLayout>

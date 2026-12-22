@@ -331,7 +331,7 @@ export const THEME_GROUPS: ThemeGroup[] = [
         label: '首页封面图',
         type: 'attachment',
         default: '',
-        help: '首页 hero 背景图或视频；留空使用默认样式。',
+        help: '首页 hero 背景图或视频；留空使用默认样式。高分辨率视频命名规则：原片 `name.mp4`，2K 版为 `name#2k.mp4`，4K 版为 `name#4k.mp4`（# 跟原名后、扩展名前）；2K 及以上显示器会自动优先选用对应版本，找不到则回退原片。',
       },
       {
         key: 'hero_height',
