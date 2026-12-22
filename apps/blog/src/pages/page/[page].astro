@@ -59,10 +59,7 @@ const views: Record<string, number> = Object.fromEntries(
   <div class="container">
     <div class="page-shell">
       <div class="page-shell__main">
-        <div class="section-heading">
-          <h1 class="page-title page-title--compact">全部文章</h1>
-          <span class="tag-header__count">第 {page} / {totalPages} 页</span>
-        </div>
+        <h1 class="visually-hidden">全部文章{page > 1 ? ` · 第 ${page} 页` : ''}</h1>
 
         {posts.length > 0 ? (
           <ul class="post-list post-list--home">

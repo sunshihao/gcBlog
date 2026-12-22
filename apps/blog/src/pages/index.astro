@@ -291,12 +291,7 @@ const jsonLd = {
     <div class="page-shell">
       <div class="page-shell__main">
         <section class="home-section" id="latest" aria-labelledby="latest-heading">
-          <div class="section-heading">
-            <h2 id="latest-heading">最新文章</h2>
-            <span class="section-heading__meta">
-              {firstPage.total} 篇 · 第 1 / {totalPages} 页
-            </span>
-          </div>
+          <h2 id="latest-heading" class="visually-hidden">最新文章</h2>
 
           {firstPage.items.length > 0 ? (
             <>
