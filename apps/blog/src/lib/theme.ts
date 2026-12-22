@@ -136,7 +136,8 @@ export interface ThemeConfig {
     default_dark: boolean;
     show_theme_toggle: boolean;
     hero_image: string;
-    hero_full: boolean;
+    hero_height: '70' | '85' | '100';
+    hero_title_position: 'center' | 'bottom-left' | 'bottom-right' | 'hidden';
     noise_overlay: boolean;
     accent_night: string;
     font_family: FontFamily;
@@ -358,7 +359,8 @@ function defaults(): ThemeConfig {
       default_dark: true,
       show_theme_toggle: true,
       hero_image: '',
-      hero_full: true,
+      hero_height: '70',
+      hero_title_position: 'center',
       noise_overlay: true,
       accent_night: '#c99e63',
       font_family: 'system',
@@ -768,7 +770,13 @@ export function buildTheme(values: Raw): ThemeConfig {
       default_dark: bool(values, 'default_dark', base.style.default_dark),
       show_theme_toggle: bool(values, 'show_theme_toggle', base.style.show_theme_toggle),
       hero_image: text(values, 'hero_image', base.style.hero_image),
-      hero_full: bool(values, 'hero_full', base.style.hero_full),
+      hero_height: oneOf(values, 'hero_height', base.style.hero_height, ['70', '85', '100']),
+      hero_title_position: oneOf(values, 'hero_title_position', base.style.hero_title_position, [
+        'center',
+        'bottom-left',
+        'bottom-right',
+        'hidden',
+      ]),
       noise_overlay: bool(values, 'noise_overlay', base.style.noise_overlay),
       accent_night: ACCENT_PATTERN.test(accentNight) ? accentNight : accentValid,
       font_family: oneOf(values, 'font_family', base.style.font_family, [

@@ -181,7 +181,8 @@ media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEG
 | | default_dark | switch | true | 默认暗色 |
 | | show_theme_toggle | switch | true | 显示亮暗切换 |
 | | hero_image | attachment | "" | 首页封面图 |
-| | hero_full | switch | true | 封面全屏 |
+| | hero_height | select | '70' | 封面高度：70 / 85 / 100（vh，100 为整屏） |
+| | hero_title_position | select | 'center' | 首页标题位置：center / bottom-left / bottom-right / hidden |
 | | noise_overlay | switch | true | 颗粒遮罩 |
 | post | default_cover | attachment | "" | 默认文章封面 |
 | | list_cover_mode | select(full/left/none) | left | 列表封面模式 |

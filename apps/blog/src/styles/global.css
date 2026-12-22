@@ -889,37 +889,56 @@ body.has-hero main {
   text-shadow: 0 1px 14px rgba(0, 0, 0, 0.45);
 }
 
-/* Banner social icons — the site's outbound links plus RSS. */
-.banner-info-social {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.6rem;
-  margin-top: 1.4rem;
+/* 首页封面高度（theme.style.hero_height）：70vh 默认，85vh 高，100vh 整屏 */
+.home-hero.home-hero--h85 {
+  height: 85vh;
 }
 
-.banner-social {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.2rem;
-  height: 2.2rem;
-  border: 1px solid rgba(255, 255, 255, 0.34);
-  border-radius: 50%;
-  color: rgba(255, 255, 255, 0.86);
-  background: rgba(8, 12, 40, 0.22);
-  transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+.home-hero.home-hero--h100 {
+  height: 100vh;
+  height: 100svh;
+  min-height: 100svh;
 }
 
-.banner-social:hover {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.72);
-  background: rgba(8, 12, 40, 0.42);
+/* 首页标题位置（theme.style.hero_title_position）：默认居中，可选左下/右下/隐藏 */
+.home-hero[data-hero-title="hidden"] .home-hero__content {
+  display: none;
 }
 
-.banner-social svg {
-  width: 1rem;
-  height: 1rem;
+.home-hero[data-hero-title="bottom-left"] .home-hero__content,
+.home-hero[data-hero-title="bottom-right"] .home-hero__content {
+  position: absolute;
+  bottom: 4.75rem;
+  left: var(--gutter);
+  right: auto;
+  max-width: min(46rem, calc(100% - 2 * var(--gutter)));
+  margin: 0;
+  padding: 0;
+  text-align: left;
+}
+
+.home-hero[data-hero-title="bottom-right"] .home-hero__content {
+  left: auto;
+  right: var(--gutter);
+  text-align: right;
+}
+
+.home-hero[data-hero-title="bottom-left"] .home-hero__title,
+.home-hero[data-hero-title="bottom-right"] .home-hero__title {
+  margin-bottom: 0.45rem;
+  font-size: clamp(1.7rem, 4vw, 2.6rem);
+  text-indent: 0;
+}
+
+.home-hero[data-hero-title="bottom-left"] .home-hero__desc,
+.home-hero[data-hero-title="bottom-right"] .home-hero__desc {
+  margin: 0;
+  max-width: 34rem;
+  font-size: clamp(0.9rem, 1.8vw, 0.98rem);
+}
+
+.home-hero[data-hero-title="bottom-right"] .home-hero__desc {
+  margin-left: auto;
 }
 
 .home-hero__scroll {
@@ -5479,6 +5498,16 @@ body.noise-overlay::after {
   .home-hero {
     height: 56vh;
     min-height: 20rem;
+  }
+
+  .home-hero.home-hero--h85 {
+    height: 78vh;
+  }
+
+  .home-hero.home-hero--h100 {
+    height: 100vh;
+    height: 100svh;
+    min-height: 100svh;
   }
 
   .article-meta {

@@ -36,7 +36,7 @@ import {
 // `node --test tests/theme.test.mjs` 不会在缺配置时发出任何 HTTP 请求。
 assertSafeAdminBase()
 
-/** SPEC §6.1 + §6.5–§6.10 及后续增量：9 groups, 138 keys（以 schema 实际下发为准）。 */
+/** SPEC §6.1 + §6.5–§6.10 及后续增量：9 groups, 146 keys（以 schema 实际下发为准）。 */
 const GROUP_IDS = [
   'basic_info',
   'basic_style',
@@ -50,10 +50,10 @@ const GROUP_IDS = [
 ]
 /**
  * SPEC §6.1(51) + §6.5(41) + §6.6(6) + §6.7(9) + §6.9(14) + §6.10(15) = 136 键，
- * 再加上后续增量（cover_from_body、police_icp_url 等），实际 schema 为 138 键。
+ * 再加上后续增量（cover_from_body、police_icp_url 等），实际 schema 为 146 键。
  * 以 `GET /api/theme/schema` 实际下发为准（docs/admin/README.md 同步记 138）。
  */
-const KEY_COUNT = 138
+const KEY_COUNT = 146
 
 /** Spot checks against the SPEC §6.1 default column. */
 const SPEC_DEFAULTS = {
@@ -67,7 +67,8 @@ const SPEC_DEFAULTS = {
   content_width: 734,
   default_dark: true,
   show_theme_toggle: true,
-  hero_full: true,
+  hero_height: '70',
+  hero_title_position: 'center',
   noise_overlay: true,
   list_cover_mode: 'left',
   meta_views: true,
