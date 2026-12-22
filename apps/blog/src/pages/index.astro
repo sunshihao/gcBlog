@@ -157,36 +157,36 @@ const jsonLd = {
         <svg class="home-hero__art" viewBox="0 0 1440 810" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
           <defs>
             <linearGradient id="hero-sky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#0a1236" />
-              <stop offset="0.55" stop-color="#0a0f2c" />
-              <stop offset="1" stop-color="#070b22" />
+              <stop offset="0" stop-color="#0a1730" />
+              <stop offset="0.55" stop-color="#0a1326" />
+              <stop offset="1" stop-color="#070d1a" />
             </linearGradient>
             <radialGradient id="hero-glow" cx="50%" cy="84%" r="62%">
-              <stop offset="0" stop-color="#89a876" stop-opacity="0.3" />
-              <stop offset="0.45" stop-color="#3c5f8f" stop-opacity="0.17" />
-              <stop offset="1" stop-color="#0a0f2c" stop-opacity="0" />
+              <stop offset="0" stop-color="#E76F3C" stop-opacity="0.32" />
+              <stop offset="0.45" stop-color="#8a5a3c" stop-opacity="0.18" />
+              <stop offset="1" stop-color="#0a1326" stop-opacity="0" />
             </radialGradient>
             <radialGradient id="hero-moon" cx="50%" cy="50%" r="50%">
-              <stop offset="0" stop-color="#dfe8d2" stop-opacity="0.65" />
-              <stop offset="0.35" stop-color="#9fb894" stop-opacity="0.18" />
-              <stop offset="1" stop-color="#0a1236" stop-opacity="0" />
+              <stop offset="0" stop-color="#f2e3c4" stop-opacity="0.65" />
+              <stop offset="0.35" stop-color="#d9a441" stop-opacity="0.2" />
+              <stop offset="1" stop-color="#0a1730" stop-opacity="0" />
             </radialGradient>
             <pattern id="hero-windows" width="16" height="20" patternUnits="userSpaceOnUse">
               <rect x="3" y="5" width="4" height="6" fill="#d9c789" opacity="0.3" />
-              <rect x="10" y="13" width="3" height="4" fill="#89a876" opacity="0.24" />
+              <rect x="10" y="13" width="3" height="4" fill="#E76F3C" opacity="0.26" />
             </pattern>
           </defs>
 
           <rect width="1440" height="810" fill="url(#hero-sky)" />
           <circle cx="1108" cy="176" r="150" fill="url(#hero-moon)" />
-          <circle cx="1108" cy="176" r="20" fill="#e6eddc" opacity="0.38" />
+          <circle cx="1108" cy="176" r="20" fill="#f5ead2" opacity="0.38" />
 
           {stars.map((star) => (
             <circle cx={star.x} cy={star.y} r={star.r} fill="#dfe6ff" opacity={star.o} />
           ))}
 
           <ellipse cx="720" cy="700" rx="820" ry="320" fill="url(#hero-glow)" />
-          <rect y="676" width="1440" height="2" fill="#89a876" opacity="0.18" />
+          <rect y="676" width="1440" height="2" fill="#E76F3C" opacity="0.2" />
 
           {backSkyline.map((building) => (
             <rect
@@ -211,7 +211,7 @@ const jsonLd = {
             </g>
           ))}
 
-          <rect y="806" width="1440" height="4" fill="#050818" />
+          <rect y="806" width="1440" height="4" fill="#050a12" />
         </svg>
       )}
     </div>

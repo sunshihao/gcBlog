@@ -360,7 +360,7 @@ function defaults(): ThemeConfig {
       hero_image: '',
       hero_full: true,
       noise_overlay: true,
-      accent_night: '#89a876',
+      accent_night: '#e76f3c',
       font_family: 'system',
       bg_image: '',
       bg_blur: true,
@@ -679,7 +679,7 @@ export function buildTheme(values: Raw): ThemeConfig {
   const base = defaults();
   const accent = text(values, 'accent_color', base.style.accent_color);
   const accentValid = ACCENT_PATTERN.test(accent) ? accent : base.style.accent_color;
-  // Missing `accent_night` (older admin) keeps the green identity instead of
+  // Missing `accent_night` (older admin) keeps the light accent instead of
   // jumping to the v1.4 schema default; a real value always wins.
   const accentNight = text(values, 'accent_night', accentValid);
   const sidebarPosition = oneOf(values, 'sidebar_position', base.sidebar.sidebar_position, [

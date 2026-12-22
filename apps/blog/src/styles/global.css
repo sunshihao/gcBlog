@@ -1,4 +1,5 @@
-/*! Dream2.0 Plus tokens — dark: background #080c28; card rgba(40,44,52,.6);
+/*! Dream2.0 Plus tokens — dark (秋晴): background #0a1120; card rgba(26,34,46,.6);
+    accent 柿橙 #e76f3c, lines 秋空钢蓝 #5c86a6;
     border #414243; border-radius: 8px; shadow 1px 1px 3px 1px #1b1b1b.
     light: card rgba(255,255,255,.94); border #ebeef5.
     Source: docs/style-restore-dream2.md §1 (halo-theme-dream2.0-plus). */
@@ -17,36 +18,35 @@
   color-scheme: dark;
 
   /* Ground & surfaces (Dream2.0 `.night`) */
-  --bg: #080c28;
-  --bg-deep: #060a20;
-  --surface: rgba(40,44,52,.6);
-  --surface-hover: rgba(40,44,52,.8);
-  --surface-solid: #14161d;
-  --surface-panel: rgba(30, 33, 41, 0.9);
+  --bg: #0a1120;
+  --bg-deep: #060a14;
+  --surface: rgba(26,34,46,.6);
+  --surface-hover: rgba(26,34,46,.82);
+  --surface-solid: #111824;
+  --surface-panel: rgba(19, 26, 38, 0.92);
 
   /* Lines */
-  --border: #414243;
-  --border-subtle: rgba(65, 66, 67, 0.55);
-  --border-strong: #5a5c63;
+  --border: #353f4d;
+  --border-subtle: rgba(53, 63, 77, 0.6);
+  --border-strong: #4b596b;
 
   /* Type (Dream2.0 `.night`: --main / --title) */
-  --text: #d6d6d6;
-  --text-strong: #e9e9e9;
-  --muted: #a6a8ad;
-  --faint: #8e9196;
-  --on-accent: #080c28;
+  --text: #dae1ea;
+  --text-strong: #f1f5f9;
+  --muted: #a1adbb;
+  --faint: #7e8a99;
+  --on-accent: #0a1120;
 
   /* Accent — dark mode follows `accent_night` (SPEC §6.5), then accent_color. */
-  --accent: var(--accent-night-config, var(--accent-config, #89a876));
+  --accent: var(--accent-night-config, var(--accent-config, #e76f3c));
   --accent-hover: color-mix(in srgb, var(--accent) 72%, #ffffff);
-  --accent-soft: rgba(137, 168, 118, 0.14);
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --accent-strong-soft: color-mix(in srgb, var(--accent) 24%, transparent);
 
   /* Code */
-  --code-bg: #10131c;
-  --code-inline: #b9d3a2;
-  --table-head-bg: #1b1b1a;
+  --code-bg: #0e1523;
+  --code-inline: #f3b58d;
+  --table-head-bg: #141c2b;
   --diff-add: #3fb950;
   --diff-del: #f85149;
   --hl-comment: #7f87a4;
@@ -80,7 +80,7 @@
   --radius-inner: 4px;
   --radius-img: 5px;
   --radius-pill: 999px;
-  --shadow-card: 1px 1px 3px 1px #1b1b1b;
+  --shadow-card: 1px 1px 3px 1px #05080f;
 
   /* Round 2 type scale — 15.5 / 22 / 18 / 16 at the 17px default; the
      whole ladder follows `style.font_size` through `--font-scale`. */
@@ -92,7 +92,7 @@
   --type-list-title: calc(18px * var(--font-scale));
   --type-list-title-sm: calc(16px * var(--font-scale));
 
-  /* Stable tag palette (theme `tag_colors`); tuned for #080c28. */
+  /* Stable tag palette (theme `tag_colors`); tuned for #0a1120. */
   --tag-c0: #9cc0f0;
   --tag-c1: #c3b3f0;
   --tag-c2: #f0a8a8;
@@ -845,7 +845,7 @@ body.has-hero main {
 /* The cover stays a night scene in the daylight variant, fading to the
    page ground so the photo edge keeps its contrast. */
 :root[data-theme="light"] .home-hero {
-  background: #080c28;
+  background: #0a1120;
 }
 
 :root[data-theme="light"] .home-hero__scrim {
@@ -1357,7 +1357,7 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
     ),
     radial-gradient(90% 120% at 80% 0%, var(--accent-soft), transparent 55%),
     radial-gradient(90% 120% at 10% 100%, rgba(93, 147, 219, 0.18), transparent 60%),
-    linear-gradient(145deg, #10152f 0%, #0a0f27 55%, #080c28 100%);
+    linear-gradient(145deg, #111a2e 0%, #0b1324 55%, #0a1120 100%);
 }
 
 :root[data-theme="light"] .post-item__cover-art {
@@ -1938,7 +1938,7 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   background-image:
     radial-gradient(90% 130% at 18% 0%, var(--accent-soft), transparent 62%),
     radial-gradient(90% 130% at 100% 100%, rgba(93, 147, 219, 0.18), transparent 60%),
-    linear-gradient(145deg, #10152f 0%, #0a0f27 60%, #080c28 100%);
+    linear-gradient(145deg, #111a2e 0%, #0b1324 60%, #0a1120 100%);
 }
 
 :root[data-theme="light"] .profile-hero--plain {
