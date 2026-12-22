@@ -4,13 +4,11 @@
  * offset vertically and animated at different speeds, fade the home banner
  * into the page ground. Pure SVG + CSS — no JavaScript, no images.
  *
- * Every layer is painted with one shared vertical gradient
- * (`#gc-wave-fill`): a slightly accent-tinted crest that fades to exactly
- * `var(--bg)` at the bottom, so the ridge stays readable on the night
- * ground (a flat `var(--bg)` fill was invisible — the hero scrim already
- * ends in the same colour) while still melting into the section below.
- * The stop colours are the only theme-aware piece; the wave shape and
- * motion are shared by both themes.
+ * 2026-12-18：两种主题都改成「每层一个实色档」的色阶（从后到前逐档压暗，
+ * 最前一层 = var(--bg)，和下方内容无缝）。原先暗色共用一条垂直渐变 +
+ * fill-opacity 区分四层，但四层 y 只差 3~7px，露出的细条几乎落在同一档
+ * 颜色里，叠起来糊成一片 —— 暗色底上完全看不出层次。色阶浓度由
+ * wave_opacity 控制（0.5 → 暗色 40/28/16/0%，浅色 32/22/12/0%）。
  *
  * Tunables come from the v1.9 theme keys (defaults are applied in
  * lib/theme.ts; an older admin build simply keeps them):
@@ -33,35 +31,46 @@
 }
 
 .site-waves__parallax > use {
-  fill: url(#gc-wave-fill);
+  fill: var(--bg);
   animation: gc-wave-move 20s ease-in-out infinite;
   will-change: transform;
 }
 
-/* Fill stops (SiteWaves.astro paints every layer with `url(#gc-wave-fill)`).
-   The old flat `var(--bg)` fill was invisible on the night ground because
-   the hero scrim already fades into the same colour. Tinting the crest with
-   the accent lifts it off the scrim while the bottom stop stays exactly
-   `var(--bg)` so the wave still melts into the section below.
+/* 暗色下的波浪层次（2026-12-18）：
+   原来四层共用一条「波峰 24% tint → --bg」的垂直渐变，只靠 fill-opacity
+   0.7/0.5/0.3/1 区分；而渐变是按 viewBox 坐标走的，四层 y 只差 3~7px，
+   每层露出来的那一条几乎落在同一档颜色里（都在 17%~24% 附近），叠在一起
+   就成了糊成一片的同色带 —— 暗色底上尤其看不出来层次。
 
-   2026-12-15 暗色校色：站点的 accent 是橄榄/灰绿 (#89a876)，直接大量混进
-   冷蓝底 (#080c28) 会得到一层发闷的灰绿雾 —— 色相一暖一冷，混出来只剩脏。
-   所以波峰色先让 accent 往冷青偏（`--gc-wave-tint`），再以低比例混进
-   `var(--bg)`：既留住一点品牌绿意，又落在同一个蓝绿色系里，边界干净。
-   纯冷青更冷更净，但品牌辨识度会掉；实测 45% accent + 55% 冷青这个配比
-   在暗色下"看得出是绿的、但不像蒙了灰"。 */
+   现在和浅色主题对齐：每层一个自己的实色档，从后到前逐档压暗，最前面
+   一层就是 --bg（和下方内容无缝）。档次浓度由 wave_opacity 控制，默认
+   0.5 → 50% / 35% / 20% / 0%。 */
+
 :root {
+  /* 波峰色先让 accent 往冷青偏，再混进冷蓝底，避免橄榄绿直接混出灰雾 */
   --gc-wave-tint: color-mix(in srgb, var(--accent) 45%, #6fb3c9);
 }
 
-.site-waves__stop--hi {
-  stop-color: color-mix(in srgb, var(--gc-wave-tint) 24%, var(--bg));
+/* 暗色下不再用外层 opacity（否则会和色阶浓度双重压暗）：浓度全交给色阶 */
+:root:not([data-theme="light"]) .site-waves {
+  opacity: 1;
 }
-.site-waves__stop--mid {
-  stop-color: color-mix(in srgb, var(--gc-wave-tint) 12%, var(--bg));
+
+:root:not([data-theme="light"]) .site-waves__parallax > use:nth-child(1) {
+  fill: color-mix(in srgb, var(--gc-wave-tint) calc(var(--site-wave-opacity, 1) * 100%), var(--bg));
+  fill-opacity: 1;
 }
-.site-waves__stop--lo {
-  stop-color: var(--bg);
+:root:not([data-theme="light"]) .site-waves__parallax > use:nth-child(2) {
+  fill: color-mix(in srgb, var(--gc-wave-tint) calc(var(--site-wave-opacity, 1) * 70%), var(--bg));
+  fill-opacity: 1;
+}
+:root:not([data-theme="light"]) .site-waves__parallax > use:nth-child(3) {
+  fill: color-mix(in srgb, var(--gc-wave-tint) calc(var(--site-wave-opacity, 1) * 40%), var(--bg));
+  fill-opacity: 1;
+}
+:root:not([data-theme="light"]) .site-waves__parallax > use:nth-child(4) {
+  fill: var(--bg);
+  fill-opacity: 1;
 }
 
 /* The four layers: 0.7 / 0.5 / 0.3 / 1 with 7s / 10s / 13s / 20s periods.
