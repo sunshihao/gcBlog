@@ -38,14 +38,15 @@
   --on-accent: #080c28;
 
   /* Accent — dark mode follows `accent_night` (SPEC §6.5), then accent_color. */
-  --accent: var(--accent-night-config, var(--accent-config, #e3b36c));
-  --accent-hover: color-mix(in srgb, var(--accent) 72%, #ffffff);
+  --accent: var(--accent-night-config, var(--accent-config, #c99e63));
+  /* 暗色下 hover 只轻微提亮（混 10% 白），不再用 72% 白 → 刺眼 */
+  --accent-hover: color-mix(in srgb, var(--accent) 90%, #ffffff);
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --accent-strong-soft: color-mix(in srgb, var(--accent) 24%, transparent);
 
   /* Code */
   --code-bg: #10131c;
-  --code-inline: #e8c88e;
+  --code-inline: #d8b77b;
   --table-head-bg: #1b1b1a;
   --diff-add: #3fb950;
   --diff-del: #f85149;

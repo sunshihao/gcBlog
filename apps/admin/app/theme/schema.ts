@@ -351,7 +351,7 @@ export const THEME_GROUPS: ThemeGroup[] = [
         key: 'accent_night',
         label: '暗色强调色',
         type: 'color',
-        default: '#e3b36c',
+        default: '#c99e63',
         help: '暗色模式下链接、按钮等强调元素的颜色。',
       },
       {

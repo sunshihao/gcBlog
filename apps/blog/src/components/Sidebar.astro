@@ -10,8 +10,9 @@
  * 1200px and falls back to one stacked column below that.
  *
  * Round 2 (docs/style-restore-dream2.md §5): the profile widget is a cover
- * card with three stats (posts / total views / tags), a social row and a
- * quiet "关于我" button; the tag widget is a chip grid whose overflow hides
+ * card with three stats (posts / total views / tags) and a social row
+ * (the "关于我" button was removed at the user's request — the solid accent
+ * block was too bright on the dark theme); the tag widget is a chip grid whose overflow hides
  * behind a native `<details>` "更多" disclosure (works without JS).
  */
 import { fetchHeat, fetchPost, postCategory } from '../lib/api';
@@ -223,9 +224,6 @@ const socialLinks = [
     : []),
   { key: 'rss', label: 'RSS', href: '/rss.xml' },
 ];
-const hasAbout = Boolean(
-  Object.keys(import.meta.glob('../pages/**/*.astro')).includes('../pages/about.astro'),
-);
 ---
 
 {sidesToRender.map((sideName) => {
@@ -341,11 +339,6 @@ const hasAbout = Boolean(
                     </a>
                   ))}
                 </div>
-              )}
-              {hasAbout && (
-                <a class="button button--ghost widget-profile__button" href="/about">
-                  关于我
-                </a>
               )}
             </div>
           </section>
