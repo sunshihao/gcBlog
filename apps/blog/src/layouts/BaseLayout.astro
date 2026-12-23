@@ -32,6 +32,8 @@ interface Props {
   dockToc?: boolean;
   /** Texture scope kind (blog-5ov); derived from the route when omitted. */
   pageKind?: 'home' | 'post' | 'archive' | 'page';
+  /** 首页封面 poster：在 <head> 里 preload，避免首屏空白等待。 */
+  preloadImage?: string | null;
 }
 
 const {
@@ -49,6 +51,7 @@ const {
   overHero = false,
   dockToc = false,
   pageKind,
+  preloadImage = null,
 } = Astro.props;
 
 const theme = await getTheme();
@@ -472,6 +475,9 @@ const htmlStyle = [
     )}
     {theme.basic.referrer_policy && (
       <meta name="referrer" content={theme.basic.referrer_policy} />
+    )}
+    {preloadImage && (
+      <link rel="preload" as="image" href={preloadImage} fetchpriority="high" />
     )}
     <link rel="alternate" type="application/rss+xml" title={`${siteTitle} RSS`} href={siteUrl('/rss.xml')} />
     <link rel="sitemap" type="application/xml" href={siteUrl('/sitemap-index.xml')} />

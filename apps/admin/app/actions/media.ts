@@ -176,6 +176,17 @@ export async function postMedia(context: RouteContext): Promise<Response> {
     throw error
   }
 
+  // 视频上传后触发一次重建：可能是给已有封面补传 `#2k` / `#4k` 版本，
+  // 构建期需要重新扫描 uploads 才会输出新的 data-src-2k/4k。
+  // 重建是单飞的异步任务，失败不影响上传结果（测试环境没有仓库根时忽略）。
+  if (kind === 'video') {
+    try {
+      requestRebuild()
+    } catch {
+      // 重建不可用（如单测被人为禁用仓库根）时不影响上传
+    }
+  }
+
   return json({ url: mediaUrlForName(fileName) })
 }
 

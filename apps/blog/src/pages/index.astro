@@ -109,7 +109,7 @@ const jsonLd = {
 };
 ---
 
-<BaseLayout jsonLd={jsonLd} overHero>
+<BaseLayout jsonLd={jsonLd} overHero preloadImage={heroPoster}>
   <section
     class:list={['home-hero', 'banner', `home-hero--h${theme.style.hero_height}`]}
     data-hero-title={theme.style.hero_title_position}
@@ -356,24 +356,31 @@ const jsonLd = {
 
 <script is:inline>
   /**
-   * 封面视频选源（2026-12-15；2026-12-22 加 2K/4K）。
+   * 封面视频加载策略（2026-12-15；2026-12-22 2K/4K；2026-12-23 省流/暂停优化）。
    *
-   * poster 已经让首屏立刻有画面，这里只负责挑一档清晰度再去加载：
-   * - 窄屏 / 省流量：800 宽版本；
+   * poster 已经让首屏立刻有画面，这里负责：
+   * - 省流量 / 2G / 减少动态偏好 / ≤480px 小屏：只显示 poster，不下载视频；
+   * - 481–820px 或窄屏：800 宽版本；
    * - 2K 及以上显示器（按物理像素 screen * dpr 判断）：优先 `#2k.mp4`；
    * - 4K 显示器：优先 `#4k.mp4`，没有再用 `#2k.mp4`；
-   * - 找不到高分辨率文件（构建期未生成对应 data-src-*）就回退原片。
-   * 任何一档加载失败（error 事件）都顺链回退，直到原片。
+   * - 找不到高分辨率文件（构建期未生成对应 data-src-*）就回退原片；
+   * - 任意一档加载失败（error 事件）顺链回退，直到原片；
+   * - 首屏滚出视口或页面切到后台时暂停，回来再播放（省电/省解码）。
    */
   (() => {
     const video = document.querySelector('[data-hero-video]');
     if (!video) return;
 
     const meta = navigator.connection || {};
-    const useSmall =
-      window.matchMedia('(max-width: 820px)').matches ||
-      meta.saveData === true ||
-      /^(slow-)?2g$/.test(meta.effectiveType || '');
+    const saveData = meta.saveData === true;
+    const slowNet = /^(slow-)?2g$/.test(meta.effectiveType || '');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const tinyScreen = window.matchMedia('(max-width: 480px)').matches;
+
+    // 这些场景只显示 poster：不设置 src，浏览器不会请求视频。
+    if (saveData || slowNet || reducedMotion || tinyScreen) return;
+
+    const useSmall = window.matchMedia('(max-width: 820px)').matches;
 
     const dpr = window.devicePixelRatio || 1;
     const screenW = (window.screen && window.screen.width) || window.innerWidth || 0;
@@ -401,11 +408,19 @@ const jsonLd = {
     if (sources.length === 0) return;
 
     let index = 0;
-    const load = () => {
-      video.src = sources[index];
+    let inView = true;
+    const maybePlay = () => {
+      if (!inView || document.hidden) {
+        video.pause();
+        return;
+      }
       // 自动播放可能被浏览器拦（省电模式等），失败了就停在 poster 上，
       // 不抛错也不提示 —— 封面是装饰，不该打扰阅读。
       void video.play().catch(() => {});
+    };
+    const load = () => {
+      video.src = sources[index];
+      maybePlay();
     };
     video.addEventListener('error', () => {
       if (index + 1 < sources.length) {
@@ -413,6 +428,19 @@ const jsonLd = {
         load();
       }
     });
+
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          inView = entries.some((entry) => entry.isIntersecting);
+          maybePlay();
+        },
+        { threshold: 0.01 },
+      );
+      observer.observe(video);
+    }
+    document.addEventListener('visibilitychange', maybePlay);
+
     load();
   })();
 </script>

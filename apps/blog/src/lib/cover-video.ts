@@ -49,7 +49,7 @@ const uploadsDir = locateUploadsDir();
  * 编码参数。改这里会自动换文件名（见 SIG），旧产物自然失效 ——
  * 只靠 mtime 判断的话，调了参数但文件还在，会一直复用旧的（踩过）。
  */
-const DESKTOP = { width: 1280, fps: 24, crf: 27 } as const;
+const DESKTOP = { width: 1920, fps: 24, crf: 27 } as const;
 const MOBILE = { width: 800, fps: 24, crf: 28 } as const;
 const POSTER = { q: 6 } as const;
 
@@ -60,7 +60,7 @@ const SIG = createHash('sha1')
   .slice(0, 6);
 
 export interface CoverVideoAssets {
-  /** 桌面用：≤1280 宽、30fps、无音轨、faststart。 */
+  /** 桌面用：≤1920 宽（不放大）、24fps、无音轨、faststart。 */
   src: string;
   /** 移动/省流量用：≤800 宽 24fps，约为桌面版的 1/3。 */
   mobileSrc: string;
@@ -177,7 +177,7 @@ export function coverVideoAssets(value: string): CoverVideoAssets {
       return { ...fallback, src2k, src4k };
     }
 
-    // 桌面：不超过 1280 宽（小图不放大），24fps 够用，CRF 27
+    // 桌面：不超过 1920 宽（不放大；旧版 1280 在 1440/1920 屏上发虚），24fps，CRF 27
     if (needDesktop) {
       const ok = runFfmpeg([
         '-i', source,
