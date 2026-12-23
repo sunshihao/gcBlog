@@ -844,9 +844,12 @@ body.has-hero main {
 }
 
 /* The cover stays a night scene in the daylight variant, fading to the
-   page ground so the photo edge keeps its contrast. */
+   page ground so the photo edge keeps its contrast. The hero ground
+   follows the daylight page background (not the night navy, and not an
+   accent tint — side bands beside a width-fitted video should blend
+   into the white daylight ground). */
 :root[data-theme="light"] .home-hero {
-  background: #080c28;
+  background: var(--bg);
 }
 
 :root[data-theme="light"] .home-hero__scrim {
@@ -859,6 +862,21 @@ body.has-hero main {
       rgba(8, 12, 40, 0.48) 72%,
       #ffffff 100%
     );
+}
+
+/* 白昼主题下，封面视频没有铺满的留白处保持纯白（不盖夜景蒙版），
+   否则 width/height 适配露出的侧边/上下条会被 scrim 压成灰紫色。 */
+@media (min-width: 641px) {
+  :root[data-theme="light"] .home-hero[data-video-fit="height"] .home-hero__scrim {
+    left: var(--hero-fit-left, 0px);
+    right: auto;
+    width: var(--hero-fit-width, 100%);
+  }
+  :root[data-theme="light"] .home-hero[data-video-fit="width"] .home-hero__scrim {
+    top: var(--hero-fit-top, 0px);
+    bottom: auto;
+    height: var(--hero-fit-height, 100%);
+  }
 }
 
 .home-hero__content {
@@ -6666,4 +6684,53 @@ body.noise-overlay::after {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+/* 封面视频适配（hero_video_fit）：width 横向完整、height 纵向完整，溢出由 .home-hero 裁切 */
+.home-hero__video[data-fit="width"] {
+  inset: auto 0;
+  top: 50%;
+  width: 100%;
+  height: auto;
+  transform: translateY(-50%);
+}
+
+.home-hero__video[data-fit="height"] {
+  inset: 0 auto;
+  left: 50%;
+  height: 100%;
+  width: auto;
+  transform: translateX(-50%);
+}
+
+/* 手机竖屏固定自适应铺满，避免横向完整出现大片上下空白 */
+@media (max-width: 640px) {
+  .home-hero__video[data-fit] {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: none;
+    object-fit: cover;
+  }
+}
+
+/* 纵向完整（hero_video_fit=height）：标题与波浪收进视频可见区域；
+   JS 量出可见范围写入 --hero-fit-left / --hero-fit-width，无 JS 时退化为整屏 */
+@media (min-width: 641px) {
+  .home-hero[data-video-fit="height"] .home-hero__content {
+    max-width: min(52rem, calc(var(--hero-fit-width, 100%) - 2 * var(--gutter)));
+  }
+  .home-hero[data-video-fit="height"][data-hero-title="bottom-left"] .home-hero__content {
+    left: calc(var(--hero-fit-left, 0px) + var(--gutter));
+    max-width: min(46rem, calc(var(--hero-fit-width, 100%) - 2 * var(--gutter)));
+  }
+  .home-hero[data-video-fit="height"][data-hero-title="bottom-right"] .home-hero__content {
+    right: calc(100% - var(--hero-fit-left, 0px) - var(--hero-fit-width, 100%) + var(--gutter));
+    max-width: min(46rem, calc(var(--hero-fit-width, 100%) - 2 * var(--gutter)));
+  }
+  .home-hero[data-video-fit="height"] .site-waves {
+    left: var(--hero-fit-left, 0px);
+    right: auto;
+    width: var(--hero-fit-width, 100%);
+  }
 }

@@ -50,10 +50,10 @@ const GROUP_IDS = [
 ]
 /**
  * SPEC §6.1(51) + §6.5(41) + §6.6(6) + §6.7(9) + §6.9(14) + §6.10(15) = 136 键，
- * 再加上后续增量（cover_from_body、police_icp_url 等），实际 schema 为 146 键。
+ * 再加上后续增量（cover_from_body、police_icp_url、hero_video_fit 等），实际 schema 为 147 键。
  * 以 `GET /api/theme/schema` 实际下发为准（docs/admin/README.md 同步记 138）。
  */
-const KEY_COUNT = 146
+const KEY_COUNT = 147
 
 /** Spot checks against the SPEC §6.1 default column. */
 const SPEC_DEFAULTS = {
@@ -68,6 +68,7 @@ const SPEC_DEFAULTS = {
   default_dark: true,
   show_theme_toggle: true,
   hero_height: '70',
+  hero_video_fit: 'cover',
   hero_title_position: 'center',
   noise_overlay: true,
   list_cover_mode: 'left',
@@ -233,6 +234,8 @@ test('theme: admin session unlocks the schema (9 groups / 138 fields)', async ()
   )
   assert.deepEqual(byKey.get('font_size').options, [15, 16, 17, 18])
   assert.deepEqual(byKey.get('list_cover_mode').options, ['full', 'left', 'none'])
+  assert.deepEqual(byKey.get('hero_video_fit').options, ['cover', 'width', 'height'])
+  assert.equal(byKey.get('hero_video_fit').default, 'cover')
   assert.deepEqual(byKey.get('pop_mode').options, ['once', 'session', 'always'])
   assert.equal(byKey.get('content_width').min, 640)
   assert.equal(byKey.get('content_width').max, 900)

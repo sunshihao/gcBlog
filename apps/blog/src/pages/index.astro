@@ -113,6 +113,7 @@ const jsonLd = {
   <section
     class:list={['home-hero', 'banner', `home-hero--h${theme.style.hero_height}`]}
     data-hero-title={theme.style.hero_title_position}
+    data-video-fit={heroIsVideo ? theme.style.hero_video_fit : undefined}
     aria-labelledby={theme.style.hero_title_position === 'hidden' ? undefined : 'hero-title'}
   >
     <div class="home-hero__media banner__media" aria-hidden="true">
@@ -125,6 +126,7 @@ const jsonLd = {
         // muted + playsinline 是自动播放的硬性前提，缺一个浏览器就拒绝。
         <video
           class="home-hero__video"
+          data-fit={theme.style.hero_video_fit}
           poster={heroPoster ?? undefined}
           muted
           loop
@@ -370,6 +372,74 @@ const jsonLd = {
   (() => {
     const video = document.querySelector('[data-hero-video]');
     if (!video) return;
+
+    // 纵向完整（hero_video_fit=height）时的内容约束：JS 量出视频在 hero
+    // 里的实际可见区域（居中裁切），写给标题与波浪，避免它们横跨整屏。
+    const hero = video.closest('.home-hero');
+    const fitQuery = window.matchMedia('(min-width: 641px)');
+    let posterAspect = 0;
+
+    const syncFitBox = () => {
+      const fit = video.getAttribute('data-fit');
+      if (!hero || (fit !== 'height' && fit !== 'width') || !fitQuery.matches) {
+        if (hero) {
+          hero.style.removeProperty('--hero-fit-left');
+          hero.style.removeProperty('--hero-fit-width');
+          hero.style.removeProperty('--hero-fit-top');
+          hero.style.removeProperty('--hero-fit-height');
+        }
+        return;
+      }
+      const rect = hero.getBoundingClientRect();
+      const ar =
+        video.videoWidth && video.videoHeight
+          ? video.videoWidth / video.videoHeight
+          : posterAspect || 16 / 9;
+      if (fit === 'height') {
+        const width = Math.min(rect.width, rect.height * ar);
+        const left = (rect.width - width) / 2;
+        hero.style.setProperty('--hero-fit-left', left + 'px');
+        hero.style.setProperty('--hero-fit-width', width + 'px');
+        hero.style.removeProperty('--hero-fit-top');
+        hero.style.removeProperty('--hero-fit-height');
+      } else {
+        const height = Math.min(rect.height, rect.width / ar);
+        const top = (rect.height - height) / 2;
+        hero.style.setProperty('--hero-fit-top', top + 'px');
+        hero.style.setProperty('--hero-fit-height', height + 'px');
+        hero.style.removeProperty('--hero-fit-left');
+        hero.style.removeProperty('--hero-fit-width');
+      }
+    };
+
+    // 视频元数据还没到时，先用 poster 的宽高比占位。
+    const posterUrl = video.getAttribute('poster');
+    if (posterUrl) {
+      const posterImg = new Image();
+      posterImg.onload = () => {
+        if (posterImg.naturalWidth && posterImg.naturalHeight) {
+          posterAspect = posterImg.naturalWidth / posterImg.naturalHeight;
+          syncFitBox();
+        }
+      };
+      posterImg.onerror = () => {};
+      posterImg.src = posterUrl;
+    }
+
+    syncFitBox();
+    video.addEventListener('loadedmetadata', syncFitBox);
+    if (hero) {
+      if ('ResizeObserver' in window) {
+        new ResizeObserver(syncFitBox).observe(hero);
+      } else {
+        window.addEventListener('resize', syncFitBox);
+      }
+    }
+    if (fitQuery.addEventListener) {
+      fitQuery.addEventListener('change', syncFitBox);
+    } else if (fitQuery.addListener) {
+      fitQuery.addListener(syncFitBox);
+    }
 
     const meta = navigator.connection || {};
     const saveData = meta.saveData === true;

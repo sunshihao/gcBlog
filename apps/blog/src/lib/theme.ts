@@ -137,6 +137,7 @@ export interface ThemeConfig {
     show_theme_toggle: boolean;
     hero_image: string;
     hero_height: '70' | '85' | '100';
+    hero_video_fit: 'cover' | 'width' | 'height';
     hero_title_position: 'center' | 'bottom-left' | 'bottom-right' | 'hidden';
     noise_overlay: boolean;
     accent_night: string;
@@ -360,6 +361,7 @@ function defaults(): ThemeConfig {
       show_theme_toggle: true,
       hero_image: '',
       hero_height: '70',
+      hero_video_fit: 'cover',
       hero_title_position: 'center',
       noise_overlay: true,
       accent_night: '#c99e63',
@@ -771,6 +773,11 @@ export function buildTheme(values: Raw): ThemeConfig {
       show_theme_toggle: bool(values, 'show_theme_toggle', base.style.show_theme_toggle),
       hero_image: text(values, 'hero_image', base.style.hero_image),
       hero_height: oneOf(values, 'hero_height', base.style.hero_height, ['70', '85', '100']),
+      hero_video_fit: oneOf(values, 'hero_video_fit', base.style.hero_video_fit, [
+        'cover',
+        'width',
+        'height',
+      ]),
       hero_title_position: oneOf(values, 'hero_title_position', base.style.hero_title_position, [
         'center',
         'bottom-left',

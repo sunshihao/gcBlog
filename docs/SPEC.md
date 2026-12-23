@@ -182,6 +182,7 @@ media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEG
 | | show_theme_toggle | switch | true | 显示亮暗切换 |
 | | hero_image | attachment | "" | 首页封面图 |
 | | hero_height | select | '70' | 封面高度：70 / 85 / 100（vh，100 为整屏） |
+| | hero_video_fit | select(cover/width/height) | 'cover' | 封面视频适配：cover 自适应铺满 / width 横向完整（宽度不裁）/ height 纵向完整（高度不裁）；仅对视频生效，手机竖屏固定自适应铺满；纵向完整时标题/波浪限制在视频可见区域内 |
 | | hero_title_position | select | 'center' | 首页标题位置：center / bottom-left / bottom-right / hidden |
 | | noise_overlay | switch | true | 颗粒遮罩 |
 | post | default_cover | attachment | "" | 默认文章封面 |

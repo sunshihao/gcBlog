@@ -342,6 +342,14 @@ export const THEME_GROUPS: ThemeGroup[] = [
         help: '首页封面图或视频的高度：70vh（标准）/ 85vh / 100vh（整屏全屏）。',
       },
       {
+        key: 'hero_video_fit',
+        label: '封面视频适配',
+        type: 'select',
+        options: ['cover', 'width', 'height'],
+        default: 'cover',
+        help: '仅对首页封面视频生效：自适应铺满（默认，裁切填满容器）/ 横向完整（宽度不裁，上下居中裁切）/ 纵向完整（高度不裁，左右居中裁切）。手机竖屏固定自适应铺满。',
+      },
+      {
         key: 'hero_title_position',
         label: '标题位置',
         type: 'select',

@@ -192,7 +192,7 @@ apps/blog/
 | `accent_color` / `font_size` / `content_width` | `<html>` 上的 CSS 变量（`--accent-config`、`--reading-max`）与基准字号 |
 | `default_dark` / `show_theme_toggle` | 首屏前内联脚本决定默认亮暗；切换按钮可隐藏 |
 | `logo` / `logo_night` | 顶栏圆形 logo（暗色用 `logo_night`，缺省双向回退） |
-| `hero_image` / `hero_height` / `hero_title_position` / `site_subtitle` | 首页封面图或视频、高度（70/85/100vh）、标题位置（居中/左下/右下/隐藏）与 hero 文案 |
+| `hero_image` / `hero_height` / `hero_video_fit` / `hero_title_position` / `site_subtitle` | 首页封面图或视频、高度（70/85/100vh）、视频适配（cover 自适应铺满 / width 横向完整 / height 纵向完整，仅视频生效，手机竖屏固定 cover，纵向完整时标题/波浪限制在视频可见区域内）、标题位置（居中/左下/右下/隐藏）与 hero 文案 |
 | `index_notice` | 首页顶部通知条（可关闭，sessionStorage 记忆） |
 | `post.list_cover_mode` / `default_cover` | 列表封面：full / left / none |
 | `post.meta_*` / `show_toc` / `show_related` / `show_prev_next` | 详情页元信息与区块开关 |
