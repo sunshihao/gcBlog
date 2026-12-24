@@ -4,6 +4,183 @@ import { getTheme } from '../lib/theme';
 
 const theme = await getTheme();
 const siteTitle = theme.basic.site_title;
+
+const cssDemos = [
+  {
+    title: '极光渐变球',
+    hint: '旋转的锥形渐变极光，加上三个呼吸浮动的玻璃球。',
+    css: `.demo-aurora {
+  position: relative;
+  width: 100%;
+  height: 190px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #0b1020;
+  isolation: isolate;
+}
+.demo-aurora::before {
+  content: "";
+  position: absolute;
+  inset: -80%;
+  background: conic-gradient(from 0deg, #00e5ff, #7c3aed, #ff3d81, #ffd166, #00e5ff);
+  filter: blur(28px);
+  opacity: .85;
+  animation: aurora-spin 8s linear infinite;
+}
+.demo-aurora::after {
+  content: "";
+  position: absolute;
+  inset: 22% 18%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, .9), rgba(255, 255, 255, 0) 58%);
+  mix-blend-mode: screen;
+  animation: aurora-pulse 3s ease-in-out infinite;
+}
+.demo-aurora [data-demo-child] {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  min-height: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .14);
+  border: 1px solid rgba(255, 255, 255, .35);
+  color: #fff;
+  backdrop-filter: blur(6px);
+  animation: aurora-float 4s ease-in-out infinite;
+}
+.demo-aurora [data-demo-child]:nth-child(2) { animation-delay: -1.3s; }
+.demo-aurora [data-demo-child]:nth-child(3) { animation-delay: -2.6s; }
+@keyframes aurora-spin { to { transform: rotate(360deg); } }
+@keyframes aurora-pulse { 50% { transform: scale(1.15); opacity: .65; } }
+@keyframes aurora-float { 50% { transform: translateY(-12px) scale(1.08); } }`,
+  },
+  {
+    title: '轨道脉冲',
+    hint: '三个发光球体绕核心公转，速度与方向各不相同。',
+    css: `.demo-orbit {
+  position: relative;
+  width: 100%;
+  height: 200px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: radial-gradient(circle at center, #151c33 0, #0b1020 70%);
+}
+.demo-orbit::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 156px;
+  height: 156px;
+  margin: -78px 0 0 -78px;
+  border-radius: 50%;
+  border: 1px dashed rgba(125, 211, 252, .5);
+  border-top-color: rgba(125, 211, 252, .95);
+  animation: orbit-ring 6s linear infinite;
+}
+.demo-orbit::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 22px #7dd3fc, 0 0 60px #6366f1;
+  animation: orbit-core 2s ease-in-out infinite;
+}
+.demo-orbit [data-demo-child] {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  min-height: 0;
+  margin: -17px 0 0 -17px;
+  border-radius: 50%;
+  color: transparent;
+  background: radial-gradient(circle at 35% 30%, #bae6fd, #38bdf8 45%, #6366f1 100%);
+  box-shadow: 0 0 18px rgba(56, 189, 248, .75);
+  animation: orbit 4s linear infinite;
+}
+.demo-orbit [data-demo-child]:nth-child(2) {
+  background: radial-gradient(circle at 35% 30%, #fbcfe8, #ec4899 45%, #7c3aed 100%);
+  box-shadow: 0 0 18px rgba(236, 72, 153, .7);
+  animation-duration: 6s;
+  animation-direction: reverse;
+}
+.demo-orbit [data-demo-child]:nth-child(3) {
+  background: radial-gradient(circle at 35% 30%, #fef08a, #f59e0b 45%, #ef4444 100%);
+  box-shadow: 0 0 18px rgba(250, 204, 21, .65);
+  animation-duration: 8s;
+}
+@keyframes orbit-ring { to { transform: rotate(360deg); } }
+@keyframes orbit-core { 50% { transform: scale(1.35); opacity: .7; } }
+@keyframes orbit {
+  from { transform: rotate(0deg) translateX(78px) rotate(0deg); }
+  to { transform: rotate(360deg) translateX(78px) rotate(-360deg); }
+}`,
+  },
+  {
+    title: '流体色块',
+    hint: '用 border-radius 与关键帧让三团流体不断变形、混合。',
+    css: `.demo-liquid {
+  position: relative;
+  width: 100%;
+  height: 190px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #101827, #1e1b4b);
+}
+.demo-liquid [data-demo-child] {
+  position: absolute;
+  width: 110px;
+  height: 110px;
+  min-height: 0;
+  border-radius: 42% 58% 63% 37% / 45% 38% 62% 55%;
+  filter: blur(1px);
+  mix-blend-mode: screen;
+  animation: blob 7s ease-in-out infinite;
+}
+.demo-liquid [data-demo-child]:nth-child(1) {
+  left: 8%;
+  top: 15%;
+  background: linear-gradient(135deg, #22d3ee, #3b82f6);
+}
+.demo-liquid [data-demo-child]:nth-child(2) {
+  right: 8%;
+  top: 20%;
+  background: linear-gradient(135deg, #a855f7, #ec4899);
+  animation-delay: -2.3s;
+  animation-duration: 8s;
+}
+.demo-liquid [data-demo-child]:nth-child(3) {
+  left: 35%;
+  bottom: -18%;
+  background: linear-gradient(135deg, #f59e0b, #ef4444);
+  animation-delay: -4.2s;
+  animation-duration: 9s;
+}
+@keyframes blob {
+  0%, 100% {
+    transform: translate(0, 0) rotate(0deg) scale(1);
+    border-radius: 42% 58% 63% 37% / 45% 38% 62% 55%;
+  }
+  33% {
+    transform: translate(18px, -16px) rotate(120deg) scale(1.12);
+    border-radius: 58% 42% 38% 62% / 55% 62% 38% 45%;
+  }
+  66% {
+    transform: translate(-12px, 14px) rotate(240deg) scale(.92);
+    border-radius: 48% 52% 45% 55% / 40% 50% 50% 60%;
+  }
+}`,
+  },
+];
 ---
 
 <BaseLayout title="关于" description={`关于 ${siteTitle}`} canonicalPath="/about">
@@ -29,6 +206,21 @@ const siteTitle = theme.basic.site_title;
         <p>
           AI 时代，博客依然很有意义——维护的时间成本已经降低极多。我独立建站、没有使用框架，这样很多东西都很自由：比如代码框可以实时展示、实时渲染，博客的交互性更强。这也是我更换框架的强大动力。
         </p>
+
+        <h2>实时预览：改一改 CSS 看看</h2>
+        <p>
+          下面三组动画不是截图，也不是视频——它们是这个页面里真实可编辑的代码块。直接改动数值、颜色或
+          <code>@keyframes</code>，右侧预览会立刻响应；这正是“代码块可以实时展示、实时渲染”的现场佐证。
+        </p>
+        {
+          cssDemos.map((demo) => (
+            <>
+              <h3>{demo.title}</h3>
+              <p>{demo.hint}</p>
+              <pre><code>{demo.css}</code></pre>
+            </>
+          ))
+        }
 
         <h2>你可以这样阅读</h2>
         <ul>

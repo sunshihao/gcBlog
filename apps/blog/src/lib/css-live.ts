@@ -144,6 +144,7 @@ function planDemo(css: string): DemoPlan {
         continue;
       }
       const tag = selector.toLowerCase();
+      if (tag === 'from' || tag === 'to' || /^\d+(?:\.\d+)?%$/.test(tag)) continue;
       if (/^[a-z][a-z0-9-]*$/.test(tag) && tag !== 'html' && tag !== 'body') {
         add('tag', tag);
       }
