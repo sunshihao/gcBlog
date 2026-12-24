@@ -845,11 +845,16 @@ body.has-hero main {
 
 /* The cover stays a night scene in the daylight variant, fading to the
    page ground so the photo edge keeps its contrast. The hero ground is a
-   semi-transparent veil (page bg-deep at ~72%) in both themes so the
-   site's texture/atmosphere shows through and the uncovered bands beside
-   a fitted video stay softer than a flat fill. */
+   top-to-bottom veil in both themes: semi-transparent page bg-deep at the
+   top, fully transparent at the bottom, so the uncovered bands beside a
+   fitted video blend into the site's texture/atmosphere below. */
 .home-hero {
-  background-color: color-mix(in srgb, var(--bg-deep) 72%, transparent);
+  background-color: transparent;
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-deep) 72%, transparent) 0%,
+    transparent 100%
+  );
 }
 
 :root[data-theme="light"] .home-hero__scrim {
