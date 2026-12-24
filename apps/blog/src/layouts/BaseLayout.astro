@@ -1642,6 +1642,11 @@ const htmlStyle = [
       })();
     </script>
 
+    <script>
+      import { initCssLivePreviews } from '../lib/css-live';
+      initCssLivePreviews();
+    </script>
+
     {theme.custom.external_js && (
       <script is:inline src={theme.custom.external_js}></script>
     )}

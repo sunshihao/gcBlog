@@ -2880,6 +2880,94 @@ body.sidebar-open {
   background: #ffffff;
 }
 
+/* CSS code blocks: editable source + live sandbox preview.
+   Desktop shows editor and preview side by side; narrow screens stack them. */
+.code-window--live {
+  overflow: hidden;
+}
+
+.css-live {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--border-subtle);
+}
+
+@media (min-width: 900px) {
+  .css-live {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .css-live__editor {
+    border-right: 1px solid var(--border-subtle);
+    border-bottom: 0 !important;
+  }
+}
+
+.css-live__editor {
+  display: flex;
+  min-width: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+}
+
+.css-live__input {
+  display: block;
+  width: 100%;
+  min-height: 17rem;
+  height: 100%;
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border: 0;
+  outline: none;
+  resize: vertical;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.65;
+  tab-size: 2;
+  white-space: pre;
+  overflow: auto;
+  caret-color: var(--accent);
+}
+
+.css-live__input:focus {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+.css-live__preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #ffffff;
+}
+
+.css-live__preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.32rem 0.6rem;
+  border-bottom: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--surface-solid) 42%, transparent);
+  color: var(--faint);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+}
+
+:root[data-theme="light"] .css-live__preview-bar {
+  background: color-mix(in srgb, #ffffff 60%, var(--code-bg));
+}
+
+.css-live__frame {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 17rem;
+  height: 100%;
+  border: 0;
+  background: #ffffff;
+}
+
 /* `enhance.lightbox` — native <dialog> overlay. */
 .lightbox {
   max-width: min(96vw, 1200px);
