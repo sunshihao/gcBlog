@@ -2952,30 +2952,44 @@ body.sidebar-open {
 }
 
 /* 语法高亮镜像层：透明文字 textarea 叠在带 hljs token 的 pre 上。 */
-.css-live__mirror {
+/* 必须用 `.code-window .css-live__mirror` 提高优先级：通用的
+   `.code-window pre` 会设置更大的字号和不同的 padding，若被它覆盖，
+   高亮层文字会相对透明 textarea 偏移，点击光标看起来“串位置”。 */
+.code-window .css-live__mirror {
   position: absolute;
   inset: 0;
   z-index: 0;
   margin: 0;
   padding: 0.75rem 0.9rem;
+  border: 0;
   overflow: hidden;
   pointer-events: none;
+  background: transparent;
   font-family: var(--font-mono);
   font-size: 0.78rem;
   line-height: 1.65;
+  font-weight: 400;
+  letter-spacing: normal;
+  word-spacing: 0;
   tab-size: 2;
   white-space: pre;
+  text-rendering: auto;
   color: var(--text);
 }
 
-.css-live__mirror code {
+.code-window .css-live__mirror code {
   display: block;
+  margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
-  font: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
   line-height: inherit;
+  letter-spacing: inherit;
   white-space: pre;
+  text-rendering: inherit;
 }
 
 .css-live__input {
@@ -2998,6 +3012,9 @@ body.sidebar-open {
   line-height: 1.65;
   tab-size: 2;
   white-space: pre;
+  text-rendering: auto;
+  letter-spacing: normal;
+  word-spacing: 0;
   overflow: auto;
   caret-color: var(--accent);
 }
