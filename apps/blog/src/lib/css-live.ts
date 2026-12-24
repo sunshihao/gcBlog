@@ -413,6 +413,242 @@ function highlightCss(source: string): string {
   return out.join('');
 }
 
+interface CssIssue {
+  line: number;
+  message: string;
+  level: 'error' | 'warning';
+}
+
+function lineAt(source: string, index: number): number {
+  let line = 1;
+  const stop = Math.min(index, source.length);
+  for (let i = 0; i < stop; i += 1) {
+    if (source.charCodeAt(i) === 10) line += 1;
+  }
+  return line;
+}
+
+function topLevelColons(text: string): number[] {
+  const result: number[] = [];
+  let depth = 0;
+  let i = 0;
+  const n = text.length;
+  while (i < n) {
+    const ch = text[i];
+    if (ch === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end === -1 ? n : end + 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < n && text[j] !== ch) {
+        if (text[j] === '\\') j += 1;
+        if (text[j] === '\n') break;
+        j += 1;
+      }
+      i = Math.min(n, j + 1);
+      continue;
+    }
+    if (ch === '(' || ch === '[') depth += 1;
+    else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
+    else if (ch === ':' && depth === 0) result.push(i);
+    i += 1;
+  }
+  return result;
+}
+
+/**
+ * 页面内 CSS 编辑器的语法/取值检查：不依赖外部库，结构错误由状态机发现，
+ * 属性/取值合法性交给浏览器原生 CSS.supports()。
+ */
+function validateCss(source: string): CssIssue[] {
+  const issues: CssIssue[] = [];
+  const n = source.length;
+  let depth = 0;
+  let stmtStart = 0;
+  const braceStack: number[] = [];
+  const blockStack: string[] = [];
+  const parenStack: number[] = [];
+  const bracketStack: number[] = [];
+  const add = (index: number, message: string, level: CssIssue['level'] = 'error'): void => {
+    issues.push({ line: lineAt(source, index), message, level });
+  };
+
+  const flushDeclaration = (start: number, end: number): void => {
+    if (depth <= 0) return;
+    const raw = source.slice(start, end);
+    const clean = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+    const trimmed = clean.trim();
+    if (!trimmed) return;
+    // 定位首个有效字符，保证报错行号落在声明所在行而不是空白/注释行。
+    let k = 0;
+    while (k < raw.length) {
+      if (/\s/.test(raw[k])) {
+        k += 1;
+        continue;
+      }
+      if (raw.startsWith('/*', k)) {
+        const commentEnd = raw.indexOf('*/', k + 2);
+        if (commentEnd === -1) {
+          k = raw.length;
+          break;
+        }
+        k = commentEnd + 2;
+        continue;
+      }
+      break;
+    }
+    const pos = start + Math.min(k, raw.length);
+    const colons = topLevelColons(trimmed);
+    if (!colons.length) {
+      add(pos, '声明缺少冒号（应为“属性: 值”）');
+      return;
+    }
+    const prop = trimmed.slice(0, colons[0]).trim();
+    const value = trimmed.slice(colons[0] + 1).trim();
+    if (!prop) {
+      add(pos, '缺少属性名');
+      return;
+    }
+    if (!/^(--[\w-]+|-?[a-zA-Z][\w-]*)$/.test(prop)) {
+      add(pos, `无效的属性名 “${prop}”`);
+      return;
+    }
+    if (!value) {
+      add(pos, `属性 “${prop}” 缺少值`);
+      return;
+    }
+    if (colons.length > 1) {
+      add(pos, `可能缺少分号：在 “${prop}” 后检测到多个冒号`);
+      return;
+    }
+    const descriptorBlock = blockStack.some((prelude) =>
+      /^@(font-face|page|property|counter-style|font-palette-values)\b/i.test(prelude),
+    );
+    if (
+      !descriptorBlock &&
+      !prop.startsWith('--') &&
+      typeof CSS !== 'undefined' &&
+      typeof CSS.supports === 'function'
+    ) {
+      const checkValue = value.replace(/!\s*important\s*$/i, '').trim();
+      if (checkValue && !CSS.supports(prop, checkValue)) {
+        const shown = value.length > 44 ? `${value.slice(0, 44)}…` : value;
+        add(
+          pos,
+          `“${prop}: ${shown}” 可能无效或当前浏览器不支持`,
+          'warning',
+        );
+      }
+    }
+  };
+
+  let i = 0;
+  while (i < n) {
+    const ch = source[i];
+    if (ch === '/' && source[i + 1] === '*') {
+      const end = source.indexOf('*/', i + 2);
+      if (end === -1) {
+        add(i, '注释 /* 未闭合');
+        break;
+      }
+      i = end + 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      let closed = false;
+      while (j < n) {
+        if (source[j] === '\\') {
+          j += 2;
+          continue;
+        }
+        if (source[j] === ch) {
+          closed = true;
+          j += 1;
+          break;
+        }
+        if (source[j] === '\n') break;
+        j += 1;
+      }
+      if (!closed) add(i, '字符串未闭合');
+      i = j;
+      continue;
+    }
+    if (ch === '(') {
+      parenStack.push(i);
+      i += 1;
+      continue;
+    }
+    if (ch === ')') {
+      if (!parenStack.length) add(i, '多余的 )');
+      else parenStack.pop();
+      i += 1;
+      continue;
+    }
+    if (ch === '[') {
+      bracketStack.push(i);
+      i += 1;
+      continue;
+    }
+    if (ch === ']') {
+      if (!bracketStack.length) add(i, '多余的 ]');
+      else bracketStack.pop();
+      i += 1;
+      continue;
+    }
+    if (ch === '{') {
+      const prelude = source
+        .slice(stmtStart, i)
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .trim();
+      if (!prelude) add(stmtStart, '缺少选择器或 @ 规则（出现空的规则块）');
+      else if (prelude.startsWith('@') && !/^@[\w-]+/.test(prelude)) add(stmtStart, '无效的 @ 规则');
+      depth += 1;
+      braceStack.push(i);
+      blockStack.push(prelude);
+      stmtStart = i + 1;
+      i += 1;
+      continue;
+    }
+    if (ch === '}') {
+      if (depth === 0) {
+        add(i, '多余的 }');
+        i += 1;
+        continue;
+      }
+      flushDeclaration(stmtStart, i);
+      depth -= 1;
+      braceStack.pop();
+      blockStack.pop();
+      stmtStart = i + 1;
+      i += 1;
+      continue;
+    }
+    if (ch === ';') {
+      if (depth > 0) {
+        flushDeclaration(stmtStart, i);
+      } else {
+        const text = source
+          .slice(stmtStart, i)
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .trim();
+        // @import/@charset/@layer 等顶层 at-rule 以分号结尾是合法的。
+        if (text && !text.startsWith('@')) add(stmtStart, '顶层规则缺少 { } 或不完整');
+      }
+      stmtStart = i + 1;
+      i += 1;
+      continue;
+    }
+    i += 1;
+  }
+  for (const pos of braceStack) add(pos, '缺少匹配的 }');
+  for (const pos of parenStack) add(pos, '缺少匹配的 )');
+  for (const pos of bracketStack) add(pos, '缺少匹配的 ]');
+  return issues.sort((a, b) => a.line - b.line);
+}
+
 function codeSource(pre: HTMLElement): string {
   const code = pre.querySelector('code');
   if (!code) return '';
@@ -481,8 +717,16 @@ function upgradeCssWindow(
     mirror.scrollLeft = textarea.scrollLeft;
   };
   textarea.addEventListener('scroll', syncMirror);
-  editorPane.appendChild(mirror);
-  editorPane.appendChild(textarea);
+  const codeArea = document.createElement('div');
+  codeArea.className = 'css-live__code-area';
+  codeArea.appendChild(mirror);
+  codeArea.appendChild(textarea);
+  const status = document.createElement('div');
+  status.className = 'css-live__status';
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  editorPane.appendChild(codeArea);
+  editorPane.appendChild(status);
 
   const previewPane = document.createElement('div');
   previewPane.className = 'css-live__preview';
@@ -555,6 +799,37 @@ function upgradeCssWindow(
     '<path d="M1.7 8s2.4-4.2 6.3-4.2S14.3 8 14.3 8s-2.4 4.2-6.3 4.2S1.7 8 1.7 8Z"/>' +
     '<circle cx="8" cy="8" r="1.9"/><path d="M2.4 2.4l11.3 11.3"/></svg>';
   let previewEnabled = true;
+  let lastIssues: CssIssue[] = [];
+  const updateStatus = (issues?: CssIssue[]): void => {
+    if (issues) lastIssues = issues;
+    const errors = lastIssues.filter((issue) => issue.level === 'error').length;
+    status.classList.remove(
+      'css-live__status--ok',
+      'css-live__status--warning',
+      'css-live__status--error',
+    );
+    if (!lastIssues.length) {
+      status.classList.add('css-live__status--ok');
+      status.innerHTML =
+        '<span class="css-live__status-dot"></span>CSS 语法有效 · ' +
+        (previewEnabled ? '预览已实时同步' : '预览已关闭');
+      status.title = '';
+      return;
+    }
+    status.classList.add(errors > 0 ? 'css-live__status--error' : 'css-live__status--warning');
+    const summary =
+      `发现 ${lastIssues.length} 处问题` +
+      (previewEnabled ? ' · 预览仍按当前内容实时刷新' : ' · 预览已关闭');
+    const lines = lastIssues
+      .slice(0, 3)
+      .map((issue) => `第 ${issue.line} 行：${escapeCssText(issue.message)}`)
+      .join('<br>');
+    const more = lastIssues.length > 3 ? `<br>…另有 ${lastIssues.length - 3} 处` : '';
+    status.innerHTML =
+      `<span class="css-live__status-dot"></span>${escapeCssText(summary)}` +
+      `<div class="css-live__issues">${lines}${more}</div>`;
+    status.title = lastIssues.map((issue) => `第 ${issue.line} 行：${issue.message}`).join('\n');
+  };
   const applyPreview = (enabled: boolean): void => {
     previewEnabled = enabled;
     live.classList.toggle('css-live--no-preview', !enabled);
@@ -564,6 +839,7 @@ function upgradeCssWindow(
     previewToggle.title = label;
     previewToggle.setAttribute('aria-label', label);
     layoutButton.hidden = !enabled;
+    updateStatus();
   };
   applyPreview(true);
   previewToggle.addEventListener('click', () => {
@@ -590,8 +866,15 @@ function upgradeCssWindow(
     // Keep the hidden original block in sync so the existing "复制" button
     // copies the edited CSS, not the build-time snippet.
     if (codeEl) codeEl.textContent = css;
-    mirrorCode.innerHTML = highlightCss(css);
+    try {
+      mirrorCode.innerHTML = highlightCss(css);
+    } catch (error) {
+      mirrorCode.textContent = css;
+    }
     syncMirror();
+    // 即使校验发现问题也始终刷新预览：浏览器会忽略无效规则并渲染其余部分，
+    // 状态栏同步告诉用户哪些内容可能不生效。
+    updateStatus(validateCss(css));
     frame.srcdoc = buildCssPreviewDocument(css, currentTheme());
     resetButton.hidden = css === original;
   };
@@ -615,6 +898,7 @@ function upgradeCssWindow(
     textarea.value = original;
     render();
   });
+  render();
 
   return render;
 }
