@@ -10,6 +10,8 @@ interface ImportMetaEnv {
   readonly BLOG_API_URL?: string;
   /** Browser-facing API origin; set when the API is proxied same-origin. */
   readonly PUBLIC_API_URL?: string;
+  /** Build-time token for full post content (`x-gc-build-token`). */
+  readonly BLOG_API_TOKEN?: string;
 }
 
 interface ImportMeta {

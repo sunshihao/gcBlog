@@ -51,6 +51,7 @@ User-agent: *
 Allow: /
 Disallow: /search
 Disallow: /ai/
+Disallow: /api/
 
 Sitemap: ${siteUrl('/sitemap-index.xml')}
 `;

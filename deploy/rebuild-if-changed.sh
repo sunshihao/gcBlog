@@ -19,6 +19,16 @@ BLOG_API_URL="${BLOG_API_URL:-http://127.0.0.1:3000}"
 : "${PUBLIC_API_URL:?PUBLIC_API_URL 必须设置（浏览器访问 API 的公开地址）}"
 : "${SITE_URL:?SITE_URL 必须设置（站点公开地址）}"
 
+# 完整正文接口已要求构建令牌；systemd 的 .env.blog 没配时，回落到 .env.admin
+# 里的同一份 GC_BUILD_TOKEN，避免定时重建拿到 403 产出空站。
+if [[ -z "${GC_BUILD_TOKEN:-}" && -f "$ROOT/.env.admin" ]]; then
+  _token_line="$(grep -E '^GC_BUILD_TOKEN=' "$ROOT/.env.admin" | tail -n 1 || true)"
+  if [[ -n "$_token_line" ]]; then
+    GC_BUILD_TOKEN="${_token_line#*=}"
+    export GC_BUILD_TOKEN
+  fi
+fi
+
 if [[ ! -f "$DB" ]]; then
   echo "[rebuild] 找不到数据库 ${DB}，跳过"
   exit 0

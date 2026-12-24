@@ -1,3 +1,5 @@
+import { timingSafeEqual } from 'node:crypto'
+
 import { excerptFrom, slugify, UNCATEGORIZED_CATEGORY } from '@gascity/shared'
 
 import { isAuthenticated, requireAuth } from '../auth.ts'
@@ -112,16 +114,43 @@ export function getPosts(context: RouteContext): Response {
   })
 }
 
+/**
+ * 完整正文的构建期令牌校验。
+ *
+ * 公网匿名请求不能拿 `content_md`：否则爬虫可以顺着 sitemap 里的 slug
+ * 直接遍历 JSON API，绕过 HTML 页面限速与 robots。
+ * - 管理端登录态（authed）正常访问；
+ * - 博客构建端带 `x-gc-build-token: $GC_BUILD_TOKEN`；
+ * - 未配置令牌时，只放行不经过 serve.js 的本机直连构建（代理请求会带
+ *   `x-gc-proxied: 1`，因此公网 8090/8091 仍然拿不到全文）。
+ */
+function hasBuildAccess(request: Request): boolean {
+  const expected = (process.env.GC_BUILD_TOKEN ?? process.env.BLOG_API_TOKEN ?? '').trim()
+  if (expected) {
+    const got = (request.headers.get('x-gc-build-token') ?? '').trim()
+    const a = Buffer.from(got)
+    const b = Buffer.from(expected)
+    return a.length === b.length && a.length > 0 && timingSafeEqual(a, b)
+  }
+  return request.headers.get('x-gc-proxied') !== '1'
+}
+
 /** GET /api/posts/:slug（:slug 为纯数字且已登录时按 id 查，便于管理端编辑器）。 */
 export function getPost(context: RouteContext): Response {
   const param = context.params.slug ?? ''
   const authed = isAuthenticated(context.request)
+  if (!authed && !hasBuildAccess(context.request)) {
+    throw new ApiError(403, 'full_content_forbidden', {
+      hint: '完整正文仅对管理端登录态或构建期 x-gc-build-token 开放',
+    })
+  }
   const row =
     authed && /^\d+$/.test(param)
       ? getPostById(Number(param))
       : getPostBySlug(param)
 
   if (!row) throw notFound()
+  // 构建令牌只能取已发布文章，不能借机读草稿。
   if (row.status !== 'published' && !authed) throw notFound()
   return json(toPost(row))
 }

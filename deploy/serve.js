@@ -32,16 +32,31 @@ const MIME = {
  * 注意：这些头客户端可以伪造，所以**只有当本网关确实是链路中最后
  * 一跳可信代理时**才该采信。本站是自建单机部署，成立。
  */
+const TRUSTED_PROXIES = new Set(
+  (process.env.GC_TRUSTED_PROXIES || '')
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean),
+);
+
+function normalizeIp(value) {
+  return String(value || '').trim().replace(/^::ffff:/, '');
+}
+
 function clientIp(req) {
+  const socketIp = normalizeIp(req.socket.remoteAddress);
+  // 默认沿用历史行为（信任反代头）；配置 GC_TRUSTED_PROXIES 后，只有来自
+  // 白名单反代（或未命中的直连）才采用转发头，防止直连 8090 伪造 X-Real-IP
+  // 绕过限速。
+  const trustHeaders = TRUSTED_PROXIES.size === 0 || TRUSTED_PROXIES.has(socketIp);
+  if (!trustHeaders) return socketIp;
   const h = req.headers;
   const raw =
     (typeof h['cf-connecting-ip'] === 'string' && h['cf-connecting-ip']) ||
     (typeof h['x-real-ip'] === 'string' && h['x-real-ip']) ||
     (typeof h['x-forwarded-for'] === 'string' && h['x-forwarded-for'].split(',')[0]) ||
-    req.socket.remoteAddress ||
-    '';
-  // IPv4-mapped IPv6（::ffff:1.2.3.4）还原成 IPv4，否则 geo 库匹配不上
-  return String(raw).trim().replace(/^::ffff:/, '');
+    socketIp;
+  return normalizeIp(raw);
 }
 
 function proxy(req, res) {
@@ -50,6 +65,9 @@ function proxy(req, res) {
   // 不注入的话所有访客在 admin 看来都是 127.0.0.1，
   // UV 永远是 1、地区统计全错。
   headers['x-gc-client-ip'] = clientIp(req);
+  // 标记该请求经过公开网关，这样 admin 的全文接口在未配置 build token 时
+  // 也不会把本机直连构建的权限误给公网匿名请求。
+  headers['x-gc-proxied'] = '1';
 
   const opts = {
     host: ADMIN.host, port: ADMIN.port, method: req.method,
@@ -162,6 +180,115 @@ function flushHits() {
 const hitTimer = setInterval(flushHits, HIT_FLUSH_MS);
 hitTimer.unref();
 
+// ---------------------------------------------------------------------------
+// P0 反爬虫：AI 爬虫 UA 拦截 + 按 IP 的路径限速
+// ---------------------------------------------------------------------------
+// 说明：UA 规则与 apps/blog/src/pages/robots.txt.ts 的 AI_AGENTS 对齐；
+// robots 只是声明，这里才是真正的 403 执行点。限速用内存 token bucket，
+// 单机部署足够；重启清零是预期行为。
+const AI_BLOCK_UA = /(?:GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-SearchBot|Claude-User|Claude-Web|anthropic-ai|PerplexityBot|Perplexity-User|Google-Extended|Applebot-Extended|CCBot|cohere-ai|Meta-ExternalAgent|Meta-ExternalFetcher|Amazonbot|Bytespider|YouBot|DuckAssistBot|MistralAI-User|AI2Bot|Diffbot|Omgilibot|ImagesiftBot|PanguBot)/i;
+
+function blockAiCrawler(req, res) {
+  const pathname = (req.url || '/').split('?')[0] || '/';
+  // robots.txt 本身要让他们拿到 Disallow 声明（也方便排障），不拦。
+  if (pathname === '/robots.txt') return false;
+  const ua = String(req.headers['user-agent'] || '');
+  if (AI_BLOCK_UA.test(ua)) {
+    res.writeHead(403, {
+      'content-type': 'text/plain; charset=utf-8',
+      'cache-control': 'no-store',
+    });
+    res.end('Forbidden: AI crawlers are not allowed.\n');
+    return true;
+  }
+  return false;
+}
+
+const RATE_LIMIT_ENABLED = process.env.GC_RATE_LIMIT !== '0';
+const RATE_RULES = {
+  page: { capacity: 20, perSec: 30 / 60 },       // 30 次/分钟，burst 20
+  search: { capacity: 80, perSec: 120 / 60 },    // 已知搜索引擎 UA（P1 再做 rDNS 验证）
+  feed: { capacity: 4, perSec: 6 / 60 },         // RSS / sitemap
+  api: { capacity: 15, perSec: 20 / 60 },        // 公共 API
+  uploads: { capacity: 60, perSec: 120 / 60 },   // 图片 / 视频
+};
+const buckets = new Map();
+const SEARCH_ENGINE_UA = /(?:Googlebot|bingbot|Baiduspider|YandexBot|DuckDuckBot|Applebot)\b/i;
+
+function takeToken(key, rule) {
+  const now = Date.now();
+  let b = buckets.get(key);
+  if (!b) {
+    b = { tokens: rule.capacity, last: now };
+    buckets.set(key, b);
+  } else {
+    const elapsed = Math.max(0, (now - b.last) / 1000);
+    b.tokens = Math.min(rule.capacity, b.tokens + elapsed * rule.perSec);
+    b.last = now;
+  }
+  if (b.tokens >= 1) {
+    b.tokens -= 1;
+    return true;
+  }
+  return false;
+}
+
+function enforceRateLimit(req, res) {
+  if (!RATE_LIMIT_ENABLED) return false;
+  const pathname = (req.url || '/').split('?')[0] || '/';
+  if (pathname === '/robots.txt' || pathname === '/favicon.ico' || pathname === '/favicon.svg') return false;
+
+  let kind = 'page';
+  if (pathname.startsWith('/api/')) kind = 'api';
+  else if (pathname.startsWith('/uploads/')) kind = 'uploads';
+  else if (
+    pathname === '/rss.xml' ||
+    pathname === '/llms.txt' ||
+    pathname.startsWith('/sitemap') ||
+    pathname.startsWith('/feed')
+  ) kind = 'feed';
+  else {
+    const ext = path.extname(pathname).toLowerCase();
+    // _astro/_tex/图片/字体等静态资源不占内容抓取额度
+    if (ext && ext !== '.html') return false;
+  }
+
+  const ua = String(req.headers['user-agent'] || '');
+  const isSearchEngine = SEARCH_ENGINE_UA.test(ua);
+  const rule =
+    isSearchEngine && (kind === 'page' || kind === 'feed') ? RATE_RULES.search : RATE_RULES[kind];
+  const ip = clientIp(req) || 'unknown';
+  const key = `${kind}:${ip}`;
+  if (takeToken(key, rule)) return false;
+
+  res.writeHead(429, {
+    'content-type': 'text/plain; charset=utf-8',
+    'cache-control': 'no-store',
+    'retry-after': '60',
+  });
+  res.end('Too Many Requests: please slow down.\n');
+  return true;
+}
+
+// 清理长时间不活跃的限速桶，避免内存无上限增长。
+const rateCleanupTimer = setInterval(() => {
+  const cutoff = Date.now() - 10 * 60 * 1000;
+  for (const [key, bucket] of buckets) {
+    if (bucket.last < cutoff) buckets.delete(key);
+  }
+  if (buckets.size > 50000) {
+    // 极端情况下保留最近使用的一半，防止 Map 无限膨胀。
+    const keep = Math.floor(buckets.size / 2);
+    let removed = 0;
+    for (const key of buckets.keys()) {
+      buckets.delete(key);
+      removed += 1;
+      if (removed >= keep) break;
+    }
+  }
+}, 60 * 1000);
+rateCleanupTimer.unref();
+
 function serveStatic(req, res) {
   let p = decodeURIComponent((req.url || '/').split('?')[0]);
   if (p.endsWith('/')) p += 'index.html';
@@ -210,6 +337,8 @@ function sendFile(res, file, code = 200) {
 
 // ---- 8090: 博客 + API ----
 http.createServer((req, res) => {
+  if (blockAiCrawler(req, res)) return;
+  if (enforceRateLimit(req, res)) return;
   const u = req.url || '/';
   if (u.startsWith('/api/') || u.startsWith('/uploads/')) return proxy(req, res);
   recordEdgeHit(req, res);

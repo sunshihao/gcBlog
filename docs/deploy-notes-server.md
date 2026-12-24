@@ -130,6 +130,12 @@ UPLOAD_DIR=/root/gcBlog/apps/admin/data/uploads
 # 构建期：静态站去哪里取数（服务端，走回环）
 BLOG_API_URL=http://127.0.0.1:3000
 
+# 构建期全文接口令牌：GET /api/posts/:slug 的 content_md 只对管理端登录态
+# 或带 x-gc-build-token 的构建请求开放，防止爬虫遍历 API 拉全文。
+# 建议用 `openssl rand -hex 32` 生成；admin 与博客构建共用（rebuild-if-changed.sh
+# 会自动从 .env.admin 读取，也可以把同一行写进 .env.blog）。
+GC_BUILD_TOKEN=<随机长串>
+
 # 浏览器侧：必须写公网可访问的源，否则点赞/留言/图片全坏（见 §10-1）
 PUBLIC_API_URL=https://dhc.ink
 
@@ -442,3 +448,23 @@ done
 - **管理端密码**：默认 `admin`，已在 `.env.admin` 改成强口令；修改后需把 `ADMIN_PASSWORD` 同步给所有使用方并重启。
 - **`state.db` / `blog.db` / `.env.admin` 不入库**：换机器要单独拷。
 - **`ALLOWED_ORIGINS` 与 `SITE_URL` 必须与真实访问域名/协议一致**，换域名时两处一起改，否则写操作全 403。
+
+
+---
+
+## 反爬虫网关（deploy/serve.js，P0）
+
+`deploy/serve.js` 对公开入口 8090 做两层处理：
+
+- **AI 爬虫 UA 拦截**：GPTBot / ClaudeBot / CCBot / Bytespider / PerplexityBot / Diffbot 等
+  与 `apps/blog/src/pages/robots.txt.ts` 的 AI_AGENTS 对齐，返回 `403`（`/robots.txt` 仍可读）；
+- **按 IP 的路径限速**（内存 token bucket）：HTML 30 次/分（burst 20）、RSS/sitemap 6 次/分、
+  `/api/*` 20 次/分、`/uploads/*` 120 次/分，越限 `429 + Retry-After: 60`；
+  静态资源（`_astro/`、`_tex/`、图片字体等）不占额度。
+- 可选环境变量：
+  - `GC_RATE_LIMIT=0`：临时关闭限速（排障用）；
+  - `GC_TRUSTED_PROXIES=118.89.85.82`：只有这些反代来源才采信 `X-Real-IP` / `X-Forwarded-For`，
+    否则使用 socket IP（防直连 8090 伪造 IP 绕过限速；未设置时保持历史信任行为）。
+
+`robots.txt` 同时已加 `Disallow: /api/`。完整正文接口 `GET /api/posts/:slug` 需要管理端登录态
+或 `x-gc-build-token: $GC_BUILD_TOKEN`，否则 403。

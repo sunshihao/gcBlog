@@ -24,12 +24,20 @@ export const serverApiBase = (
   'http://127.0.0.1:3000'
 ).replace(/\/+$/, '');
 
+/** 构建期调用完整正文接口的令牌（admin 的 GC_BUILD_TOKEN）。 */
+function buildHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { accept: 'application/json' };
+  const token = (process.env.BLOG_API_TOKEN || process.env.GC_BUILD_TOKEN || '').trim();
+  if (token) headers['x-gc-build-token'] = token;
+  return headers;
+}
+
 async function request<T>(path: string): Promise<T> {
   const url = `${serverApiBase}${path}`;
   let response: Response;
   try {
     response = await fetch(url, {
-      headers: { accept: 'application/json' },
+      headers: buildHeaders(),
       signal: AbortSignal.timeout(15_000),
       // Node 的 fetch 默认会缓存响应。dev 下 admin 新增/改名文章后，
       // getStaticPaths 必须立刻看到新列表，否则新文章 404
