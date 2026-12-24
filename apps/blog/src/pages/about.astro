@@ -8,32 +8,41 @@ const siteTitle = theme.basic.site_title;
 const cssDemos = [
   {
     title: '极光渐变球',
-    hint: '旋转的锥形渐变极光，加上三个呼吸浮动的玻璃球。',
+    hint: '旋转的锥形渐变环，加上三个高对比的描边玻璃球。',
     css: `.demo-aurora {
   position: relative;
   width: 100%;
   height: 190px;
   overflow: hidden;
   border-radius: 16px;
-  background: #0b1020;
+  background: radial-gradient(circle at 50% 50%, #18213d 0, #0b1020 68%);
   isolation: isolate;
 }
 .demo-aurora::before {
   content: "";
   position: absolute;
-  inset: -80%;
-  background: conic-gradient(from 0deg, #00e5ff, #7c3aed, #ff3d81, #ffd166, #00e5ff);
-  filter: blur(28px);
-  opacity: .85;
+  left: 50%;
+  top: 50%;
+  width: 152px;
+  height: 152px;
+  margin: -76px 0 0 -76px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #00e5ff, #3b82f6, #8b5cf6, #ec4899, #f59e0b, #00e5ff);
+  -webkit-mask-image: radial-gradient(circle, transparent 55%, #000 56% 82%, transparent 83%);
+  mask-image: radial-gradient(circle, transparent 55%, #000 56% 82%, transparent 83%);
   animation: aurora-spin 8s linear infinite;
 }
 .demo-aurora::after {
   content: "";
   position: absolute;
-  inset: 22% 18%;
+  left: 50%;
+  top: 50%;
+  width: 74px;
+  height: 74px;
+  margin: -37px 0 0 -37px;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, .9), rgba(255, 255, 255, 0) 58%);
-  mix-blend-mode: screen;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0 10%, #7dd3fc 11% 34%, #3b82f6 35% 70%, #312e81 100%);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .35);
   animation: aurora-pulse 3s ease-in-out infinite;
 }
 .demo-aurora [data-demo-child] {
@@ -44,28 +53,28 @@ const cssDemos = [
   height: 42px;
   min-height: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, .14);
-  border: 1px solid rgba(255, 255, 255, .35);
+  background: rgba(11, 16, 32, .72);
+  border: 1.5px solid rgba(255, 255, 255, .85);
   color: #fff;
-  backdrop-filter: blur(6px);
+  font-weight: 700;
   animation: aurora-float 4s ease-in-out infinite;
 }
 .demo-aurora [data-demo-child]:nth-child(2) { animation-delay: -1.3s; }
 .demo-aurora [data-demo-child]:nth-child(3) { animation-delay: -2.6s; }
 @keyframes aurora-spin { to { transform: rotate(360deg); } }
-@keyframes aurora-pulse { 50% { transform: scale(1.15); opacity: .65; } }
-@keyframes aurora-float { 50% { transform: translateY(-12px) scale(1.08); } }`,
+@keyframes aurora-pulse { 50% { transform: scale(1.12); } }
+@keyframes aurora-float { 50% { transform: translateY(-12px) scale(1.06); } }`,
   },
   {
     title: '轨道脉冲',
-    hint: '三个发光球体绕核心公转，速度与方向各不相同。',
+    hint: '三个高饱和球体绕核心公转，速度与方向各不相同。',
     css: `.demo-orbit {
   position: relative;
   width: 100%;
   height: 200px;
   overflow: hidden;
   border-radius: 16px;
-  background: radial-gradient(circle at center, #151c33 0, #0b1020 70%);
+  background: radial-gradient(circle at center, #141c36 0, #0b1020 70%);
 }
 .demo-orbit::before {
   content: "";
@@ -76,8 +85,8 @@ const cssDemos = [
   height: 156px;
   margin: -78px 0 0 -78px;
   border-radius: 50%;
-  border: 1px dashed rgba(125, 211, 252, .5);
-  border-top-color: rgba(125, 211, 252, .95);
+  border: 1px dashed rgba(125, 211, 252, .55);
+  border-top-color: #7dd3fc;
   animation: orbit-ring 6s linear infinite;
 }
 .demo-orbit::after {
@@ -85,41 +94,39 @@ const cssDemos = [
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 22px;
-  height: 22px;
-  margin: -11px 0 0 -11px;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 22px #7dd3fc, 0 0 60px #6366f1;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(125, 211, 252, .45), 0 0 0 7px rgba(99, 102, 241, .22);
   animation: orbit-core 2s ease-in-out infinite;
 }
 .demo-orbit [data-demo-child] {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   min-height: 0;
-  margin: -17px 0 0 -17px;
+  margin: -19px 0 0 -19px;
+  border: 1px solid rgba(255, 255, 255, .6);
   border-radius: 50%;
   color: transparent;
-  background: radial-gradient(circle at 35% 30%, #bae6fd, #38bdf8 45%, #6366f1 100%);
-  box-shadow: 0 0 18px rgba(56, 189, 248, .75);
+  background: radial-gradient(circle at 35% 30%, #ffffff 0 7%, #7dd3fc 8% 32%, #2563eb 33% 100%);
   animation: orbit 4s linear infinite;
 }
 .demo-orbit [data-demo-child]:nth-child(2) {
-  background: radial-gradient(circle at 35% 30%, #fbcfe8, #ec4899 45%, #7c3aed 100%);
-  box-shadow: 0 0 18px rgba(236, 72, 153, .7);
+  background: radial-gradient(circle at 35% 30%, #ffffff 0 7%, #f9a8d4 8% 32%, #db2777 33% 100%);
   animation-duration: 6s;
   animation-direction: reverse;
 }
 .demo-orbit [data-demo-child]:nth-child(3) {
-  background: radial-gradient(circle at 35% 30%, #fef08a, #f59e0b 45%, #ef4444 100%);
-  box-shadow: 0 0 18px rgba(250, 204, 21, .65);
+  background: radial-gradient(circle at 35% 30%, #ffffff 0 7%, #fde68a 8% 32%, #d97706 33% 100%);
   animation-duration: 8s;
 }
 @keyframes orbit-ring { to { transform: rotate(360deg); } }
-@keyframes orbit-core { 50% { transform: scale(1.35); opacity: .7; } }
+@keyframes orbit-core { 50% { transform: scale(1.25); } }
 @keyframes orbit {
   from { transform: rotate(0deg) translateX(78px) rotate(0deg); }
   to { transform: rotate(360deg) translateX(78px) rotate(-360deg); }
@@ -127,7 +134,7 @@ const cssDemos = [
   },
   {
     title: '流体色块',
-    hint: '用 border-radius 与关键帧让三团流体不断变形、混合。',
+    hint: '用 border-radius 与关键帧让三团流体不断变形、相互穿插。',
     css: `.demo-liquid {
   position: relative;
   width: 100%;
@@ -141,27 +148,26 @@ const cssDemos = [
   width: 110px;
   height: 110px;
   min-height: 0;
+  border: 1px solid rgba(255, 255, 255, .22);
   border-radius: 42% 58% 63% 37% / 45% 38% 62% 55%;
-  filter: blur(1px);
-  mix-blend-mode: screen;
   animation: blob 7s ease-in-out infinite;
 }
 .demo-liquid [data-demo-child]:nth-child(1) {
   left: 8%;
   top: 15%;
-  background: linear-gradient(135deg, #22d3ee, #3b82f6);
+  background: linear-gradient(135deg, #22d3ee, #2563eb);
 }
 .demo-liquid [data-demo-child]:nth-child(2) {
   right: 8%;
   top: 20%;
-  background: linear-gradient(135deg, #a855f7, #ec4899);
+  background: linear-gradient(135deg, #c084fc, #db2777);
   animation-delay: -2.3s;
   animation-duration: 8s;
 }
 .demo-liquid [data-demo-child]:nth-child(3) {
   left: 35%;
   bottom: -18%;
-  background: linear-gradient(135deg, #f59e0b, #ef4444);
+  background: linear-gradient(135deg, #fbbf24, #dc2626);
   animation-delay: -4.2s;
   animation-duration: 9s;
 }
