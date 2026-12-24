@@ -849,7 +849,7 @@ body.has-hero main {
    texture/atmosphere shows through and the uncovered bands beside a
    fitted video stay softer than flat pure white. */
 :root[data-theme="light"] .home-hero {
-  background: color-mix(in srgb, var(--bg-deep) 72%, transparent);
+  background-color: color-mix(in srgb, var(--bg-deep) 72%, transparent);
 }
 
 :root[data-theme="light"] .home-hero__scrim {
