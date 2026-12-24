@@ -268,6 +268,151 @@ function currentTheme(): PreviewTheme {
   return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 }
 
+function escapeCssText(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** 轻量 CSS 高亮：只负责把语法 token 映射到站点已有的 hljs-* 配色。 */
+function highlightCss(source: string): string {
+  const out: string[] = [];
+  const n = source.length;
+  let i = 0;
+  let expectDecl = false;
+  let inValue = false;
+  const emit = (cls: string, text: string): void => {
+    out.push(cls ? `<span class="${cls}">${escapeCssText(text)}</span>` : escapeCssText(text));
+  };
+  while (i < n) {
+    const ch = source[i];
+    if (/\s/.test(ch)) {
+      out.push(escapeCssText(ch));
+      i += 1;
+      continue;
+    }
+    if (ch === '/' && source[i + 1] === '*') {
+      let end = source.indexOf('*/', i + 2);
+      end = end === -1 ? n : end + 2;
+      emit('hljs-comment', source.slice(i, end));
+      i = end;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      let end = i + 1;
+      while (end < n && source[end] !== ch) {
+        if (source[end] === '\\') end += 1;
+        end += 1;
+      }
+      end = Math.min(n, end + 1);
+      emit('hljs-string', source.slice(i, end));
+      i = end;
+      continue;
+    }
+    if (ch === '@') {
+      const m = source.slice(i).match(/^@[\w-]+/);
+      if (m) {
+        emit('hljs-keyword', m[0]);
+        i += m[0].length;
+        continue;
+      }
+    }
+    if (ch === '{') {
+      out.push('{');
+      expectDecl = true;
+      inValue = false;
+      i += 1;
+      continue;
+    }
+    if (ch === '}') {
+      out.push('}');
+      expectDecl = false;
+      inValue = false;
+      i += 1;
+      continue;
+    }
+    if (ch === ';') {
+      out.push(';');
+      expectDecl = true;
+      inValue = false;
+      i += 1;
+      continue;
+    }
+    if (expectDecl && !inValue) {
+      const m = source.slice(i).match(/^(--?[a-zA-Z][\w-]*|[a-zA-Z][\w-]*)\s*:/);
+      if (m) {
+        emit('hljs-attribute', m[1]);
+        out.push(escapeCssText(m[0].slice(m[1].length)));
+        i += m[0].length;
+        expectDecl = false;
+        inValue = true;
+        continue;
+      }
+      expectDecl = false;
+    }
+    if (inValue) {
+      const num = source.slice(i).match(/^(?:#[0-9a-fA-F]{3,8}|\d*\.?\d+(?:%|[a-zA-Z]+)?)/);
+      if (num) {
+        emit('hljs-number', num[0]);
+        i += num[0].length;
+        continue;
+      }
+      const fn = source.slice(i).match(/^([a-zA-Z-]+)(?=\()/);
+      if (fn) {
+        emit('hljs-built_in', fn[1]);
+        i += fn[1].length;
+        continue;
+      }
+      const word = source.slice(i).match(/^[a-zA-Z-]+/);
+      if (word) {
+        out.push(escapeCssText(word[0]));
+        i += word[0].length;
+        continue;
+      }
+      out.push(escapeCssText(ch));
+      i += 1;
+      continue;
+    }
+    if (ch === '.') {
+      const m = source.slice(i).match(/^\.[\w-]+/);
+      if (m) {
+        emit('hljs-selector-class', m[0]);
+        i += m[0].length;
+        continue;
+      }
+    }
+    if (ch === '#') {
+      const m = source.slice(i).match(/^#[\w-]+/);
+      if (m) {
+        emit('hljs-selector-id', m[0]);
+        i += m[0].length;
+        continue;
+      }
+    }
+    if (ch === ':') {
+      const m = source.slice(i).match(/^::?[\w-]+(?:\([^)]*\))?/);
+      if (m) {
+        emit('hljs-selector-pseudo', m[0]);
+        i += m[0].length;
+        continue;
+      }
+    }
+    const tag = source.slice(i).match(/^[a-zA-Z][\w-]*/);
+    if (tag) {
+      emit('hljs-selector-tag', tag[0]);
+      i += tag[0].length;
+      continue;
+    }
+    const num = source.slice(i).match(/^\d*\.?\d+(?:%|[a-zA-Z]+)?/);
+    if (num) {
+      emit('hljs-number', num[0]);
+      i += num[0].length;
+      continue;
+    }
+    out.push(escapeCssText(ch));
+    i += 1;
+  }
+  return out.join('');
+}
+
 function codeSource(pre: HTMLElement): string {
   const code = pre.querySelector('code');
   if (!code) return '';
@@ -318,12 +463,25 @@ function upgradeCssWindow(
 
   const editorPane = document.createElement('div');
   editorPane.className = 'css-live__editor';
+  const mirror = document.createElement('pre');
+  mirror.className = 'css-live__mirror';
+  mirror.setAttribute('aria-hidden', 'true');
+  const mirrorCode = document.createElement('code');
+  mirrorCode.className = 'css-live__code hljs language-css';
+  mirrorCode.innerHTML = highlightCss(original);
+  mirror.appendChild(mirrorCode);
   const textarea = document.createElement('textarea');
   textarea.className = 'css-live__input';
   textarea.value = original;
   textarea.spellcheck = false;
   textarea.wrap = 'off';
   textarea.setAttribute('aria-label', 'CSS 代码，可直接编辑');
+  const syncMirror = (): void => {
+    mirror.scrollTop = textarea.scrollTop;
+    mirror.scrollLeft = textarea.scrollLeft;
+  };
+  textarea.addEventListener('scroll', syncMirror);
+  editorPane.appendChild(mirror);
   editorPane.appendChild(textarea);
 
   const previewPane = document.createElement('div');
@@ -384,12 +542,43 @@ function upgradeCssWindow(
   layoutButton.addEventListener('click', () => {
     applyLayout(layout === 'side' ? 'stack' : 'side');
   });
+
+  const previewToggle = document.createElement('button');
+  previewToggle.type = 'button';
+  previewToggle.className = 'code-window__button code-window__preview-toggle';
+  const eyeIcon =
+    '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true" focusable="false">' +
+    '<path d="M1.7 8s2.4-4.2 6.3-4.2S14.3 8 14.3 8s-2.4 4.2-6.3 4.2S1.7 8 1.7 8Z"/>' +
+    '<circle cx="8" cy="8" r="1.9"/></svg>';
+  const eyeOffIcon =
+    '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true" focusable="false">' +
+    '<path d="M1.7 8s2.4-4.2 6.3-4.2S14.3 8 14.3 8s-2.4 4.2-6.3 4.2S1.7 8 1.7 8Z"/>' +
+    '<circle cx="8" cy="8" r="1.9"/><path d="M2.4 2.4l11.3 11.3"/></svg>';
+  let previewEnabled = true;
+  const applyPreview = (enabled: boolean): void => {
+    previewEnabled = enabled;
+    live.classList.toggle('css-live--no-preview', !enabled);
+    previewToggle.innerHTML = enabled ? eyeIcon : eyeOffIcon;
+    previewToggle.setAttribute('aria-pressed', String(enabled));
+    const label = enabled ? '关闭实时预览' : '开启实时预览';
+    previewToggle.title = label;
+    previewToggle.setAttribute('aria-label', label);
+    layoutButton.hidden = !enabled;
+  };
+  applyPreview(true);
+  previewToggle.addEventListener('click', () => {
+    applyPreview(!previewEnabled);
+    syncMirror();
+  });
+
   const actions = win.querySelector('.code-window__actions');
   if (actions) {
     const copyButton = actions.querySelector('[data-code-copy], .code-window__copy');
     if (copyButton && copyButton.parentNode === actions) {
-      copyButton.insertAdjacentElement('afterend', layoutButton);
+      copyButton.insertAdjacentElement('afterend', previewToggle);
+      previewToggle.insertAdjacentElement('afterend', layoutButton);
     } else {
+      actions.appendChild(previewToggle);
       actions.appendChild(layoutButton);
     }
   }
@@ -401,6 +590,8 @@ function upgradeCssWindow(
     // Keep the hidden original block in sync so the existing "复制" button
     // copies the edited CSS, not the build-time snippet.
     if (codeEl) codeEl.textContent = css;
+    mirrorCode.innerHTML = highlightCss(css);
+    syncMirror();
     frame.srcdoc = buildCssPreviewDocument(css, currentTheme());
     resetButton.hidden = css === original;
   };

@@ -1375,6 +1375,7 @@ html[data-tag-colors="true"] .tag-pill[data-tag-color]:hover {
   display: block;
   position: relative;
   z-index: 0;
+  height: 100%;
 }
 
 .post-item--cover .cover-image {
@@ -2797,7 +2798,8 @@ body.sidebar-open {
 
 /* 预览布局切换：只显示布局图标（左右/上下），文字保留在 title/aria-label。 */
 .code-window__layout,
-.code-window__copy {
+.code-window__copy,
+.code-window__preview-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2806,7 +2808,8 @@ body.sidebar-open {
 }
 
 .code-window__layout svg,
-.code-window__copy svg {
+.code-window__copy svg,
+.code-window__preview-toggle svg {
   display: block;
 }
 
@@ -2927,14 +2930,57 @@ body.sidebar-open {
   }
 }
 
+.css-live--no-preview {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+.css-live--no-preview .css-live__preview {
+  display: none;
+}
+
+.css-live--no-preview .css-live__editor {
+  border-right: 0 !important;
+  border-bottom: 0;
+}
+
 .css-live__editor {
+  position: relative;
   display: flex;
   min-width: 0;
   border-bottom: 1px solid var(--border-subtle);
   background: transparent;
 }
 
+/* 语法高亮镜像层：透明文字 textarea 叠在带 hljs token 的 pre 上。 */
+.css-live__mirror {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  overflow: hidden;
+  pointer-events: none;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.65;
+  tab-size: 2;
+  white-space: pre;
+  color: var(--text);
+}
+
+.css-live__mirror code {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  line-height: inherit;
+  white-space: pre;
+}
+
 .css-live__input {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   min-height: 17rem;
@@ -2945,7 +2991,8 @@ body.sidebar-open {
   outline: none;
   resize: vertical;
   background: transparent;
-  color: var(--text);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
   font-family: var(--font-mono);
   font-size: 0.78rem;
   line-height: 1.65;
@@ -2953,6 +3000,11 @@ body.sidebar-open {
   white-space: pre;
   overflow: auto;
   caret-color: var(--accent);
+}
+
+.css-live__input::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: transparent;
 }
 
 .css-live__input:focus {

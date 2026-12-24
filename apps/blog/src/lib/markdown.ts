@@ -71,6 +71,19 @@ function slugify(text: string): string {
 
 function highlightCode(code: string, lang: string | undefined): string {
   const requested = (lang ?? '').trim().split(/\s+/)[0].toLowerCase();
+  if (!requested) {
+    // 未标语言的代码块按常见语言自动识别，避免整块退化为纯文本。
+    return hljs.highlightAuto(code, [
+      'css',
+      'javascript',
+      'typescript',
+      'java',
+      'kotlin',
+      'json',
+      'bash',
+      'xml',
+    ]).value;
+  }
   const language = LANGUAGE_ALIASES[requested] || requested;
   const resolved = language && hljs.getLanguage(language) ? language : 'plaintext';
   return hljs.highlight(code, { language: resolved }).value;
