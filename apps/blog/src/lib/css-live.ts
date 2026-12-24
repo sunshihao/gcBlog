@@ -98,7 +98,8 @@ function looksLikeCss(source: string): boolean {
   const text = source.trim();
   if (!text || !text.includes('{') || !text.includes('}')) return false;
   if (/<\/?[a-z][^>]*>/i.test(text)) return false;
-  if (/\b(?:function|const|let|var|import|export|return|=>)\b/.test(text)) return false;
+  // 注意不能把 CSS 的 var(--x) / @import 误判成 JS 关键字。
+  if (/\b(?:function|const|let|return)\b|=>|\bvar\s+[A-Za-z_$]/.test(text)) return false;
   if (/^[[{]/.test(text)) return false; // JSON / object literal
   const hasDeclaration = /(?:^|\n)\s*(?:--)?[a-zA-Z-]+\s*:\s*[^;{\n]+;/.test(text);
   const hasRule = /(?:^|\n|})\s*[^\s{}][^{}]*\{/.test(text);

@@ -7,183 +7,135 @@ const siteTitle = theme.basic.site_title;
 
 const cssDemos = [
   {
-    title: '极光渐变球',
-    hint: '旋转的锥形渐变环，加上三个高对比的描边玻璃球。',
-    css: `.demo-aurora {
-  position: relative;
-  width: 100%;
-  height: 190px;
-  overflow: hidden;
-  border-radius: 16px;
-  background: radial-gradient(circle at 50% 50%, #18213d 0, #0b1020 68%);
-  isolation: isolate;
+    title: '淡入淡出 / 滑入 / 心跳',
+    hint: '最常用的透明度、位移与缩放动画；改改时长、缓动或关键帧试试。',
+    css: `:root {
+  --brand: #3563e9;
 }
-.demo-aurora::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 152px;
-  height: 152px;
-  margin: -76px 0 0 -76px;
-  border-radius: 50%;
-  background: conic-gradient(from 0deg, #00e5ff, #3b82f6, #8b5cf6, #ec4899, #f59e0b, #00e5ff);
-  -webkit-mask-image: radial-gradient(circle, transparent 55%, #000 56% 82%, transparent 83%);
-  mask-image: radial-gradient(circle, transparent 55%, #000 56% 82%, transparent 83%);
-  animation: aurora-spin 8s linear infinite;
+[data-demo-child] {
+  display: none;
 }
-.demo-aurora::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 74px;
-  height: 74px;
-  margin: -37px 0 0 -37px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #ffffff 0 10%, #7dd3fc 11% 34%, #3b82f6 35% 70%, #312e81 100%);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, .35);
-  animation: aurora-pulse 3s ease-in-out infinite;
+.fade {
+  width: 50px;
+  height: 50px;
+  margin: 0 auto;
+  border-radius: 8px;
+  background: var(--brand);
+  animation: fade 1.5s ease-in-out infinite alternate;
 }
-.demo-aurora [data-demo-child] {
-  position: relative;
-  z-index: 1;
-  flex: 0 0 auto;
-  width: 42px;
-  height: 42px;
-  min-height: 0;
-  border-radius: 50%;
-  background: rgba(11, 16, 32, .72);
-  border: 1.5px solid rgba(255, 255, 255, .85);
-  color: #fff;
-  font-weight: 700;
-  animation: aurora-float 4s ease-in-out infinite;
+.slide {
+  width: 50px;
+  height: 50px;
+  margin: 0 auto;
+  border-radius: 8px;
+  background: var(--brand);
+  animation: slide 2s ease-out infinite;
 }
-.demo-aurora [data-demo-child]:nth-child(2) { animation-delay: -1.3s; }
-.demo-aurora [data-demo-child]:nth-child(3) { animation-delay: -2.6s; }
-@keyframes aurora-spin { to { transform: rotate(360deg); } }
-@keyframes aurora-pulse { 50% { transform: scale(1.12); } }
-@keyframes aurora-float { 50% { transform: translateY(-12px) scale(1.06); } }`,
-  },
-  {
-    title: '轨道脉冲',
-    hint: '三个高饱和球体绕核心公转，速度与方向各不相同。',
-    css: `.demo-orbit {
-  position: relative;
-  width: 100%;
-  height: 200px;
-  overflow: hidden;
-  border-radius: 16px;
-  background: radial-gradient(circle at center, #141c36 0, #0b1020 70%);
+.pulse {
+  width: 50px;
+  height: 50px;
+  margin: 0 auto;
+  border-radius: 8px;
+  background: var(--brand);
+  animation: pulse 1.2s ease-in-out infinite;
 }
-.demo-orbit::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 156px;
-  height: 156px;
-  margin: -78px 0 0 -78px;
-  border-radius: 50%;
-  border: 1px dashed rgba(125, 211, 252, .55);
-  border-top-color: #7dd3fc;
-  animation: orbit-ring 6s linear infinite;
+@keyframes fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
-.demo-orbit::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 28px;
-  height: 28px;
-  margin: -14px 0 0 -14px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(125, 211, 252, .45), 0 0 0 7px rgba(99, 102, 241, .22);
-  animation: orbit-core 2s ease-in-out infinite;
+@keyframes slide {
+  from { transform: translateX(-120px); opacity: 0; }
+  60%, to { transform: translateX(0); opacity: 1; }
 }
-.demo-orbit [data-demo-child] {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 38px;
-  height: 38px;
-  min-height: 0;
-  margin: -19px 0 0 -19px;
-  border: 1px solid rgba(255, 255, 255, .6);
-  border-radius: 50%;
-  color: transparent;
-  background: radial-gradient(circle at 35% 30%, #ffffff 0 7%, #7dd3fc 8% 32%, #2563eb 33% 100%);
-  animation: orbit 4s linear infinite;
-}
-.demo-orbit [data-demo-child]:nth-child(2) {
-  background: radial-gradient(circle at 35% 30%, #ffffff 0 7%, #f9a8d4 8% 32%, #db2777 33% 100%);
-  animation-duration: 6s;
-  animation-direction: reverse;
-}
-.demo-orbit [data-demo-child]:nth-child(3) {
-  background: radial-gradient(circle at 35% 30%, #ffffff 0 7%, #fde68a 8% 32%, #d97706 33% 100%);
-  animation-duration: 8s;
-}
-@keyframes orbit-ring { to { transform: rotate(360deg); } }
-@keyframes orbit-core { 50% { transform: scale(1.25); } }
-@keyframes orbit {
-  from { transform: rotate(0deg) translateX(78px) rotate(0deg); }
-  to { transform: rotate(360deg) translateX(78px) rotate(-360deg); }
+@keyframes pulse {
+  50% { transform: scale(1.3); }
 }`,
   },
   {
-    title: '流体色块',
-    hint: '用 border-radius 与关键帧让三团流体不断变形、相互穿插。',
-    css: `.demo-liquid {
-  position: relative;
-  width: 100%;
-  height: 190px;
+    title: '旋转加载 / 弹跳 / 抖动',
+    hint: '加载圈、弹跳与错误提示抖动；修改 animation 的时长或曲线会立刻生效。',
+    css: `:root {
+  --brand: #3563e9;
+}
+[data-demo-child] {
+  display: none;
+}
+.spin {
+  width: 40px;
+  height: 40px;
+  margin: 0 auto;
+  border-radius: 50%;
+  border: 5px solid #8884;
+  border-top-color: var(--brand);
+  animation: spin 1s linear infinite;
+}
+.bounce {
+  width: 50px;
+  height: 50px;
+  margin: 24px auto;
+  border-radius: 8px;
+  background: var(--brand);
+  animation: bounce .6s cubic-bezier(.3, 0, .7, 1) infinite alternate;
+}
+.shake {
+  width: 50px;
+  height: 50px;
+  margin: 0 auto;
+  border-radius: 8px;
+  background: var(--brand);
+  animation: shake .5s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes bounce {
+  from { transform: translateY(-30px); }
+  to { transform: translateY(20px); }
+}
+@keyframes shake {
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}`,
+  },
+  {
+    title: '打字机 / 悬停过渡',
+    hint: '逐帧 width 动画模拟打字；把鼠标移到方块上试试 hover 过渡。',
+    css: `:root {
+  --brand: #3563e9;
+}
+[data-demo-child] {
+  display: none;
+}
+.typing {
+  display: block;
+  width: 12ch;
+  height: 28px;
+  margin: 12px auto;
   overflow: hidden;
-  border-radius: 16px;
-  background: linear-gradient(135deg, #101827, #1e1b4b);
+  border-right: 2px solid var(--brand);
+  color: var(--brand);
+  font: 18px monospace;
+  line-height: 28px;
+  white-space: nowrap;
+  animation: typing 3s steps(12) infinite;
 }
-.demo-liquid [data-demo-child] {
-  position: absolute;
-  width: 110px;
-  height: 110px;
-  min-height: 0;
-  border: 1px solid rgba(255, 255, 255, .22);
-  border-radius: 42% 58% 63% 37% / 45% 38% 62% 55%;
-  animation: blob 7s ease-in-out infinite;
+.typing::after {
+  content: "Hello, CSS!!";
 }
-.demo-liquid [data-demo-child]:nth-child(1) {
-  left: 8%;
-  top: 15%;
-  background: linear-gradient(135deg, #22d3ee, #2563eb);
+.hover {
+  width: 50px;
+  height: 50px;
+  margin: 16px auto;
+  border-radius: 8px;
+  background: var(--brand);
+  transition: transform .3s, border-radius .3s;
 }
-.demo-liquid [data-demo-child]:nth-child(2) {
-  right: 8%;
-  top: 20%;
-  background: linear-gradient(135deg, #c084fc, #db2777);
-  animation-delay: -2.3s;
-  animation-duration: 8s;
+.hover:hover {
+  transform: scale(1.2) rotate(8deg);
+  border-radius: 50%;
 }
-.demo-liquid [data-demo-child]:nth-child(3) {
-  left: 35%;
-  bottom: -18%;
-  background: linear-gradient(135deg, #fbbf24, #dc2626);
-  animation-delay: -4.2s;
-  animation-duration: 9s;
-}
-@keyframes blob {
-  0%, 100% {
-    transform: translate(0, 0) rotate(0deg) scale(1);
-    border-radius: 42% 58% 63% 37% / 45% 38% 62% 55%;
-  }
-  33% {
-    transform: translate(18px, -16px) rotate(120deg) scale(1.12);
-    border-radius: 58% 42% 38% 62% / 55% 62% 38% 45%;
-  }
-  66% {
-    transform: translate(-12px, 14px) rotate(240deg) scale(.92);
-    border-radius: 48% 52% 45% 55% / 40% 50% 50% 60%;
-  }
+@keyframes typing {
+  from { width: 0; }
 }`,
   },
 ];
@@ -215,8 +167,8 @@ const cssDemos = [
 
         <h2>实时预览：改一改 CSS 看看</h2>
         <p>
-          下面三组动画不是截图，也不是视频——它们是这个页面里真实可编辑的代码块。直接改动数值、颜色或
-          <code>@keyframes</code>，右侧预览会立刻响应；这正是“代码块可以实时展示、实时渲染”的现场佐证。
+          下面三组都是日常最常用的 CSS 动画——不是截图，也不是视频，而是这个页面里真实可编辑的代码块。
+          直接改动数值、颜色或 <code>@keyframes</code>，右侧预览会立刻响应；这正是“代码块可以实时展示、实时渲染”的现场佐证。
         </p>
         {
           cssDemos.map((demo) => (
@@ -228,16 +180,10 @@ const cssDemos = [
           ))
         }
 
-        <h2>你可以这样阅读</h2>
-        <ul>
-          <li><a href="/">在首页</a>浏览最新与精选文章，或按标签归档翻阅。</li>
-          <li><a href="/search">搜索</a>标题、摘要与正文中的关键词。</li>
-          <li><a href="/rss.xml">订阅 RSS</a>，把更新交给你的阅读器。</li>
-        </ul>
+
 
         <h2>技术栈</h2>
         <ul>
-          <li>API 与管理端：Remix 3 + React 19，SQLite（better-sqlite3），markdown 由 marked 渲染。</li>
           <li>博客站：Astro 7 静态输出，构建期通过 HTTP 取数，零 UI 框架。</li>
           <li>评论、点赞与浏览量由 API 处理，页面本身是预先渲染的 HTML。</li>
         </ul>
