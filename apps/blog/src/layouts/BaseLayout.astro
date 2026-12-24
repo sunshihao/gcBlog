@@ -977,6 +977,38 @@ const htmlStyle = [
         var docRoot = document.documentElement;
         var proseRoot = document.querySelector('.prose');
 
+        // In-page anchor navigation (`#heading`, TOC, back-to-top, skip link).
+        // APlayer's global document click handler calls preventDefault() on
+        // anchors, so the browser's native fragment jump is swallowed even
+        // though the hash changes. Handle these links ourselves with an
+        // explicit scroll (hash updated via history API, no native jump).
+        document.addEventListener('click', function (event) {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          var link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+          if (!link || link.closest('.aplayer')) return;
+          var rawHref = link.getAttribute('href') || '';
+          if (rawHref.charAt(0) !== '#' || rawHref === '#') return;
+          if (event.defaultPrevented && !link.closest('.toc-card')) return;
+          var id;
+          try {
+            id = decodeURIComponent(rawHref.slice(1));
+          } catch (error) {
+            id = rawHref.slice(1);
+          }
+          var target = document.getElementById(id);
+          if (!target) return;
+          event.preventDefault();
+          var drawer = link.closest('.toc-card--drawer');
+          if (drawer) drawer.open = false;
+          var hash = '#' + encodeURIComponent(id);
+          if (history.pushState) history.pushState(null, '', hash);
+          var pad = parseFloat(getComputedStyle(docRoot).scrollPaddingTop) || 0;
+          var top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - pad);
+          var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          var smooth = docRoot.classList.contains('smooth-scroll') && !calm;
+          window.scrollTo({ top: top, behavior: smooth ? 'smooth' : 'auto' });
+        }, false);
+
         // External links open in a new tab when `enhance.external_new_tab`.
         if (docRoot.dataset.externalNewTab === 'true') {
           var externalLinks = document.querySelectorAll('a[href^="http"]');
@@ -1022,6 +1054,13 @@ const htmlStyle = [
           var codeFold = docRoot.dataset.codeFold === 'true';
           var canCopy = !!(navigator.clipboard && navigator.clipboard.writeText);
           var canRun = 'srcdoc' in document.createElement('iframe');
+          var copyIcon = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true" focusable="false"><rect x="5" y="5" width="8" height="8.5" rx="1.2"/><path d="M3.5 11V3.2A1.2 1.2 0 0 1 4.7 2h6.1"/></svg>';
+          var copyDoneIcon = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3 8.4 3.2 3.2L13 4.6"/></svg>';
+          var setCopyState = function (btn, done) {
+            btn.innerHTML = done ? copyDoneIcon : copyIcon;
+            btn.title = done ? '已复制' : '复制代码';
+            btn.setAttribute('aria-label', done ? '已复制' : '复制代码');
+          };
 
           var codeSource = function (pre) {
             var code = pre.querySelector('code');
@@ -1043,11 +1082,12 @@ const htmlStyle = [
               return;
             }
             button.hidden = false;
+            setCopyState(button, false);
             button.addEventListener('click', function () {
               navigator.clipboard.writeText(codeSource(pre)).then(function () {
-                button.textContent = '已复制';
+                setCopyState(button, true);
                 setTimeout(function () {
-                  button.textContent = '复制';
+                  setCopyState(button, false);
                 }, 1600);
               }, function () {
                 /* clipboard blocked */
@@ -1257,12 +1297,12 @@ const htmlStyle = [
                 var copyButton = document.createElement('button');
                 copyButton.type = 'button';
                 copyButton.className = 'code-window__button code-window__copy';
-                copyButton.textContent = '复制';
+                setCopyState(copyButton, false);
                 copyButton.addEventListener('click', function () {
                   var done = function () {
-                    copyButton.textContent = '已复制';
+                    setCopyState(copyButton, true);
                     setTimeout(function () {
-                      copyButton.textContent = '复制';
+                      setCopyState(copyButton, false);
                     }, 1600);
                   };
                   if (navigator.clipboard && navigator.clipboard.writeText) {

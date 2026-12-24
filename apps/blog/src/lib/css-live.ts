@@ -16,6 +16,8 @@
  * No framework and no network requests: everything runs locally.
  */
 
+type PreviewTheme = 'light' | 'dark';
+
 interface DemoPlan {
   classes: string[];
   tags: string[];
@@ -41,13 +43,21 @@ const TEXT_TAGS: Record<string, string> = {
   hr: '',
 };
 
-const DEMO_BASE_CSS = `
+function demoBaseCss(theme: PreviewTheme): string {
+  const dark = theme === 'dark';
+  const pageBg = dark ? '#10131c' : '#ffffff';
+  const pageFg = dark ? '#d9dfe8' : '#1f2937';
+  const rootFg = dark ? '#aeb9ca' : '#334155';
+  const childBg = dark ? 'rgba(217, 223, 232, 0.09)' : 'rgba(15, 23, 42, 0.06)';
+  const childFg = dark ? '#b6c0d0' : '#475569';
+  return `
 *, *::before, *::after { box-sizing: border-box; }
+:where(html) { color-scheme: ${dark ? 'dark' : 'light'}; }
 :where(html, body) { margin: 0; }
 :where(body) {
   padding: 16px;
-  background: #ffffff;
-  color: #1f2937;
+  background: ${pageBg};
+  color: ${pageFg};
   font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 :where(.css-demo) {
@@ -64,7 +74,7 @@ const DEMO_BASE_CSS = `
   align-items: center;
   justify-content: center;
   text-align: center;
-  color: #334155;
+  color: ${rootFg};
 }
 :where(.css-demo-root.css-demo-stack) { flex-direction: column; }
 :where([data-demo-child]) {
@@ -74,14 +84,15 @@ const DEMO_BASE_CSS = `
   align-items: center;
   justify-content: center;
   border-radius: 6px;
-  background: rgba(15, 23, 42, 0.06);
-  color: #475569;
+  background: ${childBg};
+  color: ${childFg};
   font-size: 12px;
 }
 :where(ul, ol) { margin: 0; padding-left: 1.2em; }
 :where(li) { padding: 0.15rem 0; }
 :where(canvas) { display: block; }
 `;
+}
 
 function looksLikeCss(source: string): boolean {
   const text = source.trim();
@@ -241,16 +252,20 @@ function buildDemoHtml(css: string): string {
   return roots.join('');
 }
 
-export function buildCssPreviewDocument(css: string): string {
+export function buildCssPreviewDocument(css: string, theme: PreviewTheme = 'dark'): string {
   const safeCss = css.replace(/<\/style/gi, '<\\/style');
   const demo = buildDemoHtml(css);
   return (
     '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-    `<style>${DEMO_BASE_CSS}</style>` +
+    `<style>${demoBaseCss(theme)}</style>` +
     `<style>${safeCss}</style>` +
     `</head><body><div class="css-demo">${demo}</div></body></html>`
   );
+}
+
+function currentTheme(): PreviewTheme {
+  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 }
 
 function codeSource(pre: HTMLElement): string {
@@ -272,17 +287,20 @@ function languageOf(win: HTMLElement): string {
   return (badge?.textContent || '').trim().toLowerCase();
 }
 
-function upgradeCssWindow(win: HTMLElement, defaultLayout: 'side' | 'stack'): void {
-  if (win.dataset.cssLive === 'on') return;
+function upgradeCssWindow(
+  win: HTMLElement,
+  defaultLayout: 'side' | 'stack',
+): (() => void) | null {
+  if (win.dataset.cssLive === 'on') return null;
   const pre = win.querySelector('pre');
-  if (!pre) return;
+  if (!pre) return null;
   const language = languageOf(win);
   const original = codeSource(pre).replace(/\s+$/, '');
-  if (!original.trim()) return;
+  if (!original.trim()) return null;
   if (language) {
-    if (language !== 'css') return;
+    if (language !== 'css') return null;
   } else if (!looksLikeCss(original)) {
-    return;
+    return null;
   }
 
   win.dataset.cssLive = 'on';
@@ -327,7 +345,7 @@ function upgradeCssWindow(win: HTMLElement, defaultLayout: 'side' | 'stack'): vo
   frame.setAttribute('sandbox', '');
   frame.setAttribute('title', 'CSS 实时预览');
   frame.setAttribute('loading', 'lazy');
-  frame.srcdoc = buildCssPreviewDocument(original);
+  frame.srcdoc = buildCssPreviewDocument(original, currentTheme());
   previewPane.appendChild(previewBar);
   previewPane.appendChild(frame);
 
@@ -383,7 +401,7 @@ function upgradeCssWindow(win: HTMLElement, defaultLayout: 'side' | 'stack'): vo
     // Keep the hidden original block in sync so the existing "复制" button
     // copies the edited CSS, not the build-time snippet.
     if (codeEl) codeEl.textContent = css;
-    frame.srcdoc = buildCssPreviewDocument(css);
+    frame.srcdoc = buildCssPreviewDocument(css, currentTheme());
     resetButton.hidden = css === original;
   };
   const schedule = (): void => {
@@ -406,6 +424,8 @@ function upgradeCssWindow(win: HTMLElement, defaultLayout: 'side' | 'stack'): vo
     textarea.value = original;
     render();
   });
+
+  return render;
 }
 
 export function setupCssLivePreviews(): void {
@@ -417,7 +437,21 @@ export function setupCssLivePreviews(): void {
   const defaultLayout: 'side' | 'stack' =
     root.dataset.cssPreviewLayout === 'stack' ? 'stack' : 'side';
   const windows = prose.querySelectorAll<HTMLElement>('.code-window');
-  for (const win of windows) upgradeCssWindow(win, defaultLayout);
+  const refresh: Array<() => void> = [];
+  for (const win of windows) {
+    const renderer = upgradeCssWindow(win, defaultLayout);
+    if (renderer) refresh.push(renderer);
+  }
+  // 深浅主题切换时同步刷新预览画布底色/文字颜色。
+  if (refresh.length && 'MutationObserver' in window) {
+    const observer = new MutationObserver(() => {
+      for (const rerender of refresh) rerender();
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+  }
 }
 
 export function initCssLivePreviews(): void {

@@ -204,7 +204,12 @@ function buildWindow(
   }
   if (options.copy) {
     buttons.push(
-      '<button type="button" class="code-window__button" data-code-copy hidden>复制</button>',
+      '<button type="button" class="code-window__button code-window__copy" data-code-copy ' +
+        'aria-label="复制代码" title="复制代码" hidden>' +
+        '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" ' +
+        'stroke-width="1.4" aria-hidden="true" focusable="false">' +
+        '<rect x="5" y="5" width="8" height="8.5" rx="1.2"/>' +
+        '<path d="M3.5 11V3.2A1.2 1.2 0 0 1 4.7 2h6.1"/></svg></button>',
     );
   }
 
