@@ -746,8 +746,9 @@ function upgradeCssWindow(
   frame.className = 'css-live__frame';
   frame.setAttribute('sandbox', '');
   frame.setAttribute('title', 'CSS 实时预览');
-  frame.setAttribute('loading', 'lazy');
-  frame.srcdoc = buildCssPreviewDocument(original, currentTheme());
+  // 不能用 loading="lazy"：它与 srcdoc 二次赋值配合时，首屏外的 iframe
+  // 会一直保持空白；预览面板很小，直接 eager 加载并在初始化时只赋值一次。
+  frame.setAttribute('loading', 'eager');
   previewPane.appendChild(previewBar);
   previewPane.appendChild(frame);
 
