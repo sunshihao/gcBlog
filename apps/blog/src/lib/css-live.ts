@@ -343,12 +343,22 @@ function upgradeCssWindow(win: HTMLElement, defaultLayout: 'side' | 'stack'): vo
   const layoutButton = document.createElement('button');
   layoutButton.type = 'button';
   layoutButton.className = 'code-window__button code-window__layout';
+  const SIDE_ICON =
+    '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" ' +
+    'stroke-width="1.4" aria-hidden="true" focusable="false">' +
+    '<rect x="2" y="3" width="5" height="10" rx="1"/>' +
+    '<rect x="9" y="3" width="5" height="10" rx="1"/></svg>';
+  const STACK_ICON =
+    '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" ' +
+    'stroke-width="1.4" aria-hidden="true" focusable="false">' +
+    '<rect x="2" y="2.5" width="12" height="4.5" rx="1"/>' +
+    '<rect x="2" y="9" width="12" height="4.5" rx="1"/></svg>';
   const applyLayout = (mode: 'side' | 'stack'): void => {
     layout = mode;
     live.classList.toggle('css-live--side', mode === 'side');
     live.classList.toggle('css-live--stack', mode !== 'side');
     const label = mode === 'side' ? '左右' : '上下';
-    layoutButton.textContent = label;
+    layoutButton.innerHTML = mode === 'side' ? SIDE_ICON : STACK_ICON;
     layoutButton.title = `预览布局：${label}（点击切换为${mode === 'side' ? '上下' : '左右'}）`;
     layoutButton.setAttribute('aria-label', `切换预览布局，当前${label}`);
   };

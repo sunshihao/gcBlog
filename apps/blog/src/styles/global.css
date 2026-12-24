@@ -2790,6 +2790,19 @@ body.sidebar-open {
   border-color: var(--accent);
 }
 
+/* 预览布局切换：只显示布局图标（左右/上下），文字保留在 title/aria-label。 */
+.code-window__layout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.18rem 0.36rem;
+  line-height: 0;
+}
+
+.code-window__layout svg {
+  display: block;
+}
+
 .code-window pre {
   margin: 0;
   border: 0;
