@@ -514,10 +514,11 @@ const jsonLd = {
     load();
   })();
 </script>
-  <!-- 浅色封面底色随页面滚动渐隐：CSS 滚动驱动动画（scroll timeline），
-       从半透明 72% 逐渐到完全透明；滚到封面高度时刚好归零。
-       放在 is:inline 里避免构建期 CSS 压缩器把 animation-timeline 并进
-       animation 简写导致声明失效。不支持的浏览器保持静态半透明底。 -->
+  <!-- 封面底色随页面滚动渐隐（浅色/暗色相同）：CSS 滚动驱动动画
+       （scroll timeline），从半透明 72% 逐渐到完全透明；滚到封面高度时
+       刚好归零。放在 is:inline 里避免构建期 CSS 压缩器把
+       animation-timeline 并进 animation 简写导致声明失效。
+       不支持的浏览器保持静态半透明底。 -->
   <style is:inline>
     @keyframes home-hero-veil-out {
       from {
@@ -528,25 +529,25 @@ const jsonLd = {
       }
     }
     @supports (animation-timeline: scroll()) {
-      :root[data-theme="light"] .home-hero {
+      .home-hero {
         animation: home-hero-veil-out linear both;
         animation-timeline: scroll(root block);
         animation-range: 0 var(--hero-fade-end, 70vh);
       }
-      :root[data-theme="light"] .home-hero.home-hero--h85 {
+      .home-hero.home-hero--h85 {
         --hero-fade-end: 85vh;
       }
-      :root[data-theme="light"] .home-hero.home-hero--h100 {
+      .home-hero.home-hero--h100 {
         --hero-fade-end: 100vh;
       }
       @media (max-width: 640px) {
-        :root[data-theme="light"] .home-hero {
+        .home-hero {
           --hero-fade-end: 56vh;
         }
-        :root[data-theme="light"] .home-hero.home-hero--h85 {
+        .home-hero.home-hero--h85 {
           --hero-fade-end: 78vh;
         }
-        :root[data-theme="light"] .home-hero.home-hero--h100 {
+        .home-hero.home-hero--h100 {
           --hero-fade-end: 100svh;
         }
       }

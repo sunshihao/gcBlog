@@ -845,10 +845,10 @@ body.has-hero main {
 
 /* The cover stays a night scene in the daylight variant, fading to the
    page ground so the photo edge keeps its contrast. The hero ground is a
-   semi-transparent daylight veil (page bg-deep at ~72%) so the site's
-   texture/atmosphere shows through and the uncovered bands beside a
-   fitted video stay softer than flat pure white. */
-:root[data-theme="light"] .home-hero {
+   semi-transparent veil (page bg-deep at ~72%) in both themes so the
+   site's texture/atmosphere shows through and the uncovered bands beside
+   a fitted video stay softer than a flat fill. */
+.home-hero {
   background-color: color-mix(in srgb, var(--bg-deep) 72%, transparent);
 }
 
@@ -864,15 +864,15 @@ body.has-hero main {
     );
 }
 
-/* 白昼主题下，封面视频没有铺满的留白处保持纯白（不盖夜景蒙版），
-   否则 width/height 适配露出的侧边/上下条会被 scrim 压成灰紫色。 */
+/* 封面视频没有铺满的留白处不盖蒙版（否则 width/height 适配露出的
+   侧边/上下条会被 scrim 压暗）；蒙版只跟着视频实际可见区域。 */
 @media (min-width: 641px) {
-  :root[data-theme="light"] .home-hero[data-video-fit="height"] .home-hero__scrim {
+  .home-hero[data-video-fit="height"] .home-hero__scrim {
     left: var(--hero-fit-left, 0px);
     right: auto;
     width: var(--hero-fit-width, 100%);
   }
-  :root[data-theme="light"] .home-hero[data-video-fit="width"] .home-hero__scrim {
+  .home-hero[data-video-fit="width"] .home-hero__scrim {
     top: var(--hero-fit-top, 0px);
     bottom: auto;
     height: var(--hero-fit-height, 100%);
