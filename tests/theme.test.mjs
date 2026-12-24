@@ -50,10 +50,10 @@ const GROUP_IDS = [
 ]
 /**
  * SPEC §6.1(51) + §6.5(41) + §6.6(6) + §6.7(9) + §6.9(14) + §6.10(15) = 136 键，
- * 再加上后续增量（cover_from_body、police_icp_url、hero_video_fit 等），实际 schema 为 147 键。
+ * 再加上后续增量（cover_from_body、police_icp_url、hero_video_fit 等），实际 schema 为 149 键。
  * 以 `GET /api/theme/schema` 实际下发为准（docs/admin/README.md 同步记 138）。
  */
-const KEY_COUNT = 147
+const KEY_COUNT = 149
 
 /** Spot checks against the SPEC §6.1 default column. */
 const SPEC_DEFAULTS = {

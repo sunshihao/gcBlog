@@ -272,7 +272,7 @@ function languageOf(win: HTMLElement): string {
   return (badge?.textContent || '').trim().toLowerCase();
 }
 
-function upgradeCssWindow(win: HTMLElement): void {
+function upgradeCssWindow(win: HTMLElement, defaultLayout: 'side' | 'stack'): void {
   if (win.dataset.cssLive === 'on') return;
   const pre = win.querySelector('pre');
   if (!pre) return;
@@ -338,6 +338,34 @@ function upgradeCssWindow(win: HTMLElement): void {
   pre.hidden = true;
   pre.style.display = 'none';
 
+  // 默认布局来自系统主题配置；复制按钮旁提供单块的切换按钮。
+  let layout: 'side' | 'stack' = defaultLayout;
+  const layoutButton = document.createElement('button');
+  layoutButton.type = 'button';
+  layoutButton.className = 'code-window__button code-window__layout';
+  const applyLayout = (mode: 'side' | 'stack'): void => {
+    layout = mode;
+    live.classList.toggle('css-live--side', mode === 'side');
+    live.classList.toggle('css-live--stack', mode !== 'side');
+    const label = mode === 'side' ? '左右' : '上下';
+    layoutButton.textContent = label;
+    layoutButton.title = `预览布局：${label}（点击切换为${mode === 'side' ? '上下' : '左右'}）`;
+    layoutButton.setAttribute('aria-label', `切换预览布局，当前${label}`);
+  };
+  applyLayout(defaultLayout);
+  layoutButton.addEventListener('click', () => {
+    applyLayout(layout === 'side' ? 'stack' : 'side');
+  });
+  const actions = win.querySelector('.code-window__actions');
+  if (actions) {
+    const copyButton = actions.querySelector('[data-code-copy], .code-window__copy');
+    if (copyButton && copyButton.parentNode === actions) {
+      copyButton.insertAdjacentElement('afterend', layoutButton);
+    } else {
+      actions.appendChild(layoutButton);
+    }
+  }
+
   let timer = 0;
   const render = (): void => {
     timer = 0;
@@ -371,10 +399,15 @@ function upgradeCssWindow(win: HTMLElement): void {
 }
 
 export function setupCssLivePreviews(): void {
+  const root = document.documentElement;
+  // `enhance.css_preview` 系统开关：关闭时保留普通代码块，不在页面上生成编辑器/按钮。
+  if (root.dataset.cssPreview === 'false') return;
   const prose = document.querySelector('.prose');
   if (!prose) return;
+  const defaultLayout: 'side' | 'stack' =
+    root.dataset.cssPreviewLayout === 'stack' ? 'stack' : 'side';
   const windows = prose.querySelectorAll<HTMLElement>('.code-window');
-  for (const win of windows) upgradeCssWindow(win);
+  for (const win of windows) upgradeCssWindow(win, defaultLayout);
 }
 
 export function initCssLivePreviews(): void {

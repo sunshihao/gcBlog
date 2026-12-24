@@ -1117,6 +1117,21 @@ export const THEME_GROUPS: ThemeGroup[] = [
         help: '代码块右上角显示复制按钮。',
       },
       {
+        key: 'css_preview',
+        label: 'CSS 代码块实时预览',
+        type: 'switch',
+        default: true,
+        help: '开启后，文章中的 CSS 代码块变为可编辑源码 + 实时预览；关闭后保持普通代码块。',
+      },
+      {
+        key: 'css_preview_layout',
+        label: 'CSS 预览默认布局',
+        type: 'select',
+        options: ['side', 'stack'],
+        default: 'side',
+        help: '实时预览的默认排布：左右并排（桌面）/ 上下堆叠；页面上每个代码块旁也可临时切换。',
+      },
+      {
         key: 'lightbox',
         label: '图片点击放大',
         type: 'switch',

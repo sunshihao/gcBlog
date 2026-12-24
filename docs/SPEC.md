@@ -325,6 +325,8 @@ ALTER TABLE posts ADD COLUMN category_id INTEGER REFERENCES categories(id);
 | | tag_colors | switch | false | 标签随机配色徽标 |
 | enhance | back_to_top | switch | true | 回到顶部按钮 |
 | | code_copy | switch | true | 代码块复制按钮 |
+| | css_preview | switch | true | CSS 代码块实时预览（可编辑源码 + 沙盒预览） |
+| | css_preview_layout | select(side/stack) | side | CSS 预览默认布局：左右并排 / 上下堆叠 |
 | | lightbox | switch | true | 图片点击放大 |
 | | external_new_tab | switch | true | 外链新窗口打开 |
 | | reading_progress | switch | true | 段落阅读进度（与 show_progress 独立，按滚动比例显示） |

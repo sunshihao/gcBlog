@@ -233,6 +233,8 @@ export interface ThemeConfig {
   enhance: {
     back_to_top: boolean;
     code_copy: boolean;
+    css_preview: boolean;
+    css_preview_layout: 'side' | 'stack';
     lightbox: boolean;
     external_new_tab: boolean;
     reading_progress: boolean;
@@ -450,6 +452,8 @@ function defaults(): ThemeConfig {
     enhance: {
       back_to_top: true,
       code_copy: true,
+      css_preview: true,
+      css_preview_layout: 'side',
       lightbox: true,
       external_new_tab: true,
       reading_progress: true,
@@ -957,6 +961,13 @@ export function buildTheme(values: Raw): ThemeConfig {
     enhance: {
       back_to_top: bool(values, 'back_to_top', base.enhance.back_to_top),
       code_copy: bool(values, 'code_copy', base.enhance.code_copy),
+      css_preview: bool(values, 'css_preview', base.enhance.css_preview),
+      css_preview_layout: oneOf(
+        values,
+        'css_preview_layout',
+        base.enhance.css_preview_layout,
+        ['side', 'stack'],
+      ),
       lightbox: bool(values, 'lightbox', base.enhance.lightbox),
       external_new_tab: bool(values, 'external_new_tab', base.enhance.external_new_tab),
       reading_progress: bool(

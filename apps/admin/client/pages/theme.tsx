@@ -67,6 +67,8 @@ const OPTION_LABELS: Record<string, string> = {
   'hero_height:70': '70vh（标准）',
   'hero_height:85': '85vh',
   'hero_height:100': '100vh（全屏）',
+  'css_preview_layout:side': '左右并排',
+  'css_preview_layout:stack': '上下堆叠',
   'hero_video_fit:cover': '自适应铺满（默认）',
   'hero_video_fit:width': '横向完整（宽度不裁）',
   'hero_video_fit:height': '纵向完整（高度不裁）',

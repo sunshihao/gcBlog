@@ -2889,16 +2889,21 @@ body.sidebar-open {
 .css-live {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  border-top: 1px solid var(--border-subtle);
 }
 
+/* `.css-live--side` 左右并排（桌面）；`.css-live--stack` 始终上下；
+   默认类由页面脚本按系统配置写入，代码块旁按钮可逐块切换。 */
 @media (min-width: 900px) {
-  .css-live {
+  .css-live--side {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-  .css-live__editor {
+  .css-live--side .css-live__editor {
     border-right: 1px solid var(--border-subtle);
-    border-bottom: 0 !important;
+    border-bottom: 0;
+  }
+  .css-live--stack .css-live__editor {
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
   }
 }
 
