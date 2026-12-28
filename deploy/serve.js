@@ -378,7 +378,7 @@ noscript p { margin-top:14px; color:var(--accent2); }
 <main class="card" role="dialog" aria-modal="true" aria-labelledby="gc-title">
   <div class="badge">人机验证</div>
   <h1 id="gc-title">操作认证</h1>
-  <p>检测到当前访问需要确认是人类操作。完成本次认证后即可继续浏览，通常只需几秒。</p>
+  <p>检测到当前访问需要确认是人类操作。<br>完成本次认证后即可继续浏览，通常只需几秒。</p>
   <div class="progress" aria-hidden="true"><div class="bar" id="gc-bar"></div></div>
   <div class="meta" id="gc-status" role="status" aria-live="polite">正在准备操作认证…</div>
   <button id="gc-retry" type="button" hidden>重新认证</button>
