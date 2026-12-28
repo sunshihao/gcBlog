@@ -147,6 +147,7 @@ const logoNight = mediaUrl(theme.basic.logo_night) ?? mediaUrl(theme.basic.logo)
 const hasLogo = Boolean(logoDay || logoNight);
 
 const emailAddress = theme.basic.social_email.replace(/^mailto:/i, '');
+const footerImage = mediaUrl(theme.basic.footer_image);
 const showPopup =
   theme.pop.pop_enabled && Boolean(theme.pop.pop_title || theme.pop.pop_content);
 const offscreenTitle =
@@ -655,6 +656,17 @@ const htmlStyle = [
         { 'site-footer--two-col': theme.basic.footer_layout === 'two-col' },
       ]}
     >
+      {footerImage && (
+        <div class="container site-footer__figure">
+          <img
+            class="site-footer__image"
+            src={footerImage}
+            alt="页脚图片"
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+      )}
       <div class="container site-footer__inner">
         {(theme.basic.icp || theme.basic.police_icp) && (
           <p class="site-footer__legal">

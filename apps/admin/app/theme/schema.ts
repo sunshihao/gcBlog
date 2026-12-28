@@ -2,7 +2,7 @@
  * 主题配置 schema（docs/SPEC.md §6.1 + §6.5 + §6.6，binding）。
  *
  * 9 组键：basic_info / basic_style / post / texture / sidebar / page_config /
- * pop_notice / enhance / custom，合计 138 个键（v1.2 的 51 键 + v1.4 的 41 键 +
+ * pop_notice / enhance / custom，当前合计 150 个键（v1.2 的 51 键 + v1.4 的 41 键 +
  * v1.6 的 6 键 + v1.7 的 9 键 + v1.9 的 14 键：nav_items、friends_enabled、
  * image_* 6、wave_* 4、music_dark_fit、music_auto_height；v1.7 的
  * cursor_style/cursor_custom 由 v1.9 的 cursor_preset/cursor_image/cursor_hotspot
@@ -174,6 +174,13 @@ export const THEME_GROUPS: ThemeGroup[] = [
         help: '暗色模式下使用的 Logo；留空回退到站点 Logo。',
       },
       { key: 'footer_text', label: '页脚版权', type: 'text', default: '© 2026 Gas City Blog' },
+      {
+        key: 'footer_image',
+        label: '页脚图片',
+        type: 'attachment',
+        default: '',
+        help: '显示在页脚顶部的图片；从媒体库选择（也可粘贴图片 URL），留空隐藏。',
+      },
       {
         key: 'icp',
         label: '备案号',

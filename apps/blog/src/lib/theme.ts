@@ -113,6 +113,7 @@ export interface ThemeConfig {
     logo: string;
     logo_night: string;
     footer_text: string;
+    footer_image: string;
     icp: string;
     social_github: string;
     social_x: string;
@@ -339,6 +340,7 @@ function defaults(): ThemeConfig {
       logo: '',
       logo_night: '',
       footer_text: `© ${year} ${title}`,
+      footer_image: '',
       icp: '',
       social_github: '',
       social_x: '',
@@ -734,6 +736,7 @@ export function buildTheme(values: Raw): ThemeConfig {
       logo: text(values, 'logo', base.basic.logo),
       logo_night: text(values, 'logo_night', base.basic.logo_night),
       footer_text: text(values, 'footer_text', base.basic.footer_text),
+      footer_image: text(values, 'footer_image', base.basic.footer_image),
       icp: text(values, 'icp', base.basic.icp),
       social_github: text(values, 'social_github', base.basic.social_github),
       social_x: text(values, 'social_x', base.basic.social_x),

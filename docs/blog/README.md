@@ -203,6 +203,7 @@ apps/blog/
 | `document_hidden_title` / `document_visible_title` | 离屏时修改标签页标题 |
 | `basic.favicon` / `time_format` / `referrer_policy` | 自定义 `<link rel=icon>`、全站日期格式（列表/详情/归档/侧栏）、`<meta name=referrer>` |
 | `basic.police_icp` / `site_birthday` / `footer_layout` | 页脚公安备案、「已运行 N 天」、simple / two-col 版式 |
+| `basic.footer_image` | 页脚顶部图片（媒体库选择，留空隐藏） |
 | `basic.copy_notice` | 复制正文时向剪贴板追加的说明（`copy` 事件） |
 | `style.accent_night` / `font_family` | 暗色强调色（默认覆盖 `accent_color`）、system / serif / rounded / mono 字体栈 |
 | `style.bg_image` / `bg_blur` | 非首页站点背景图与模糊（首页仍用 `hero_image`） |

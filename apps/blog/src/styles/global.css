@@ -5351,6 +5351,23 @@ body.sidebar-open {
 }
 
 /* blog-rlq §7: three quiet centred rows — legal, socials, copyright. */
+/* `basic.footer_image` — 页脚顶部可选图片（媒体库选择） */
+.site-footer__figure {
+  display: flex;
+  justify-content: center;
+  margin: 0 0 1rem;
+}
+
+.site-footer__image {
+  display: block;
+  width: auto;
+  max-width: min(100%, 360px);
+  max-height: 140px;
+  height: auto;
+  border-radius: var(--radius-card);
+  object-fit: contain;
+}
+
 .site-footer__inner {
   display: grid;
   justify-items: center;
