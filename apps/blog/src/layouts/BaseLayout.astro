@@ -653,18 +653,20 @@ const htmlStyle = [
     <footer
       class:list={[
         'site-footer',
-        { 'site-footer--two-col': theme.basic.footer_layout === 'two-col' },
+        {
+          'site-footer--two-col': theme.basic.footer_layout === 'two-col',
+          'site-footer--with-image': Boolean(footerImage),
+        },
       ]}
+      data-footer-image-position={theme.basic.footer_image_position}
     >
       {footerImage && (
-        <div class="container site-footer__figure">
-          <img
-            class="site-footer__image"
-            src={footerImage}
-            alt="页脚图片"
-            loading="lazy"
-            decoding="async"
-          />
+        <div
+          class="site-footer__bg"
+          aria-hidden="true"
+          data-position={theme.basic.footer_image_position}
+        >
+          <img src={footerImage} alt="" loading="lazy" decoding="async" />
         </div>
       )}
       <div class="container site-footer__inner">

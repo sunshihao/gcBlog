@@ -401,7 +401,7 @@ npm run import-halo -w apps/admin -- \
 ## 主题配置（v1.2 / v1.4 / v1.6 / v1.7 / v1.8 / v1.9 / v1.10）
 
 契约见 SPEC §6；表为 `theme_config(id, key UNIQUE, value TEXT, updated_at TEXT)`。
-schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**9 组、150 个键**
+schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**9 组、151 个键**
 （SPEC §6.1 的 51 键 + §6.5 的 41 键 + §6.6 的 6 键 + §6.7 的 9 键 + §6.9 的 14 键
 + §6.10 的 15 键；SPEC 引言的「约 46」是约数）。
 每个字段带 `key / label / type / default / options? / help? / min? / max?`。
@@ -409,7 +409,7 @@ schema（`apps/admin/app/theme/schema.ts`）是唯一事实来源：**9 组、15
 保存的值与默认值相同会删除该行（回落到 schema 默认值）。
 
 - **公开读**：`GET /api/theme` → `{version, values:{key:value}, updated_at, widget_status}`。
-  `values` 已合并默认值（150 个键齐全）。`version` 是配置 revision：首次为 1，
+  `values` 已合并默认值（151 个键齐全）。`version` 是配置 revision：首次为 1，
   每次成功保存/重置 +1，存于 `settings` 的保留键 `_theme_version`（`/api/settings` 会忽略 `_` 前缀）。
   `updated_at` 为最近一次写入时间，从未改过任何键时为 `null`。
   `widget_status` 是侧栏部件内容自检（blog-z4u）：`{<部件 id>: {hasContent, reason}}`，

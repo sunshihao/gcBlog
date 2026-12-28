@@ -36,7 +36,7 @@ import {
 // `node --test tests/theme.test.mjs` 不会在缺配置时发出任何 HTTP 请求。
 assertSafeAdminBase()
 
-/** SPEC §6.1 + §6.5–§6.10 及后续增量：9 groups, 150 keys（以 schema 实际下发为准）。 */
+/** SPEC §6.1 + §6.5–§6.10 及后续增量：9 groups, 151 keys（以 schema 实际下发为准）。 */
 const GROUP_IDS = [
   'basic_info',
   'basic_style',
@@ -50,10 +50,10 @@ const GROUP_IDS = [
 ]
 /**
  * SPEC §6.1(51) + §6.5(41) + §6.6(6) + §6.7(9) + §6.9(14) + §6.10(15) = 136 键，
- * 再加上后续增量（cover_from_body、police_icp_url、hero_video_fit 等），实际 schema 为 150 键。
- * 以 `GET /api/theme/schema` 实际下发为准（docs/admin/README.md 同步记 150）。
+ * 再加上后续增量（cover_from_body、police_icp_url、hero_video_fit 等），实际 schema 为 151 键。
+ * 以 `GET /api/theme/schema` 实际下发为准（docs/admin/README.md 同步记 151）。
  */
-const KEY_COUNT = 150
+const KEY_COUNT = 151
 
 /** Spot checks against the SPEC §6.1 default column. */
 const SPEC_DEFAULTS = {
@@ -63,6 +63,7 @@ const SPEC_DEFAULTS = {
   author_name: 'Gas City',
   footer_text: '© 2026 Gas City Blog',
   footer_image: '',
+  footer_image_position: 'center',
   accent_color: '#89a876',
   font_size: 17,
   content_width: 734,
@@ -185,7 +186,7 @@ test('theme: GET is public; schema/PUT/reset are 401 without a session', async (
   assertErrorBody(assert, reset.data, 'unauthorized')
 })
 
-test('theme: admin session unlocks the schema (9 groups / 150 fields)', async () => {
+test('theme: admin session unlocks the schema (9 groups / 151 fields)', async () => {
   const { res } = await login()
   assert.equal(res.status, 204)
 
@@ -271,7 +272,7 @@ test('theme: admin session unlocks the schema (9 groups / 150 fields)', async ()
   assert.equal(byKey.get('bg_grain').max, 100)
 })
 
-test('theme: GET returns all 150 defaults merged, matching the schema defaults', async () => {
+test('theme: GET returns all 151 defaults merged, matching the schema defaults', async () => {
   const { res: resetRes, data: resetData } = await resetTheme({})
   assert.equal(resetRes.status, 200, 'reset before the defaults check')
   assert.ok(resetData.reset >= 0)

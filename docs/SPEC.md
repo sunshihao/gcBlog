@@ -171,7 +171,8 @@ media(id INTEGER PK, url TEXT UNIQUE, original_name TEXT, mime TEXT, bytes INTEG
 | | logo | attachment | "" | 站点头像/圆标 |
 | | logo_night | attachment | "" | 暗色 logo |
 | | footer_text | text | © 2026 Gas City Blog | 页脚版权 |
-| | footer_image | attachment | "" | 页脚图片（媒体库选择，留空隐藏） |
+| | footer_image | attachment | "" | 页脚背景图片（媒体库选择，留空隐藏） |
+| | footer_image_position | select(left / center / right) | center | 页脚背景图片位置 |
 | | icp | text | "" | 备案号 |
 | | social_github / social_x / social_email | text | "" | 社交链接 |
 | | index_notice | text | "" | 首页顶部通知条 |
