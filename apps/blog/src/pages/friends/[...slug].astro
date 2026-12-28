@@ -26,11 +26,20 @@ const theme = await getTheme();
 const applyUrl = theme.page.friends_apply_url.trim();
 const defaultAvatar = mediaUrl(theme.page.friends_avatar_default);
 
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+};
+
 const friends = (await getFriendLinks()).map((link) => ({
   ...link,
   avatarSrc: mediaUrl(link.avatar) || defaultAvatar,
   initial: Array.from(link.name)[0] ?? '?',
   href: link.url,
+  host: hostOf(link.url),
 }));
 ---
 
@@ -39,69 +48,102 @@ const friends = (await getFriendLinks()).map((link) => ({
   description={theme.page.friends_intro || '友情链接'}
   canonicalPath="/friends"
 >
-  <div class="container container--reading" data-friends-api={publicApiBase}>
-    <div class="card article-card">
-      <header class="article-header">
-        <p class="article-eyebrow">Friends</p>
-        <h1 class="article-title">友链</h1>
-        {theme.page.friends_intro && <p class="article-lede">{theme.page.friends_intro}</p>}
-      </header>
-
-      {friends.length > 0 ? (
-        <ul class="friends-grid" role="list">
-          {friends.map((friend) => (
-            <li>
-              <a
-                class="friend-card"
-                href={friend.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-friend-id={friend.id}
-              >
-                {friend.avatarSrc ? (
-                  <img
-                    class="friend-card__avatar"
-                    src={friend.avatarSrc}
-                    alt={friend.name}
-                    width="48"
-                    height="48"
-                    decoding="async"
-                  />
-                ) : (
-                  <span class="friend-card__avatar friend-card__avatar--initial" aria-hidden="true">
-                    {friend.initial}
-                  </span>
-                )}
-                <span class="friend-card__body">
-                  <span class="friend-card__name">{friend.name}</span>
-                  {friend.description && (
-                    <span class="friend-card__desc">{friend.description}</span>
-                  )}
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <div class="prose">
-          <p class="empty-state">暂无友链数据。友链插件的数据源尚未接入，这里先保留页面与文案配置。</p>
-        </div>
-      )}
-
-      {applyUrl && (
-        <p class="friends-apply">
+  <div class="container container--reading friends-page" data-friends-api={publicApiBase}>
+    <section class="friends-hero" aria-labelledby="friends-title">
+      <p class="friends-eyebrow">Friends</p>
+      <h1 class="friends-title" id="friends-title">友链</h1>
+      {theme.page.friends_intro && <p class="friends-lede">{theme.page.friends_intro}</p>}
+      <div class="friends-hero__meta">
+        <span class="friends-count">
+          共 <strong>{friends.length}</strong> 位朋友
+        </span>
+        {applyUrl && (
           <a
-            class="button"
+            class="friends-hero__apply"
             href={applyUrl}
             target={applyUrl.startsWith('http') ? '_blank' : undefined}
             rel={applyUrl.startsWith('http') ? 'noopener noreferrer' : undefined}
           >
-            申请友链
+            申请友链 <span aria-hidden="true">→</span>
           </a>
-        </p>
-      )}
-    </div>
+        )}
+      </div>
+    </section>
+
+    {friends.length > 0 ? (
+      <ul class="friends-grid" role="list">
+        {friends.map((friend) => (
+          <li>
+            <a
+              class="friend-card"
+              href={friend.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-friend-id={friend.id}
+            >
+              {friend.avatarSrc ? (
+                <img
+                  class="friend-card__avatar"
+                  src={friend.avatarSrc}
+                  alt={friend.name}
+                  width="52"
+                  height="52"
+                  decoding="async"
+                />
+              ) : (
+                <span class="friend-card__avatar friend-card__avatar--initial" aria-hidden="true">
+                  {friend.initial}
+                </span>
+              )}
+              <span class="friend-card__body">
+                <span class="friend-card__name">{friend.name}</span>
+                {friend.description && (
+                  <span class="friend-card__desc">{friend.description}</span>
+                )}
+                {friend.host && <span class="friend-card__domain">{friend.host}</span>}
+              </span>
+              <span class="friend-card__go" aria-hidden="true">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5.5 10.5l5-5M6.5 5.5h4v4" />
+                </svg>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p class="friends-empty">
+        暂无友链数据。友链插件的数据源尚未接入，这里先保留页面与文案配置。
+      </p>
+    )}
   </div>
+
+  <dialog
+    class="friend-leave-dialog"
+    id="friend-leave-dialog"
+    aria-labelledby="friend-leave-title"
+    aria-describedby="friend-leave-desc"
+  >
+    <div class="friend-leave-dialog__body">
+      <span class="friend-leave-dialog__icon" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 5H4.5A1.5 1.5 0 0 0 3 6.5v9A1.5 1.5 0 0 0 4.5 17h9a1.5 1.5 0 0 0 1.5-1.5V12" />
+          <path d="M11.5 3.5H16.5V8.5M16.5 3.5l-7 7" />
+        </svg>
+      </span>
+      <p class="friend-leave-dialog__eyebrow">External link</p>
+      <h2 class="friend-leave-dialog__title" id="friend-leave-title">即将离开本站</h2>
+      <p class="friend-leave-dialog__desc" id="friend-leave-desc">
+        你即将访问外部网站
+        <strong class="friend-leave-dialog__host" id="friend-leave-host"></strong>
+        。该网站内容、隐私与安全由第三方负责，与本博客无关。
+      </p>
+      <div class="friend-leave-dialog__actions">
+        <button type="button" class="friend-leave-dialog__stay" id="friend-leave-stay">留在本站</button>
+        <button type="button" class="friend-leave-dialog__go" id="friend-leave-go">继续访问</button>
+      </div>
+    </div>
+  </dialog>
 
   <script is:inline>
     (() => {
@@ -134,6 +176,72 @@ const friends = (await getFriendLinks()).map((link) => ({
         .catch(() => {
           // 状态接口暂时不可达时不打扰读者，也不误报友链失效。
         });
+    })();
+  </script>
+
+  <script is:inline>
+    (() => {
+      const dialog = document.getElementById('friend-leave-dialog');
+      if (!dialog || typeof dialog.showModal !== 'function') return;
+      const hostEl = document.getElementById('friend-leave-host');
+      const stayBtn = document.getElementById('friend-leave-stay');
+      const goBtn = document.getElementById('friend-leave-go');
+      let pending = null;
+
+      const closeDialog = () => {
+        if (dialog.open) dialog.close();
+        pending = null;
+      };
+
+      document.addEventListener('click', (event) => {
+        if (event.defaultPrevented || event.button !== 0) return;
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const card = event.target instanceof Element ? event.target.closest('.friend-card') : null;
+        if (!card) return;
+        const href = card.getAttribute('href') || '';
+        let url;
+        try {
+          url = new URL(href, location.href);
+        } catch {
+          return;
+        }
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+        if (url.origin === location.origin) return;
+
+        event.preventDefault();
+        pending = { url: url.href, target: card.getAttribute('target') || '' };
+        hostEl.textContent = url.hostname.replace(/^www\./, '');
+        dialog.showModal();
+        stayBtn.focus();
+      });
+
+      stayBtn.addEventListener('click', closeDialog);
+
+      goBtn.addEventListener('click', () => {
+        if (!pending) return;
+        const { url, target } = pending;
+        pending = null;
+        if (dialog.open) dialog.close();
+        if (target === '_blank') {
+          const link = document.createElement('a');
+          link.href = url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+        } else {
+          window.location.href = url;
+        }
+      });
+
+      dialog.addEventListener('close', () => {
+        pending = null;
+      });
+
+      dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) closeDialog();
+      });
     })();
   </script>
 </BaseLayout>

@@ -5994,49 +5994,176 @@ body.noise-overlay::after {
 
 /* ------------------------------------------------- Friends (blog-id76)
 
-   Link cards for /friends: avatar, name and optional description. Tokens
-   only — surface/border/accent/muted come from the theme blocks above, so
-   both dark and light stay in step with the rest of the site. */
+   /friends 页：hero 标题 + 居中友链卡片。
+   卡片只使用主题 token，深/浅色自动跟随；单条友链时也保持居中，不再
+   挂在宽容器左侧形成大片留白。 */
+
+.friends-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.friends-hero {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(1.6rem, 4vw, 2.25rem) clamp(1.25rem, 4vw, 2rem);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background:
+    radial-gradient(120% 130% at 100% 0%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 56%),
+    linear-gradient(155deg, color-mix(in srgb, var(--surface-hover) 82%, var(--surface)), var(--surface));
+  box-shadow: var(--shadow-card);
+  text-align: center;
+}
+
+.friends-hero::after {
+  content: '';
+  position: absolute;
+  right: -2.5rem;
+  bottom: -3.5rem;
+  width: 11rem;
+  height: 11rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.friends-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0.24rem 0.72rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: color-mix(in srgb, var(--accent) 82%, var(--text));
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+.friends-title {
+  margin: 0.75rem 0 0;
+  color: var(--text-strong);
+  font-size: clamp(1.9rem, 4vw, 2.35rem);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+}
+
+.friends-title::after {
+  content: '';
+  display: block;
+  width: 2.4rem;
+  height: 2px;
+  margin: 0.65rem auto 0;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+}
+
+.friends-lede {
+  max-width: 34rem;
+  margin: 0.8rem auto 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.75;
+}
+
+.friends-hero__meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 1.15rem;
+}
+
+.friends-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.friends-count::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.friends-count strong {
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.friends-hero__apply {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  color: color-mix(in srgb, var(--accent) 84%, var(--text));
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.friends-hero__apply:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
 
 .friends-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 1rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-@media (max-width: 767px) {
-  .friends-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 479px) {
-  .friends-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.friends-grid > li {
+  display: flex;
+  flex: 1 1 260px;
+  min-width: 0;
+  max-width: 336px;
 }
 
 .friend-card {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 0.8rem;
+  gap: 0.9rem;
+  width: 100%;
   height: 100%;
-  padding: 0.9rem 1rem;
+  padding: 1rem 1rem 1rem 1.05rem;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
-  background: var(--surface);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--surface) 90%, var(--accent) 10%), var(--surface));
+  box-shadow: 0 4px 16px color-mix(in srgb, #000 14%, transparent);
   color: var(--text);
   text-decoration: none;
-  transition: border-color 0.3s ease, background-color 0.3s ease, transform 0.3s ease;
+  transition: border-color 0.25s ease, background-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
 }
 
 .friend-card:hover {
-  border-color: var(--accent);
-  background: var(--surface-hover);
-  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 70%, var(--border-subtle));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--surface-hover) 90%, var(--accent) 10%), var(--surface-hover));
+  transform: translateY(-3px);
+  box-shadow: 0 10px 24px color-mix(in srgb, #000 22%, transparent);
 }
 
 .friend-card:focus-visible {
@@ -6046,33 +6173,37 @@ body.noise-overlay::after {
 
 .friend-card__avatar {
   flex: none;
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   object-fit: cover;
   background: var(--surface-solid);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .friend-card__avatar--initial {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--accent);
+  background: linear-gradient(145deg, var(--accent), color-mix(in srgb, var(--accent) 68%, #000));
   color: var(--on-accent);
-  font-size: 1.25rem;
+  font-size: 1.2rem;
   font-weight: 700;
   line-height: 1;
 }
 
 .friend-card__body {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: 0.16rem;
   min-width: 0;
+  text-align: left;
 }
 
 .friend-card__name {
   color: var(--text-strong);
+  font-size: 1rem;
   font-weight: 600;
   line-height: 1.4;
   overflow: hidden;
@@ -6088,11 +6219,198 @@ body.noise-overlay::after {
   display: -webkit-box;
   overflow: hidden;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   line-height: 1.5;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+}
+
+.friend-card__domain {
+  overflow: hidden;
+  color: color-mix(in srgb, var(--accent) 76%, var(--muted));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.01em;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.friend-card__go {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface-hover) 78%, transparent);
+  color: var(--muted);
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, transform 0.25s ease;
+}
+
+.friend-card__go svg {
+  width: 14px;
+  height: 14px;
+}
+
+.friend-card:hover .friend-card__go {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  transform: translate(1px, -1px);
+}
+
+.friends-empty {
+  margin: 0;
+  padding: 1.5rem 1rem;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface) 65%, transparent);
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.7;
+  text-align: center;
+}
+
+/* 外站提示弹窗：点击友链卡片后先确认，再打开外部站点 */
+.friend-leave-dialog {
+  width: min(calc(100vw - 2rem), 28rem);
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
+  border-radius: calc(var(--radius-card) + 4px);
+  background: var(--surface-solid, var(--surface));
+  color: var(--text);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.52);
+}
+
+.friend-leave-dialog::backdrop {
+  background: rgba(4, 8, 18, 0.68);
+  backdrop-filter: blur(4px);
+}
+
+.friend-leave-dialog[open] {
+  animation: friend-dialog-in 0.18s ease-out;
+}
+
+@keyframes friend-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.friend-leave-dialog__body {
+  padding: 1.4rem 1.35rem 1.25rem;
+  text-align: center;
+}
+
+.friend-leave-dialog__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 0.65rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--accent);
+}
+
+.friend-leave-dialog__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.friend-leave-dialog__eyebrow {
+  margin: 0;
+  color: color-mix(in srgb, var(--accent) 82%, var(--text));
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.friend-leave-dialog__title {
+  margin: 0.35rem 0 0;
+  color: var(--text-strong);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.friend-leave-dialog__desc {
+  margin: 0.65rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.75;
+}
+
+.friend-leave-dialog__host {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0 0.05rem;
+  padding: 0.05rem 0.38rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--surface-hover) 88%, transparent);
+  color: var(--text-strong);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+
+.friend-leave-dialog__actions {
+  display: flex;
+  gap: 0.65rem;
+  margin-top: 1.15rem;
+}
+
+.friend-leave-dialog__stay,
+.friend-leave-dialog__go {
+  flex: 1 1 0;
+  min-height: 2.5rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-inner, 6px);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.friend-leave-dialog__stay {
+  border: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--surface-hover) 70%, transparent);
+  color: var(--text);
+}
+
+.friend-leave-dialog__stay:hover {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border-subtle));
+  background: var(--surface-hover);
+}
+
+.friend-leave-dialog__go {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.friend-leave-dialog__go:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+}
+
+.friend-leave-dialog__stay:focus-visible,
+.friend-leave-dialog__go:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* 友链可用性检测失败：整张卡片红色警告，可用链接保持原样 */
@@ -6100,17 +6418,33 @@ body.noise-overlay::after {
 .friend-card--down:hover {
   border-color: #c24136;
   background: color-mix(in srgb, #c24136 10%, var(--surface));
+  box-shadow: 0 4px 16px color-mix(in srgb, #c24136 14%, transparent);
+}
+
+.friend-card--down .friend-card__go {
+  border-color: color-mix(in srgb, #c24136 55%, transparent);
+  color: #c24136;
+}
+
+.friend-card--down:hover .friend-card__go {
+  background: #c24136;
+  color: #fff;
 }
 
 .friend-card__warning {
   display: inline-flex;
   align-items: center;
+  align-self: flex-start;
   gap: 0.3rem;
-  margin-top: 0.1rem;
+  width: fit-content;
+  margin-top: 0.18rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, #c24136 12%, transparent);
   color: #b83a30;
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.5;
 }
 
 .friend-card__warning::before {
@@ -6123,6 +6457,27 @@ body.noise-overlay::after {
 
 :root[data-theme="dark"] .friend-card__warning {
   color: #ff9d90;
+}
+
+@media (max-width: 479px) {
+  .friends-hero {
+    padding: 1.5rem 1rem;
+  }
+
+  .friends-grid > li {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .friend-card {
+    padding: 0.9rem;
+    gap: 0.75rem;
+  }
+
+  .friend-card__avatar {
+    width: 46px;
+    height: 46px;
+  }
 }
 
 /* -------------------------------------------------- 留言板：投票 + 单层回复
