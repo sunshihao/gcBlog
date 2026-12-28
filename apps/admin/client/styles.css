@@ -3654,6 +3654,47 @@ textarea {
   gap: 0.5rem;
 }
 
+/* 友链头像：从媒体库选择 + 预览 */
+.friend-avatar-field {
+  grid-column: 1 / -1;
+}
+
+.friend-avatar-field__row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.friend-avatar-field__row .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.friend-avatar-field__preview {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.friend-avatar-field__preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.friend-avatar-field__actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
 /* 「排列与区域」两列 select（背景质感 v2） */
 .texture-select-grid {
   display: grid;

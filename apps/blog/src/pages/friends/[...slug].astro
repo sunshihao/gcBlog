@@ -13,7 +13,7 @@
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getFriendLinks } from '../../lib/api';
-import { mediaUrl } from '../../lib/site';
+import { mediaUrl, publicApiBase } from '../../lib/site';
 import { getTheme } from '../../lib/theme';
 
 export async function getStaticPaths() {
@@ -39,7 +39,7 @@ const friends = (await getFriendLinks()).map((link) => ({
   description={theme.page.friends_intro || '友情链接'}
   canonicalPath="/friends"
 >
-  <div class="container container--reading">
+  <div class="container container--reading" data-friends-api={publicApiBase}>
     <div class="card article-card">
       <header class="article-header">
         <p class="article-eyebrow">Friends</p>
@@ -56,6 +56,7 @@ const friends = (await getFriendLinks()).map((link) => ({
                 href={friend.href}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-friend-id={friend.id}
               >
                 {friend.avatarSrc ? (
                   <img
@@ -101,4 +102,38 @@ const friends = (await getFriendLinks()).map((link) => ({
       )}
     </div>
   </div>
+
+  <script is:inline>
+    (() => {
+      const root = document.querySelector('[data-friends-api]');
+      const cards = Array.from(document.querySelectorAll('.friend-card[data-friend-id]'));
+      if (!root || cards.length === 0) return;
+      const base = (root.getAttribute('data-friends-api') || '').replace(/\/+$/, '');
+      const markDown = (id) => {
+        const card = cards.find((el) => el.getAttribute('data-friend-id') === String(id));
+        if (!card || card.classList.contains('friend-card--down')) return;
+        card.classList.add('friend-card--down');
+        card.setAttribute('title', '该友链当前不可访问');
+        const badge = document.createElement('span');
+        badge.className = 'friend-card__warning';
+        badge.textContent = '链接暂不可用';
+        const body = card.querySelector('.friend-card__body');
+        if (body) body.appendChild(badge);
+      };
+      fetch(base + '/api/friend-links/status', {
+        headers: { accept: 'application/json' },
+        cache: 'no-store',
+      })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          if (!data || !Array.isArray(data.items)) return;
+          for (const item of data.items) {
+            if (item && item.ok === false) markDown(item.id);
+          }
+        })
+        .catch(() => {
+          // 状态接口暂时不可达时不打扰读者，也不误报友链失效。
+        });
+    })();
+  </script>
 </BaseLayout>

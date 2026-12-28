@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { api, errorMessage } from '../api.ts'
 import { EmptyState, ErrorBox, Spinner, Toast } from '../components.tsx'
+import { MediaPicker } from '../media-picker.tsx'
 
 /**
  * 友链管理（bead blog-1tnx）。
@@ -44,6 +45,7 @@ export function FriendsPage() {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
   const [creating, setCreating] = useState(false)
   const [deleteFor, setDeleteFor] = useState<FriendLink | null>(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [version, setVersion] = useState(0)
 
   useEffect(() => {
@@ -75,12 +77,14 @@ export function FriendsPage() {
   const startCreate = () => {
     setCreating(true)
     setEditing(null)
+    setPickerOpen(false)
     setDraft(EMPTY_DRAFT)
   }
 
   const startEdit = (item: FriendLink) => {
     setEditing(item)
     setCreating(false)
+    setPickerOpen(false)
     setDraft({
       name: item.name,
       url: item.url,
@@ -93,6 +97,7 @@ export function FriendsPage() {
   const closeForm = () => {
     setEditing(null)
     setCreating(false)
+    setPickerOpen(false)
     setDraft(EMPTY_DRAFT)
   }
 
@@ -210,15 +215,42 @@ export function FriendsPage() {
                 placeholder="https://dhc.ink"
               />
             </label>
-            <label className="theme-field">
+            <div className="theme-field friend-avatar-field">
               <span className="theme-field-label">头像（可空）</span>
-              <input
-                className="input"
-                value={draft.avatar}
-                onChange={(event) => setDraft({ ...draft, avatar: event.target.value })}
-                placeholder="/uploads/xxx.png 或 https://…"
-              />
-            </label>
+              <div className="friend-avatar-field__row">
+                <span className="friend-avatar-field__preview">
+                  {draft.avatar ? (
+                    <img src={draft.avatar} alt="头像预览" />
+                  ) : (
+                    <span aria-hidden="true">{Array.from(draft.name)[0] ?? '?'}</span>
+                  )}
+                </span>
+                <input
+                  className="input"
+                  value={draft.avatar}
+                  onChange={(event) => setDraft({ ...draft, avatar: event.target.value })}
+                  placeholder="/uploads/xxx.png 或 https://…"
+                />
+              </div>
+              <div className="friend-avatar-field__actions">
+                <button
+                  type="button"
+                  className="button button--ghost"
+                  onClick={() => setPickerOpen(true)}
+                >
+                  从媒体库选择
+                </button>
+                {draft.avatar ? (
+                  <button
+                    type="button"
+                    className="button button--ghost"
+                    onClick={() => setDraft({ ...draft, avatar: '' })}
+                  >
+                    清除头像
+                  </button>
+                ) : null}
+              </div>
+            </div>
             <label className="theme-field">
               <span className="theme-field-label">描述（可空）</span>
               <input
@@ -307,6 +339,18 @@ export function FriendsPage() {
             </li>
           ))}
         </ul>
+      )}
+
+      {pickerOpen && (
+        <MediaPicker
+          title="选择友链头像"
+          onClose={() => setPickerOpen(false)}
+          onPick={(url) => {
+            setDraft((current) => ({ ...current, avatar: url }))
+            setPickerOpen(false)
+            setNotice('已从媒体库选用头像')
+          }}
+        />
       )}
 
       {deleteFor && (

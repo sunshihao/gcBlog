@@ -3,6 +3,7 @@ import { createRouter } from 'remix/router'
 import { getMe, postLogin, postLogout } from './actions/auth.ts'
 import {
   deleteFriendLinkAction,
+  getFriendLinkStatuses,
   getFriendLinks,
   patchFriendLink,
   postFriendLink,
@@ -107,6 +108,7 @@ router.post('/api/guestbook/:id/replies', postGuestbookReply)
 router.get('/api/theme', getTheme)
 router.get('/api/music/meta', getMusicMeta)
 router.get('/api/friend-links', getFriendLinks)
+router.get('/api/friend-links/status', getFriendLinkStatuses)
 
 // --- 认证 ------------------------------------------------------------------
 

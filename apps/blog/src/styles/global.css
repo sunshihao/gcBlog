@@ -6095,6 +6095,36 @@ body.noise-overlay::after {
   line-clamp: 2;
 }
 
+/* 友链可用性检测失败：整张卡片红色警告，可用链接保持原样 */
+.friend-card--down,
+.friend-card--down:hover {
+  border-color: #c24136;
+  background: color-mix(in srgb, #c24136 10%, var(--surface));
+}
+
+.friend-card__warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.1rem;
+  color: #b83a30;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.friend-card__warning::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+:root[data-theme="dark"] .friend-card__warning {
+  color: #ff9d90;
+}
+
 /* -------------------------------------------------- 留言板：投票 + 单层回复
    （2026-12-11）
 
