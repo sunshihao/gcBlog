@@ -468,3 +468,27 @@ done
 
 `robots.txt` 同时已加 `Disallow: /api/`。完整正文接口 `GET /api/posts/:slug` 需要管理端登录态
 或 `x-gc-build-token: $GC_BUILD_TOKEN`，否则 403。
+
+
+### 人机验证（操作认证）
+
+`deploy/serve.js` 还提供一层针对 HTML 页面的操作认证：
+
+- **触发条件**（仅在页面请求且未持有有效放行 Cookie 时）：
+  - UA 是脚本/无头类型（curl、wget、python-requests、Go-http-client、HeadlessChrome、Playwright、Scrapy 等）；
+  - 浏览器 UA 但缺少 `Accept-Language` / `Sec-Fetch-*` 等导航头；
+  - 页面请求超过限速额度，且客户端像浏览器。
+- **不触发**：AI UA 仍直接 `403`；`/rss.xml`、`/sitemap*`、`/api/*`、`/uploads/*`、静态资源、`/robots.txt` 不走挑战；
+  已知搜索引擎（Googlebot / bingbot / Baiduspider 等）、社交预览抓取和 RSS 阅读器 UA 放行。
+- **流程**：原 URL 返回带内联 CSS/JS 的「操作认证」挑战页（`403` 或 `429`，`no-store`），
+  浏览器用 WebCrypto 计算 SHA-256 工作量证明后 `POST /__gc/verify`，通过后写入
+  `HttpOnly; SameSite=Lax` 的签名 Cookie `gc_human`（绑定 IP，默认 2 小时有效），
+  再跳回原地址；通过验证的浏览器页面额度为 60 次/分钟。
+- **环境变量**：
+  - `GC_CHALLENGE_SECRET`：签发挑战/放行 Cookie 的 HMAC 密钥；不设置则每次重启随机生成，
+    重启后旧 Cookie 失效；
+  - `GC_CHALLENGE_DIFFICULTY`：工作量证明前导十六进制 0 个数，默认 `4`（可调 2–5）；
+  - `GC_HUMAN_CHECK=0`：临时关闭操作认证（排障用，限速仍生效）。
+
+说明：PoW 是「需要真实浏览器执行 JS」的廉价门槛，不是 CAPTCHA，也不替代限速、自动封禁和
+`x-gc-build-token` 全文接口保护；P1 的搜索引擎 rDNS 验证仍未做。

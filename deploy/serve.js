@@ -7,6 +7,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 const ROOT = process.env.GCBLOG_ROOT || '/root/gcBlog';
 const DIST = path.join(ROOT, 'apps/blog/dist');
@@ -205,15 +206,21 @@ function blockAiCrawler(req, res) {
 }
 
 const RATE_LIMIT_ENABLED = process.env.GC_RATE_LIMIT !== '0';
+const HUMAN_CHECK_ENABLED = process.env.GC_HUMAN_CHECK !== '0';
 const RATE_RULES = {
   page: { capacity: 20, perSec: 30 / 60 },       // 30 次/分钟，burst 20
+  humanPage: { capacity: 60, perSec: 60 / 60 },  // 通过人机验证后的页面额度
   search: { capacity: 80, perSec: 120 / 60 },    // 已知搜索引擎 UA（P1 再做 rDNS 验证）
   feed: { capacity: 4, perSec: 6 / 60 },         // RSS / sitemap
   api: { capacity: 15, perSec: 20 / 60 },        // 公共 API
   uploads: { capacity: 60, perSec: 120 / 60 },   // 图片 / 视频
+  verify: { capacity: 15, perSec: 20 / 60 },     // /__gc/verify
 };
 const buckets = new Map();
-const SEARCH_ENGINE_UA = /(?:Googlebot|bingbot|Baiduspider|YandexBot|DuckDuckBot|Applebot)\b/i;
+const SEARCH_ENGINE_UA = /(?:Googlebot|Google-InspectionTool|Storebot-Google|bingbot|BingPreview|Baiduspider|YandexBot|DuckDuckBot|Applebot)\b/i;
+const PREVIEW_BOT_UA = /(?:facebookexternalhit|Twitterbot|TelegramBot|Slackbot|Discordbot|WhatsApp|LinkedInBot|Pinterest|SkypeUriPreview|redditbot|Embedly|Iframely)\b/i;
+const FEED_READER_UA = /(?:Feedly|Inoreader|NewsBlur|Miniflux|FreshRSS|Feedbin|The Old Reader|NetNewsWire|Reeder|Readwise|FeedBurner|Feedspot|RSSReader)\b/i;
+const SCRIPT_UA = /(?:curl\/|Wget\/|python-requests|Python-urllib|httpx|aiohttp|Go-http-client|Java\/|okhttp|node-fetch|axios\/|undici|HeadlessChrome|PhantomJS|Playwright|Puppeteer|Scrapy|libwww-perl|Ruby|PHP\/|Apache-HttpClient|PostmanRuntime|httpie|Powershell|WinHttp|libcurl|Guzzle|RestSharp)/i;
 
 function takeToken(key, rule) {
   const now = Date.now();
@@ -233,8 +240,337 @@ function takeToken(key, rule) {
   return false;
 }
 
+// ---------------------------------------------------------------------------
+// 人机验证（操作认证）：可疑的 HTML 请求返回挑战页，浏览器完成 PoW 后发
+// 放行 Cookie；RSS / API / uploads / 搜索引擎 / 预览抓取不走挑战。
+// ---------------------------------------------------------------------------
+const CHALLENGE_SECRET = process.env.GC_CHALLENGE_SECRET
+  ? Buffer.from(process.env.GC_CHALLENGE_SECRET, 'utf8')
+  : crypto.randomBytes(32);
+const CHALLENGE_DIFFICULTY = Math.min(
+  5,
+  Math.max(2, Number.parseInt(process.env.GC_CHALLENGE_DIFFICULTY || '4', 10) || 4),
+);
+const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const HUMAN_TTL_MS = 2 * 60 * 60 * 1000;
+const HUMAN_COOKIE = 'gc_human';
+
+function b64urlJson(value) {
+  return Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
+}
+
+function signToken(payload) {
+  const data = b64urlJson(payload);
+  const sig = crypto.createHmac('sha256', CHALLENGE_SECRET).update(data).digest('base64url');
+  return `${data}.${sig}`;
+}
+
+function verifyToken(token) {
+  if (typeof token !== 'string' || token.length < 10 || token.length > 4096) return null;
+  const dot = token.indexOf('.');
+  if (dot <= 0 || dot !== token.lastIndexOf('.')) return null;
+  const data = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  const expected = crypto.createHmac('sha256', CHALLENGE_SECRET).update(data).digest();
+  let got;
+  try {
+    got = Buffer.from(sig, 'base64url');
+  } catch {
+    return null;
+  }
+  if (got.length !== expected.length || !crypto.timingSafeEqual(got, expected)) return null;
+  try {
+    return JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function ipTag(req) {
+  return crypto.createHmac('sha256', CHALLENGE_SECRET).update(clientIp(req) || 'unknown').digest('base64url').slice(0, 24);
+}
+
+function parseCookie(header, name) {
+  const raw = String(header || '');
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx < 0) continue;
+    if (part.slice(0, idx).trim() === name) return part.slice(idx + 1).trim();
+  }
+  return '';
+}
+
+function hasValidHumanPass(req) {
+  if (!HUMAN_CHECK_ENABLED) return false;
+  const token = parseCookie(req.headers.cookie, HUMAN_COOKIE);
+  if (!token) return false;
+  const payload = verifyToken(token);
+  return Boolean(payload && payload.typ === 'p' && payload.exp > Date.now() && payload.ip === ipTag(req));
+}
+
+function isHttpsRequest(req) {
+  if (req.socket && req.socket.encrypted) return true;
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https';
+}
+
+function safeNextUrl(raw) {
+  let value = String(raw || '/').replace(/[\u0000-\u001f\u007f]/g, '');
+  if (!value.startsWith('/') || value.startsWith('//')) return '/';
+  return value;
+}
+
+function isBrowserLike(ua) {
+  return /Mozilla\/5\.0/.test(ua) && !SCRIPT_UA.test(ua);
+}
+
+function hasBrowserNavigationHints(req) {
+  const h = req.headers;
+  return Boolean(h['accept-language']) && Boolean(h['sec-fetch-mode'] || h['sec-fetch-dest'] || h['sec-fetch-site']);
+}
+
+function isAllowedNonBrowser(ua) {
+  return SEARCH_ENGINE_UA.test(ua) || PREVIEW_BOT_UA.test(ua) || FEED_READER_UA.test(ua);
+}
+
+function shouldChallengePage(req, kind, ua, passed) {
+  if (!HUMAN_CHECK_ENABLED || kind !== 'page' || passed) return false;
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  if (isAllowedNonBrowser(ua)) return false;
+  if (!isBrowserLike(ua)) return true;
+  return !hasBrowserNavigationHints(req);
+}
+
+function renderChallengePage(token, next) {
+  const tokenJson = JSON.stringify(token).replace(/</g, '\\u003c');
+  const nextJson = JSON.stringify(safeNextUrl(next)).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>操作认证 · 请稍候</title>
+<style>
+:root { color-scheme: light dark; --bg:#f2f0ea; --card:#fffdf8; --text:#1d2523; --muted:#65706b; --line:#e3ded2; --accent:#2f6f66; --accent2:#c9793a; --shadow:0 24px 70px rgba(29,45,41,.16); }
+@media (prefers-color-scheme: dark) { :root { --bg:#0d1312; --card:#151d1b; --text:#e8efeb; --muted:#96a59f; --line:#2a3632; --accent:#7fc6b8; --accent2:#e0a36b; --shadow:0 24px 70px rgba(0,0,0,.55); } }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html, body { min-height:100%; }
+body { margin:0; display:grid; place-items:center; padding:24px; background:radial-gradient(900px 520px at 50% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 68%), var(--bg); color:var(--text); font-family:ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+.card { position:relative; width:min(440px, 100%); padding:34px 30px 26px; border:1px solid var(--line); border-radius:20px; background:var(--card); box-shadow:var(--shadow); text-align:center; overflow:hidden; }
+.card::before { content:""; position:absolute; inset:0 0 auto; height:4px; background:linear-gradient(90deg, var(--accent), var(--accent2)); }
+.badge { display:inline-flex; align-items:center; gap:7px; padding:5px 11px; border:1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius:999px; color:var(--accent); font-size:12px; letter-spacing:.12em; }
+.badge::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); }
+h1 { margin:15px 0 9px; font-size:22px; font-weight:650; letter-spacing:.01em; }
+p { margin:0; color:var(--muted); font-size:14px; line-height:1.75; }
+.progress { height:6px; margin:23px 0 11px; border-radius:999px; background:color-mix(in srgb, var(--line) 78%, transparent); overflow:hidden; }
+.bar { height:100%; width:6%; border-radius:inherit; background:linear-gradient(90deg, var(--accent), var(--accent2)); transition:width .18s ease; }
+.meta { min-height:20px; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+.meta.error { color:var(--accent2); }
+button { margin-top:16px; padding:9px 18px; border:1px solid transparent; border-radius:10px; background:var(--accent); color:var(--card); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+button:hover { filter:brightness(1.06); }
+.foot { margin-top:20px; padding-top:15px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); opacity:.85; }
+noscript p { margin-top:14px; color:var(--accent2); }
+</style>
+</head>
+<body>
+<main class="card" role="dialog" aria-modal="true" aria-labelledby="gc-title">
+  <div class="badge">人机验证</div>
+  <h1 id="gc-title">操作认证</h1>
+  <p>检测到当前访问需要确认是人类操作。完成本次认证后即可继续浏览，通常只需几秒。</p>
+  <div class="progress" aria-hidden="true"><div class="bar" id="gc-bar"></div></div>
+  <div class="meta" id="gc-status" role="status" aria-live="polite">正在准备操作认证…</div>
+  <button id="gc-retry" type="button" hidden>重新认证</button>
+  <noscript><p>需要启用 JavaScript 才能完成操作认证。</p></noscript>
+  <p class="foot">只需认证一次 · 本页不会收集个人信息</p>
+</main>
+<script>
+(() => {
+  "use strict";
+  const TOKEN = ${tokenJson};
+  const NEXT = ${nextJson};
+  const DIFFICULTY = ${CHALLENGE_DIFFICULTY};
+  const ZEROS = "0".repeat(DIFFICULTY);
+  const statusEl = document.getElementById("gc-status");
+  const barEl = document.getElementById("gc-bar");
+  const retryEl = document.getElementById("gc-retry");
+  const enc = new TextEncoder();
+  async function hexHash(text) {
+    const buf = await crypto.subtle.digest("SHA-256", enc.encode(text));
+    const bytes = new Uint8Array(buf);
+    let out = "";
+    for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, "0");
+    return out;
+  }
+  async function findCounter() {
+    const expected = Math.pow(16, DIFFICULTY);
+    const batch = 48;
+    let base = 0;
+    const started = performance.now();
+    let lastPaint = started;
+    while (base < 5000000) {
+      const jobs = [];
+      for (let i = 0; i < batch; i++) jobs.push(hexHash(TOKEN + ":" + (base + i)));
+      const hashes = await Promise.all(jobs);
+      for (let i = 0; i < batch; i++) {
+        if (hashes[i].slice(0, DIFFICULTY) === ZEROS) return base + i;
+      }
+      base += batch;
+      const now = performance.now();
+      if (now - lastPaint > 80) {
+        const pct = Math.min(92, Math.max(8, Math.round((base / expected) * 100)));
+        barEl.style.width = pct + "%";
+        statusEl.textContent = "正在进行操作认证… " + ((now - started) / 1000).toFixed(1) + "s";
+        lastPaint = now;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    }
+    return -1;
+  }
+  async function run() {
+    retryEl.hidden = true;
+    statusEl.classList.remove("error");
+    barEl.style.width = "6%";
+    statusEl.textContent = "正在准备操作认证…";
+    if (!window.crypto || !crypto.subtle) {
+      statusEl.textContent = "当前浏览器不支持安全校验，请使用 HTTPS 访问并启用 JavaScript。";
+      retryEl.hidden = false;
+      return;
+    }
+    try {
+      const counter = await findCounter();
+      if (counter < 0) throw new Error("timeout");
+      statusEl.textContent = "正在确认结果…";
+      barEl.style.width = "96%";
+      const res = await fetch("/__gc/verify", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: TOKEN, counter: counter })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || "verify failed");
+      barEl.style.width = "100%";
+      statusEl.textContent = "认证通过，正在进入页面…";
+      location.replace(NEXT);
+    } catch (err) {
+      statusEl.classList.add("error");
+      statusEl.textContent = "认证失败或已过期，请点击重新认证。";
+      barEl.style.width = "0%";
+      retryEl.hidden = false;
+    }
+  }
+  retryEl.addEventListener("click", () => location.reload());
+  run();
+})();
+</script>
+</body>
+</html>`;
+}
+
+function sendChallenge(req, res, statusCode) {
+  if (req.method !== 'GET') {
+    res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+    res.end('Human verification required.\n');
+    return true;
+  }
+  const payload = {
+    typ: 'c',
+    exp: Date.now() + CHALLENGE_TTL_MS,
+    ip: ipTag(req),
+    d: CHALLENGE_DIFFICULTY,
+  };
+  const token = signToken(payload);
+  const html = renderChallengePage(token, req.url || '/');
+  res.writeHead(statusCode || 403, {
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-robots-tag': 'noindex, nofollow',
+    'referrer-policy': 'no-referrer',
+    ...(statusCode === 429 ? { 'retry-after': '60' } : {}),
+  });
+  res.end(html);
+  return true;
+}
+
+function verifyPowSolution(token, counter) {
+  if (!Number.isSafeInteger(counter) || counter < 0 || counter > 5000000) return false;
+  const hex = crypto.createHash('sha256').update(`${token}:${counter}`).digest('hex');
+  return hex.startsWith('0'.repeat(CHALLENGE_DIFFICULTY));
+}
+
+function handleHumanVerify(req, res) {
+  if (req.method !== 'POST') {
+    res.writeHead(405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ ok: false, error: 'method_not_allowed' }));
+    return;
+  }
+  const ip = clientIp(req) || 'unknown';
+  if (!takeToken(`verify:${ip}`, RATE_RULES.verify)) {
+    res.writeHead(429, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '60' });
+    res.end(JSON.stringify({ ok: false, error: 'slow_down' }));
+    return;
+  }
+  let body = '';
+  let tooLarge = false;
+  req.on('data', (chunk) => {
+    if (tooLarge) return;
+    body += chunk;
+    if (Buffer.byteLength(body) > 8192) {
+      tooLarge = true;
+      res.writeHead(413, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ ok: false, error: 'too_large' }));
+    }
+  });
+  req.on('end', () => {
+    if (tooLarge) return;
+    let data;
+    try {
+      data = JSON.parse(body || '{}');
+    } catch {
+      data = null;
+    }
+    const token = data && typeof data.token === 'string' ? data.token : '';
+    const payload = verifyToken(token);
+    const valid =
+      payload &&
+      payload.typ === 'c' &&
+      payload.exp > Date.now() &&
+      payload.ip === ipTag(req) &&
+      Number.isInteger(payload.d) &&
+      payload.d >= 2 &&
+      payload.d <= 5 &&
+      payload.d === CHALLENGE_DIFFICULTY &&
+      verifyPowSolution(token, Number(data.counter));
+    if (!valid) {
+      res.writeHead(400, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ ok: false, error: 'invalid_or_expired' }));
+      return;
+    }
+    const pass = signToken({ typ: 'p', exp: Date.now() + HUMAN_TTL_MS, ip: ipTag(req) });
+    const cookie = [
+      `${HUMAN_COOKIE}=${pass}`,
+      'Path=/',
+      'HttpOnly',
+      'SameSite=Lax',
+      `Max-Age=${Math.floor(HUMAN_TTL_MS / 1000)}`,
+    ];
+    if (isHttpsRequest(req)) cookie.push('Secure');
+    res.writeHead(200, {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      'set-cookie': cookie.join('; '),
+    });
+    res.end(JSON.stringify({ ok: true }));
+  });
+  req.on('error', () => {
+    if (!res.headersSent) res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: false, error: 'bad_request' }));
+  });
+}
+
 function enforceRateLimit(req, res) {
-  if (!RATE_LIMIT_ENABLED) return false;
   const pathname = (req.url || '/').split('?')[0] || '/';
   if (pathname === '/robots.txt' || pathname === '/favicon.ico' || pathname === '/favicon.svg') return false;
 
@@ -254,12 +590,32 @@ function enforceRateLimit(req, res) {
   }
 
   const ua = String(req.headers['user-agent'] || '');
+  const passed = hasValidHumanPass(req);
+  if (shouldChallengePage(req, kind, ua, passed)) return sendChallenge(req, res, 403);
+
+  if (!RATE_LIMIT_ENABLED) return false;
+
   const isSearchEngine = SEARCH_ENGINE_UA.test(ua);
-  const rule =
-    isSearchEngine && (kind === 'page' || kind === 'feed') ? RATE_RULES.search : RATE_RULES[kind];
+  const isHumanPage = passed && kind === 'page' && isBrowserLike(ua);
+  const rule = isHumanPage
+    ? RATE_RULES.humanPage
+    : isSearchEngine && (kind === 'page' || kind === 'feed')
+      ? RATE_RULES.search
+      : RATE_RULES[kind];
   const ip = clientIp(req) || 'unknown';
-  const key = `${kind}:${ip}`;
+  const key = `${kind}${isHumanPage ? ':human' : ''}:${ip}`;
   if (takeToken(key, rule)) return false;
+
+  // 页面请求超额：对像浏览器的客户端发操作认证，而不是干巴巴的 429；
+  // 通过后再按 humanPage 额度放行。API / RSS / uploads 仍返回 429。
+  if (
+    kind === 'page' &&
+    req.method === 'GET' &&
+    isBrowserLike(ua) &&
+    (HUMAN_CHECK_ENABLED ? !passed : false)
+  ) {
+    return sendChallenge(req, res, 429);
+  }
 
   res.writeHead(429, {
     'content-type': 'text/plain; charset=utf-8',
@@ -338,6 +694,8 @@ function sendFile(res, file, code = 200) {
 // ---- 8090: 博客 + API ----
 http.createServer((req, res) => {
   if (blockAiCrawler(req, res)) return;
+  const pathname = (req.url || '/').split('?')[0] || '/';
+  if (pathname === '/__gc/verify') return handleHumanVerify(req, res);
   if (enforceRateLimit(req, res)) return;
   const u = req.url || '/';
   if (u.startsWith('/api/') || u.startsWith('/uploads/')) return proxy(req, res);
